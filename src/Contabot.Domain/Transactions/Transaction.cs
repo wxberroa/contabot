@@ -52,6 +52,27 @@ public sealed class Transaction : AggregateRoot<TransactionId>
         CategoryId? categoryId = null,
         Guid? groupId = null)
     {
+        Validate(date, amount, source, destination);
+
+        var transaction = new Transaction
+        {
+            Id = TransactionId.New(),
+            Date = date,
+            Description = (description ?? string.Empty).Trim(),
+            Amount = amount,
+            SourceAccountId = source.Id,
+            DestinationAccountId = destination.Id,
+            CategoryId = categoryId,
+            GroupId = groupId,
+            Type = DeduceType(source, destination),
+        };
+        transaction.Raise(new TransactionRecorded(transaction.Id, transaction.Type, amount, date));
+        return transaction;
+    }
+
+    /// <summary>Invariantes que debe cumplir un movimiento al crearse y también al modificarse.</summary>
+    internal static void Validate(DateOnly date, Money amount, Account source, Account destination)
+    {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(destination);
 
@@ -70,20 +91,29 @@ public sealed class Transaction : AggregateRoot<TransactionId>
         if (own.Any(a => a.Currency != amount.Currency))
             throw new DomainException("El importe debe estar en la divisa de las cuentas. Las conversiones no están soportadas todavía.");
 
-        var transaction = new Transaction
-        {
-            Id = TransactionId.New(),
-            Date = date,
-            Description = (description ?? string.Empty).Trim(),
-            Amount = amount,
-            SourceAccountId = source.Id,
-            DestinationAccountId = destination.Id,
-            CategoryId = categoryId,
-            GroupId = groupId,
-            Type = DeduceType(source, destination),
-        };
-        transaction.Raise(new TransactionRecorded(transaction.Id, transaction.Type, amount, date));
-        return transaction;
+        foreach (var a in own)
+            if (a.OpeningDate is { } opened && date < opened)
+                throw new DomainException($"«{a.Name}» empieza el {opened:dd/MM/yyyy}: no puede tener movimientos anteriores a esa fecha.");
+    }
+
+    /// <summary>
+    /// Corrige el movimiento: mismas reglas que al crearlo. No cambia el tipo (gasto, ingreso, transferencia) ni la
+    /// moneda; sí la fecha, el importe, el comercio/origen, las cuentas propias, la categoría y la descripción.
+    /// </summary>
+    public void Amend(DateOnly date, Money amount, string? description, CategoryId? categoryId, Account source, Account destination)
+    {
+        Validate(date, amount, source, destination);
+        if (DeduceType(source, destination) != Type)
+            throw new DomainException("No se puede cambiar el tipo de un movimiento: elimínalo y créalo de nuevo.");
+        if (amount.Currency != Amount.Currency)
+            throw new DomainException("No se puede cambiar la moneda de un movimiento.");
+
+        Date = date;
+        Amount = amount;
+        Description = (description ?? string.Empty).Trim();
+        CategoryId = categoryId;
+        SourceAccountId = source.Id;
+        DestinationAccountId = destination.Id;
     }
 
     public static TransactionType DeduceType(Account source, Account destination) =>
@@ -98,9 +128,16 @@ public sealed class Transaction : AggregateRoot<TransactionId>
     public void Reschedule(DateOnly date) => Date = date;
 }
 
+/// <summary>Huella de un movimiento para reconocer duplicados al importar.</summary>
+public sealed record TransactionKey(DateOnly Date, decimal Amount, AccountId Source, AccountId Destination, string Description);
+
 public interface ITransactionRepository
 {
+    /// <summary>Huellas de los movimientos entre dos fechas (ambas incluidas).</summary>
+    Task<IReadOnlyList<TransactionKey>> ListKeysAsync(DateOnly from, DateOnly to, CancellationToken ct = default);
     Task<Transaction?> GetAsync(TransactionId id, CancellationToken ct = default);
     void Add(Transaction transaction);
     void Remove(Transaction transaction);
+    /// <summary>Fecha del movimiento más antiguo de la cuenta (como origen o destino); null si no tiene ninguno.</summary>
+    Task<DateOnly?> EarliestDateAsync(AccountId accountId, CancellationToken ct = default);
 }

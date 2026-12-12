@@ -33,6 +33,12 @@ Las licencias se comprobaron en los metadatos oficiales de cada paquete (NuGet) 
 | Microsoft.Extensions.DependencyInjection.Abstractions | 10.0.16 | MIT | Microsoft |
 | Microsoft.Extensions.Logging.Abstractions | 10.0.16 | MIT | Microsoft |
 
+## Tipografía
+
+| Recurso | Licencia | Origen |
+|---|---|---|
+| Inter (variable, subconjunto latino, `wwwroot/fonts/inter-latin-wght.woff2`) | SIL Open Font License 1.1 | <https://rsms.me/inter/> · Rasmus Andersson. Archivo tomado del paquete `@fontsource-variable/inter`. Se sirve desde la propia aplicación (sin CDN). |
+
 ## Dependencias de pruebas (no se distribuyen)
 
 | Paquete | Versión | Licencia | Origen |

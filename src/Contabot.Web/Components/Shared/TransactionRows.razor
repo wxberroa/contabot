@@ -16,7 +16,7 @@
         <div class="day">@DayLabel(t.Date)</div>
     }
     previous = t.Date;
-    <div class="td">
+    <div class="td @(OnEdit.HasDelegate ? "clickable" : null)" @onclick="() => OnEdit.InvokeAsync(t)">
         <span class="c-date mono">@t.Date.ToString("dd/MM", Es)</span>
         <span class="c-desc">
             @Title(t)
@@ -25,22 +25,48 @@
         <span class="c-acc">@(t.SourceName) → @(t.DestinationName)</span>
         <span class="c-cat">@(t.CategoryName ?? string.Empty)</span>
         <span class="c-amt mono @AmountClass(t)">@Signed(t)</span>
-        @if (OnDelete.HasDelegate || OnReceipts.HasDelegate)
+        @if (OnDelete.HasDelegate || OnReceipts.HasDelegate || OnEdit.HasDelegate)
         {
             <span class="end">
+                @if (OnEdit.HasDelegate)
+                {
+                    <button class="icon-btn edit del" type="button" aria-label="Editar movimiento" @onclick="() => OnEdit.InvokeAsync(t)" @onclick:stopPropagation="true"><Ico Name="edit" Size="16" /></button>
+                }
                 @if (OnReceipts.HasDelegate && t.Type == TransactionType.Expense)
                 {
                     <button class="icon-btn clip @(t.ReceiptCount > 0 ? "has" : "del")" type="button"
                             aria-label="@(t.ReceiptCount > 0 ? $"Comprobantes ({t.ReceiptCount})" : "Añadir comprobante")"
-                            @onclick="() => OnReceipts.InvokeAsync(t)">
+                            @onclick="() => OnReceipts.InvokeAsync(t)" @onclick:stopPropagation="true">
                         <Ico Name="clip" Size="16" />@if (t.ReceiptCount > 0) {<b>@t.ReceiptCount</b>}
                     </button>
                 }
                 @if (OnDelete.HasDelegate)
                 {
-                    <button class="icon-btn del" type="button" aria-label="Eliminar movimiento" @onclick="() => OnDelete.InvokeAsync(t)"><Ico Name="trash" Size="16" /></button>
+                    <button class="icon-btn del" type="button" aria-label="Eliminar movimiento" @onclick="() => OnDelete.InvokeAsync(t)" @onclick:stopPropagation="true"><Ico Name="trash" Size="16" /></button>
                 }
             </span>
+        }
+    </div>
+}
+
+@if (Opening is { } o)
+{
+    @if (ShowDays && previous != o.Date)
+    {
+        <div class="day">@DayLabel(o.Date)</div>
+    }
+    <div class="td opening">
+        <span class="c-date mono">@o.Date.ToString("dd/MM", Es)</span>
+        <span class="c-desc">
+            Saldo inicial
+            <span class="sub m-only">@o.AccountName</span>
+        </span>
+        <span class="c-acc">@o.AccountName</span>
+        <span class="c-cat"></span>
+        <span class="c-amt mono muted">@Fmt.Money(o.Amount, o.Currency)</span>
+        @if (OnDelete.HasDelegate || OnReceipts.HasDelegate || OnEdit.HasDelegate)
+        {
+            <span class="end"></span>
         }
     </div>
 }
@@ -51,9 +77,15 @@
     [Parameter, EditorRequired] public IReadOnlyList<TransactionDto> Items { get; set; } = [];
     [Parameter] public bool ShowHeader { get; set; }
     [Parameter] public bool ShowDays { get; set; }
+    /// <summary>Línea «Saldo inicial» de la cuenta filtrada: es lo más antiguo de su historial.</summary>
+    [Parameter] public OpeningLine? Opening { get; set; }
+
+    public sealed record OpeningLine(DateOnly Date, string AccountName, decimal Amount, string Currency);
     [Parameter] public EventCallback<TransactionDto> OnDelete { get; set; }
     /// <summary>Abre los comprobantes del gasto; sin esto no se muestra el clip.</summary>
     [Parameter] public EventCallback<TransactionDto> OnReceipts { get; set; }
+    /// <summary>Corregir el movimiento: lápiz en la fila (escritorio) y toque en la fila (móvil).</summary>
+    [Parameter] public EventCallback<TransactionDto> OnEdit { get; set; }
 
     private static string DayLabel(DateOnly d)
     {

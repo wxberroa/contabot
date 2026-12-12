@@ -1,0 +1,117 @@
+@* Columnas agrupadas (1-3 series) sobre una línea base común. SVG puro: el hover es CSS (sin viajes al servidor).
+   Se dibuja dos veces —ancho y estrecho— y el contenedor (container query) muestra la que cabe, para que el texto conserve su tamaño.
+   Las columnas se pintan primero y los tooltips después, para que ninguna columna vecina los tape. *@
+<figure class="vz" aria-label="@Title">
+    @foreach (var lay in Layouts)
+    {
+        <svg class="vz-svg @lay.Css" viewBox="0 0 @lay.W @lay.H" role="group" aria-label="@Title">
+            @Draw(lay)
+        </svg>
+    }
+    @if (Series.Count > 1)
+    {
+        <figcaption class="vz-legend">
+            @foreach (var s in Series) { <span><i class="sw @s.Css"></i>@s.Name</span> }
+        </figcaption>
+    }
+</figure>
+
+@code {
+    private sealed record Layout(string Css, int W, int H, int Left, bool SkipLabels);
+
+    [Parameter, EditorRequired] public IReadOnlyList<string> Labels { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<ChartSeries> Series { get; set; } = [];
+    [Parameter, EditorRequired] public Func<decimal, string> Format { get; set; } = v => v.ToString("0.##");
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    /// <summary>Etiquetas largas para el tooltip (p. ej. «dic 2026»); si falta se usa <see cref="Labels"/>.</summary>
+    [Parameter] public IReadOnlyList<string>? LongLabels { get; set; }
+    /// <summary>El último punto es un periodo sin terminar: se dibuja más tenue y el tooltip lo dice.</summary>
+    [Parameter] public bool LastInProgress { get; set; }
+    /// <summary>Con valores negativos, la columna se pinta además con esta clase cuando es menor que cero.</summary>
+    [Parameter] public string? NegativeCss { get; set; }
+
+    private IEnumerable<Layout> Layouts =>
+    [
+        new("wide", 640, 240, 52, false),
+        new("narrow", 340, 220, 44, Labels.Count > 8),
+    ];
+
+    private RenderFragment Draw(Layout l) => builder =>
+    {
+        const int top = 14, bottom = 26, right = 8;
+        var all = Series.SelectMany(s => s.Values).ToList();
+        var (min, max, step) = ChartMath.NiceScale(all.DefaultIfEmpty(0).Min(), all.DefaultIfEmpty(0).Max(), includeZero: true);
+        var w = l.W - l.Left - right;
+        var h = l.H - top - bottom;
+        double Y(decimal v) => top + h * (1 - (double)((v - min) / (max - min)));
+        var zero = Y(0);
+        var n = Math.Max(1, Labels.Count);
+        var band = (double)w / n;
+        var k = Math.Max(1, Series.Count);
+        var barW = Math.Max(3, Math.Min(24, (band * 0.72 - 2 * (k - 1)) / k));
+        var groupW = k * barW + 2 * (k - 1);
+
+        var seq = 0;
+        void Open(string tag, params (string Name, object Value)[] attrs)
+        {
+            builder.OpenElement(seq++, tag);
+            foreach (var (name, value) in attrs) builder.AddAttribute(seq++, name, value);
+        }
+        void Close() => builder.CloseElement();
+        void Text(string cls, double x, double y, string text, string? anchor = null)
+        {
+            Open("text", ("class", cls), ("x", ChartMath.F(x)), ("y", ChartMath.F(y)));
+            if (anchor is not null) builder.AddAttribute(seq++, "text-anchor", anchor);
+            builder.AddContent(seq++, text);
+            Close();
+        }
+
+        // Rejilla y eje Y
+        for (var v = min; v <= max; v += step)
+        {
+            Open("line", ("class", v == 0 ? "base" : "grid"), ("x1", l.Left), ("x2", l.W - right), ("y1", ChartMath.F(Y(v))), ("y2", ChartMath.F(Y(v)))); Close();
+            Text("ax", l.Left - 8, Y(v) + 4, ChartMath.Tick(v), "end");
+        }
+
+        // 1.ª pasada: columnas y etiquetas del eje X.
+        for (var i = 0; i < Labels.Count; i++)
+        {
+            var cx = l.Left + band * i + band / 2;
+            var inProgress = LastInProgress && i == Labels.Count - 1;
+            for (var j = 0; j < Series.Count; j++)
+            {
+                var v = Series[j].Values[i];
+                var x = cx - groupW / 2 + j * (barW + 2);
+                var css = Series[j].Css + (NegativeCss is not null && v < 0 ? " " + NegativeCss : null) + (inProgress ? " ip" : null);
+                Open("path", ("class", "col " + css), ("d", ChartMath.ColumnPath(x, zero, Y(v), barW))); Close();
+            }
+            if (!l.SkipLabels || i % 2 == 0) Text("ax", cx, l.H - 8, Labels[i], "middle");
+        }
+
+        // 2.ª pasada: zona sensible + tooltip (CSS: aparece al pasar el cursor o enfocar).
+        for (var i = 0; i < Labels.Count; i++)
+        {
+            var cx = l.Left + band * i + band / 2;
+            var inProgress = LastInProgress && i == Labels.Count - 1;
+            var title = (LongLabels is { } ll ? ll[i] : Labels[i]) + (inProgress ? " (en curso)" : null);
+            var lines = Series.Select(s => (s, Text: $"{s.Name}: {Format(s.Values[i])}")).ToList();
+            var aria = title + ". " + string.Join(". ", lines.Select(x => x.Text));
+            var tipW = Math.Max(title.Length, lines.Max(x => x.Text.Length)) * 7.1 + 32;
+            var tipH = 28 + lines.Count * 17;
+            var tx = Math.Clamp(cx - tipW / 2, l.Left, Math.Max(l.Left, l.W - right - tipW));
+
+            Open("g", ("class", "hg"), ("tabindex", 0), ("role", "img"), ("aria-label", aria));
+            Open("rect", ("class", "hit"), ("x", ChartMath.F(l.Left + band * i)), ("y", top), ("width", ChartMath.F(band)), ("height", h)); Close();
+            Open("g", ("class", "tip"), ("transform", $"translate({ChartMath.F(tx)} {top})"));
+            Open("rect", ("width", ChartMath.F(tipW)), ("height", tipH), ("rx", 8)); Close();
+            Text("tt", 12, 19, title);
+            for (var j = 0; j < lines.Count; j++)
+            {
+                Open("circle", ("class", "sw " + lines[j].s.Css), ("cx", 16), ("cy", 33 + j * 17), ("r", 4)); Close();
+                Text("tv", 26, 37 + j * 17, lines[j].Text);
+            }
+            Close(); // tip
+            Close(); // hg
+        }
+    };
+}

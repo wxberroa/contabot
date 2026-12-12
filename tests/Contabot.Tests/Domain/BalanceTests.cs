@@ -66,7 +66,7 @@ public class BalanceTests
     [Fact]
     public void Credito_disponible_descuenta_la_deuda_del_limite()
     {
-        _card.ConfigureCreditCard(CreditCardTerms.Of(Eur(1000m), statementDay: 25, paymentDay: 5));
+        _card.ConfigureCreditCard(CreditCardTerms.Of(Eur(1000m), statementDay: 25, graceDays: 20));
         Assert.Equal(Eur(700m), BalanceCalculator.AvailableCredit(_card, Eur(0), Eur(100m)));
     }
 

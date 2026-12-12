@@ -1,3 +1,4 @@
+using Contabot.Application.Abstractions;
 using Contabot.Application.Queries;
 using Contabot.Domain.Security;
 using Contabot.Infrastructure.Identity;
@@ -19,10 +20,12 @@ internal sealed class ApiTokenRepository(AppIdentityDbContext db) : IApiTokenRep
     public void Add(ApiToken token) => db.ApiTokens.Add(token);
 }
 
-internal sealed class ApiTokenQueries(AppIdentityDbContext db, TimeProvider clock) : IApiTokenQueries
+internal sealed class ApiTokenQueries(AppIdentityDbContext db, TimeProvider clock, ICurrentActor actors) : IApiTokenQueries
 {
-    public async Task<IReadOnlyList<ApiTokenDto>> ListAsync(string ownerId, CancellationToken ct = default)
+    public async Task<IReadOnlyList<ApiTokenDto>> ListMineAsync(CancellationToken ct = default)
     {
+        if ((await actors.GetAsync(ct)).UserId is not { } ownerId) return [];
+
         var now = clock.GetUtcNow();
         var tokens = await db.ApiTokens.AsNoTracking().Where(t => t.OwnerId == ownerId).ToListAsync(ct);
 

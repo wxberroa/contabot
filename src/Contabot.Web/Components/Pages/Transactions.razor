@@ -30,13 +30,13 @@
 {
     <Skeleton />
 }
-else if (_items.Count == 0)
+else if (_items.Count == 0 && Opening is null)
 {
     <div class="empty edge">No hay movimientos con estos filtros.</div>
 }
 else
 {
-    <div class="tbl"><TransactionRows Items="_items" ShowHeader="true" ShowDays="true" OnDelete="Remove" OnReceipts="OpenReceipts" /></div>
+    <div class="tbl"><TransactionRows Items="_items" Opening="Opening" ShowHeader="true" ShowDays="true" OnDelete="Remove" OnReceipts="OpenReceipts" OnEdit="OpenEdit" /></div>
 }
 
 @code {
@@ -86,6 +86,26 @@ else
 
     private async Task Reload() =>
         _items = await Queries.GetTransactionsAsync(new TransactionFilter(AccountId: _account, Search: _search));
+
+    /// <summary>
+    /// Con una cuenta elegida, su historial termina en el saldo inicial. Se omite si se está buscando texto o si la lista
+    /// está recortada (entonces lo más antiguo no está a la vista).
+    /// </summary>
+    private TransactionRows.OpeningLine? Opening =>
+        _account is { } id && _items is { Count: < MaxRows } && string.IsNullOrWhiteSpace(_search)
+        && _accounts.FirstOrDefault(a => a.Id == id) is { OpeningDate: { } date } account
+            ? new TransactionRows.OpeningLine(date, account.Name, account.OpeningBalance, account.Currency)
+            : null;
+
+    private const int MaxRows = 200;
+
+    private async Task OpenEdit(TransactionDto t)
+    {
+        var parameters = new DialogParameters<QuickAddDialog> { { x => x.Editing, t } };
+        var dialog = await DialogService.ShowAsync<QuickAddDialog>("Editar movimiento", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseOnEscapeKey = true });
+        if (await dialog.Result is { Canceled: false }) Events.NotifyDataChanged();
+    }
 
     private async Task OpenReceipts(TransactionDto t)
     {

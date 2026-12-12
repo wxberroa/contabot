@@ -93,6 +93,14 @@ builder.Services.AddRateLimiter(o =>
             : RateLimitPartition.GetNoLimiter("no-token")));
 });
 builder.Services.AddScoped<AppEvents>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<SystemActorFlag>();
+builder.Services.AddScoped<ICurrentActor, CurrentActor>();
+builder.Services.AddScoped<UserSession>();
+builder.Services.AddSingleton<OnboardingGate>();
+// Tras cambiar el rol de alguien o su contraseña, su sesión se invalida en como mucho un minuto.
+builder.Services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.FromMinutes(1));
+builder.Services.AddHostedService<RecurringWorker>();
 
 var app = builder.Build();
 
@@ -103,6 +111,9 @@ if (builder.Configuration.GetValue("Database:MigrateOnStartup", true))
     await db.Database.MigrateAsync();
     await DbSeeder.SeedAsync(db);
     await scope.ServiceProvider.GetRequiredService<AppIdentityDbContext>().Database.MigrateAsync();
+    await IdentitySeeder.SeedAsync(scope.ServiceProvider);
+    await OnboardingSeeder.SeedAsync(scope.ServiceProvider,
+        usersExist: !await scope.ServiceProvider.GetRequiredService<IUserSetup>().IsSetupRequiredAsync());
 }
 
 // Símbolos y decimales de las monedas para toda la interfaz.
@@ -123,6 +134,7 @@ if (builder.Configuration.GetValue("Hosting:HttpsRedirection", true))
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<OnboardingRedirectMiddleware>();
 app.UseAntiforgery();
 
 app.MapStaticAssets().AllowAnonymous();

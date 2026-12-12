@@ -1,0 +1,113 @@
+@page "/recurrentes"
+@inject UserSession Session
+@using Contabot.Application.Recurring
+@implements IDisposable
+@inject IRecurringQueries Queries
+@inject ICommandHandler<SetRecurringActiveCommand, RecurringTransactionId> SetActive
+@inject ICommandHandler<DeleteRecurringCommand, RecurringTransactionId> Delete
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject AppEvents Events
+
+<PageTitle>Recurrentes · Contabot</PageTitle>
+
+<div class="ph">
+    <h1>Recurrentes</h1>
+    <div class="tools">
+        <a class="btn text" href="presupuestos">Presupuestos</a>
+        @if (Session.CanWrite)
+        {
+        <button class="btn" type="button" @onclick="() => OpenDialog(null)"><Ico Name="plus" Size="16" /> Nuevo recurrente</button>
+        }
+    </div>
+</div>
+<p class="intro">
+    Alquiler, suscripciones, nómina… Define el movimiento una vez y se crea solo cada semana, mes o año.
+    Los movimientos que ya se crearon no cambian si luego editas o eliminas el recurrente.
+</p>
+
+@if (_items is null)
+{
+    <Skeleton />
+}
+else if (_items.Count == 0)
+{
+    <div class="empty edge">
+        Todavía no hay movimientos recurrentes.
+        <div><button class="btn" type="button" @onclick="() => OpenDialog(null)"><Ico Name="plus" Size="16" /> Crear el primero</button></div>
+    </div>
+}
+else
+{
+    <div class="tbl">
+        <div class="th rc" role="presentation"><span>Movimiento</span><span class="c-x">Próxima</span><span class="r">Importe</span><span></span></div>
+        @foreach (var i in _items)
+        {
+            var item = i;
+            <div class="td rc @(item.IsActive ? null : "off")">
+                <span>
+                    @(string.IsNullOrWhiteSpace(item.Description) ? Fmt.Type(item.Type) : item.Description)
+                    <span class="sub">@Fmt.FrequencyLabel(item.Frequency) · @Route(item)@(item.EndDate is { } end ? $" · hasta {end:dd/MM/yyyy}" : null)</span>
+                    @if (item.LastError is { } err)
+                    {
+                        <span class="sub bad">Pausado: @err</span>
+                    }
+                </span>
+                <span class="c-x muted">@(item.IsActive ? item.NextDue.ToString("dd/MM/yyyy") : "Pausado")</span>
+                <span class="mono r @(item.Type == TransactionType.Expense ? "neg" : item.Type == TransactionType.Income ? "pos" : null)">
+                    @(item.Type == TransactionType.Expense ? "−" : item.Type == TransactionType.Income ? "+" : null)@Fmt.Abs(item.Amount, item.Currency)
+                </span>
+                <span class="acts">
+                    <button class="btn btn-sm text" type="button" @onclick="() => OpenDialog(item)">Editar</button>
+                    <button class="btn btn-sm text" type="button" @onclick="() => Toggle(item)">@(item.IsActive ? "Pausar" : "Reanudar")</button>
+                    <button class="btn btn-sm text danger" type="button" @onclick="() => Remove(item)">Eliminar</button>
+                </span>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private IReadOnlyList<RecurringDto>? _items;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Events.DataChanged += OnDataChanged;
+        await Load();
+    }
+
+    private async Task Load() => _items = await Queries.ListAsync();
+
+    private void OnDataChanged() => _ = InvokeAsync(async () => { await Load(); StateHasChanged(); });
+
+    private static string Route(RecurringDto r) => $"{r.SourceName} → {r.DestinationName}";
+
+    private async Task OpenDialog(RecurringDto? item)
+    {
+        var parameters = new DialogParameters<RecurringDialog> { { x => x.Editing, item } };
+        var dialog = await DialogService.ShowAsync<RecurringDialog>(
+            item is null ? "Nuevo recurrente" : "Editar recurrente", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
+        if (await dialog.Result is { Canceled: false }) Events.NotifyDataChanged();
+    }
+
+    private async Task Toggle(RecurringDto item)
+    {
+        var result = await SetActive.HandleAsync(new SetRecurringActiveCommand(item.Id, !item.IsActive));
+        if (result.IsFailure) Snackbar.Add(result.Error!.Message, Severity.Error);
+        else Events.NotifyDataChanged();
+    }
+
+    private async Task Remove(RecurringDto item)
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync("Eliminar recurrente",
+            "Se dejará de crear este movimiento. Los que ya existen se conservan.", yesText: "Eliminar", cancelText: "Cancelar");
+        if (confirmed != true) return;
+
+        var result = await Delete.HandleAsync(new DeleteRecurringCommand(item.Id));
+        if (result.IsFailure) Snackbar.Add(result.Error!.Message, Severity.Error);
+        else Events.NotifyDataChanged();
+    }
+
+    public void Dispose() => Events.DataChanged -= OnDataChanged;
+}

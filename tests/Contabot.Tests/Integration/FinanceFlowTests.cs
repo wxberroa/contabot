@@ -3,15 +3,20 @@ using Contabot.Application.Abstractions;
 using Contabot.Application.Accounts;
 using Contabot.Application.Categories;
 using Contabot.Application.Currencies;
+using Contabot.Application.Budgets;
+using Contabot.Application.Import;
 using Contabot.Application.Institutions;
 using Contabot.Application.Queries;
 using Contabot.Application.Receipts;
+using Contabot.Application.Recurring;
 using Contabot.Application.Transactions;
 using Contabot.Domain.Accounts;
+using Contabot.Domain.Budgets;
 using Contabot.Domain.Categories;
 using Contabot.Domain.Currencies;
 using Contabot.Domain.Institutions;
 using Contabot.Domain.Receipts;
+using Contabot.Domain.Recurring;
 using Contabot.Domain.SharedKernel;
 using Contabot.Domain.Transactions;
 using Contabot.Infrastructure;
@@ -40,6 +45,7 @@ public sealed class FinanceFlowTests : IAsyncLifetime
         services.AddLogging();
         services.AddSingleton(TimeProvider.System);
         services.AddApplication();
+        services.AddSingleton<ICurrentActor, SystemActor>();
         services.AddInfrastructure($"{_server};Database={_database}");
         services.AddSingleton(_captured);
         services.AddScoped<Application.Abstractions.IDomainEventHandler<TransactionRecorded>, CapturingHandler>();
@@ -74,7 +80,7 @@ public sealed class FinanceFlowTests : IAsyncLifetime
 
         var checking = (await open.HandleAsync(new OpenAccountCommand("Corriente", AccountKind.Checking, "EUR", 1000m))).Value;
         var card = (await open.HandleAsync(new OpenAccountCommand(
-            "Visa", AccountKind.CreditCard, "EUR", 200m, CreditLimit: 1000m, StatementDay: 25, PaymentDay: 5))).Value;
+            "Visa", AccountKind.CreditCard, "EUR", 200m, CreditLimit: 1000m, StatementDay: 25, GraceDays: 20))).Value;
         await open.HandleAsync(new OpenAccountCommand(
             "Préstamo coche", AccountKind.Loan, "EUR", 5000m, MonthlyPayment: 200m, TermMonths: 30, AnnualRate: 6.5m));
         var groceries = (await createCategory.HandleAsync(new CreateCategoryCommand("Supermercado", "#43A047"))).Value;
@@ -475,6 +481,321 @@ public sealed class FinanceFlowTests : IAsyncLifetime
         Assert.True((await delete.HandleAsync(new DeleteInstitutionCommand(popular))).IsSuccess);
         Assert.DoesNotContain(await institutions.ListAsync(), i => i.Name == "Popular");
         Assert.Equal("not_found", (await delete.HandleAsync(new DeleteInstitutionCommand(popular))).Error!.Code);
+    }
+
+    [RequiresDatabaseFact]
+    public async Task El_saldo_inicial_tiene_fecha_y_no_se_aceptan_movimientos_anteriores()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var open = sp.GetRequiredService<ICommandHandler<OpenAccountCommand, AccountId>>();
+        var record = sp.GetRequiredService<ICommandHandler<RecordTransactionCommand, RecordedTransaction>>();
+        var queries = sp.GetRequiredService<IFinanceQueries>();
+        var today = DateOnly.FromDateTime(TimeProvider.System.GetLocalNow().DateTime);
+
+        // Una fecha futura no vale.
+        var future = await open.HandleAsync(new OpenAccountCommand("Futura", AccountKind.Checking, "EUR", 1m, OpeningDate: today.AddDays(1)));
+        Assert.Equal("validation", future.Error!.Code);
+
+        var checking = (await open.HandleAsync(new OpenAccountCommand("Corriente", AccountKind.Checking, "EUR", 800m, OpeningDate: Day))).Value;
+        var card = (await open.HandleAsync(new OpenAccountCommand(
+            "Visa", AccountKind.CreditCard, "EUR", 300m, CreditLimit: 1000m, OpeningDate: Day))).Value;
+
+        var accounts = await queries.GetOwnAccountsAsync();
+        var dto = accounts.Single(a => a.Id == checking);
+        Assert.Equal(Day, dto.OpeningDate);
+        Assert.Equal(800m, dto.OpeningBalance);
+        Assert.Equal(-300m, accounts.Single(a => a.Id == card).OpeningBalance);   // la deuda inicial va en negativo
+
+        // El día anterior a la apertura se rechaza; el mismo día y posteriores, no.
+        var early = await record.HandleAsync(new RecordTransactionCommand(TransactionType.Expense, Day.AddDays(-1), 10m, checking, Payee: "Tienda"));
+        Assert.Equal("validation", early.Error!.Code);
+        Assert.Contains("05/12/2026", early.Error.Message);
+        Assert.True((await record.HandleAsync(new RecordTransactionCommand(TransactionType.Expense, Day, 10m, checking, Payee: "Tienda"))).IsSuccess);
+        Assert.Equal("validation", (await record.HandleAsync(new RecordTransactionCommand(
+            TransactionType.Transfer, Day.AddDays(-2), 10m, checking, TargetAccountId: card))).Error!.Code);
+        Assert.Equal(790m, (await queries.GetOwnAccountsAsync()).Single(a => a.Id == checking).SignedBalance);
+    }
+
+    [RequiresDatabaseFact]
+    public async Task Se_pueden_corregir_movimientos_y_cuentas()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var open = sp.GetRequiredService<ICommandHandler<OpenAccountCommand, AccountId>>();
+        var editAccount = sp.GetRequiredService<ICommandHandler<EditAccountCommand, AccountId>>();
+        var setActive = sp.GetRequiredService<ICommandHandler<SetAccountActiveCommand, AccountId>>();
+        var record = sp.GetRequiredService<ICommandHandler<RecordTransactionCommand, RecordedTransaction>>();
+        var editTx = sp.GetRequiredService<ICommandHandler<EditTransactionCommand, TransactionId>>();
+        var queries = sp.GetRequiredService<IFinanceQueries>();
+
+        var main = (await open.HandleAsync(new OpenAccountCommand("Corriente", AccountKind.Checking, "EUR", 500m, OpeningDate: Day, AccountNumber: "ES91 2100 0418"))).Value;
+        var other = (await open.HandleAsync(new OpenAccountCommand("Ahorro", AccountKind.Savings, "EUR", 100m, OpeningDate: Day))).Value;
+        var usd = (await open.HandleAsync(new OpenAccountCommand("Dólares", AccountKind.Checking, "USD", 10m, OpeningDate: Day))).Value;
+        var card = (await open.HandleAsync(new OpenAccountCommand(
+            "Visa", AccountKind.CreditCard, "EUR", 200m, CreditLimit: 1000m, StatementDay: 5, GraceDays: 22, OpeningDate: Day, AccountNumber: "4321"))).Value;
+        Assert.Equal("validation", (await open.HandleAsync(new OpenAccountCommand(
+            "Visa 2", AccountKind.CreditCard, "EUR", 0m, AccountNumber: "4111111111111111"))).Error!.Code);
+        Assert.Equal("ES91 2100 0418", (await queries.GetOwnAccountsAsync()).Single(a => a.Id == main).AccountNumber);
+
+        // ---- Corregir un gasto: importe, fecha, comercio, cuenta y categoría
+        var tx = (await record.HandleAsync(new RecordTransactionCommand(TransactionType.Expense, Day.AddDays(1), 40m, main, Payee: "Tienda"))).Value.Id;
+        Assert.True((await editTx.HandleAsync(new EditTransactionCommand(
+            tx, Day.AddDays(2), 55.25m, other, "Compra grande", "Ferretería Sol"))).IsSuccess);
+
+        var row = (await queries.GetTransactionsAsync(new TransactionFilter())).Single(t => t.Id == tx);
+        Assert.Equal(55.25m, row.Amount);
+        Assert.Equal(Day.AddDays(2), row.Date);
+        Assert.Equal("Ferretería Sol", row.DestinationName);
+        Assert.Equal("Ahorro", row.SourceName);
+        Assert.Equal("Compra grande", row.Description);
+        var balances = (await queries.GetOwnAccountsAsync()).ToDictionary(a => a.Id);
+        Assert.Equal(500m, balances[main].SignedBalance);      // ya no le afecta
+        Assert.Equal(44.75m, balances[other].SignedBalance);   // 100 − 55,25
+
+        // Sin nota, la descripción vuelve a ser el comercio (igual que al crear).
+        Assert.True((await editTx.HandleAsync(new EditTransactionCommand(tx, Day.AddDays(2), 55.25m, other, null, "Ferretería Sol"))).IsSuccess);
+        Assert.Equal("Ferretería Sol", (await queries.GetTransactionsAsync(new TransactionFilter())).Single(t => t.Id == tx).Description);
+
+        // Reglas: antes de la apertura, moneda distinta, cuenta ajena y movimiento inexistente.
+        Assert.Equal("validation", (await editTx.HandleAsync(new EditTransactionCommand(tx, Day.AddDays(-1), 5m, other, null, "X"))).Error!.Code);
+        Assert.Equal("validation", (await editTx.HandleAsync(new EditTransactionCommand(tx, Day, 5m, usd, null, "X"))).Error!.Code);
+        Assert.Equal("not_found", (await editTx.HandleAsync(new EditTransactionCommand(TransactionId.New(), Day, 5m, main))).Error!.Code);
+
+        // Transferencia: se puede cambiar el destino.
+        var transfer = (await record.HandleAsync(new RecordTransactionCommand(TransactionType.Transfer, Day, 50m, main, TargetAccountId: other))).Value.Id;
+        Assert.True((await editTx.HandleAsync(new EditTransactionCommand(transfer, Day, 60m, main, TargetAccountId: card))).IsSuccess);
+        Assert.Equal(-140m, (await queries.GetOwnAccountsAsync()).Single(a => a.Id == card).SignedBalance);  // −200 + 60
+
+        // ---- Corregir una cuenta
+        Assert.Equal("conflict", (await editAccount.HandleAsync(new EditAccountCommand(main, "Dólares", 500m, Day))).Error!.Code); // mismo tipo (corriente) y nombre en uso
+        Assert.Equal("validation", (await editAccount.HandleAsync(new EditAccountCommand(main, "Corriente", 500m, Day.AddDays(3)))).Error!.Code); // hay movimientos antes
+        Assert.True((await editAccount.HandleAsync(new EditAccountCommand(
+            card, "Visa Gold", 250m, Day.AddDays(-5), "9876", CreditLimit: 2000m, StatementDay: 10, GraceDays: 25, NewInstitutionName: "BHD"))).IsSuccess);
+
+        var edited = (await queries.GetOwnAccountsAsync()).Single(a => a.Id == card);
+        Assert.Equal("Visa Gold", edited.Name);
+        Assert.Equal(-250m + 60m, edited.SignedBalance);
+        Assert.Equal(Day.AddDays(-5), edited.OpeningDate);
+        Assert.Equal("9876", edited.AccountNumber);
+        Assert.Equal(2000m, edited.CreditLimit);
+        Assert.Equal((10, 25), (edited.StatementDay, edited.GraceDays));
+        Assert.Equal("BHD", edited.InstitutionName);
+
+        // Sin condiciones nuevas se conservan las que había.
+        Assert.True((await editAccount.HandleAsync(new EditAccountCommand(card, "Visa Gold", 250m, Day.AddDays(-5), "9876"))).IsSuccess);
+        Assert.Equal(2000m, (await queries.GetOwnAccountsAsync()).Single(a => a.Id == card).CreditLimit);
+
+        // ---- Cerrar y reabrir
+        Assert.True((await setActive.HandleAsync(new SetAccountActiveCommand(card, false))).IsSuccess);
+        Assert.False((await queries.GetOwnAccountsAsync()).Single(a => a.Id == card).IsActive);
+        Assert.DoesNotContain((await queries.GetDashboardAsync(Day)).Liabilities, l => l.Id == card);
+        Assert.True((await setActive.HandleAsync(new SetAccountActiveCommand(card, true))).IsSuccess);
+        Assert.True((await queries.GetOwnAccountsAsync()).Single(a => a.Id == card).IsActive);
+    }
+
+    [RequiresDatabaseFact]
+    public async Task Un_recurrente_crea_sus_movimientos_vencidos_una_sola_vez()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var open = sp.GetRequiredService<ICommandHandler<OpenAccountCommand, AccountId>>();
+        var create = sp.GetRequiredService<ICommandHandler<CreateRecurringCommand, RecurringTransactionId>>();
+        var process = sp.GetRequiredService<ICommandHandler<ProcessDueRecurringCommand, int>>();
+        var setActive = sp.GetRequiredService<ICommandHandler<SetRecurringActiveCommand, RecurringTransactionId>>();
+        var delete = sp.GetRequiredService<ICommandHandler<DeleteRecurringCommand, RecurringTransactionId>>();
+        var recurring = sp.GetRequiredService<IRecurringQueries>();
+        var finance = sp.GetRequiredService<IFinanceQueries>();
+
+        var bank = (await open.HandleAsync(new OpenAccountCommand("Banco", AccountKind.Checking, "EUR", 5000m))).Value;
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var first = today.AddMonths(-2).AddDays(-1);
+
+        var created = await create.HandleAsync(new CreateRecurringCommand(
+            TransactionType.Expense, 600m, bank, Frequency.Monthly, first, Description: "Alquiler", Payee: "Casero"));
+        Assert.True(created.IsSuccess, created.Error?.Message);
+
+        // Al crearlo ya se generan las ocurrencias que habían vencido (3: hace 2 meses y un día, hace 1 mes y 1 día, ayer…).
+        var generated = (await finance.GetTransactionsAsync(new TransactionFilter())).Where(t => t.Description == "Alquiler").ToList();
+        Assert.InRange(generated.Count, 2, 3);
+        Assert.All(generated, t => Assert.Equal(600m, t.Amount));
+
+        Assert.Equal(0, (await process.HandleAsync(new ProcessDueRecurringCommand())).Value); // idempotente: nada nuevo
+        Assert.Equal(generated.Count,
+            (await finance.GetTransactionsAsync(new TransactionFilter())).Count(t => t.Description == "Alquiler"));
+
+        var item = Assert.Single(await recurring.ListAsync());
+        Assert.True(item.IsActive);
+        Assert.True(item.NextDue > today);
+        Assert.Equal("Casero", item.DestinationName);
+
+        // Pausar y reanudar no genera lo que se saltó; eliminar conserva los movimientos creados.
+        Assert.True((await setActive.HandleAsync(new SetRecurringActiveCommand(item.Id, false))).IsSuccess);
+        Assert.False(Assert.Single(await recurring.ListAsync()).IsActive);
+        Assert.True((await setActive.HandleAsync(new SetRecurringActiveCommand(item.Id, true))).IsSuccess);
+        Assert.True((await delete.HandleAsync(new DeleteRecurringCommand(item.Id))).IsSuccess);
+        Assert.Empty(await recurring.ListAsync());
+        Assert.Equal(generated.Count,
+            (await finance.GetTransactionsAsync(new TransactionFilter())).Count(t => t.Description == "Alquiler"));
+    }
+
+    [RequiresDatabaseFact]
+    public async Task Un_presupuesto_compara_el_limite_con_lo_gastado_del_mes()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var open = sp.GetRequiredService<ICommandHandler<OpenAccountCommand, AccountId>>();
+        var record = sp.GetRequiredService<ICommandHandler<RecordTransactionCommand, RecordedTransaction>>();
+        var createCategory = sp.GetRequiredService<ICommandHandler<CreateCategoryCommand, CategoryId>>();
+        var set = sp.GetRequiredService<ICommandHandler<SetBudgetCommand, BudgetId>>();
+        var delete = sp.GetRequiredService<ICommandHandler<DeleteBudgetCommand, BudgetId>>();
+        var budgets = sp.GetRequiredService<IBudgetQueries>();
+
+        var bank = (await open.HandleAsync(new OpenAccountCommand("Banco", AccountKind.Checking, "EUR", 1000m))).Value;
+        var food = (await createCategory.HandleAsync(new CreateCategoryCommand("Comida", null))).Value;
+        var fun = (await createCategory.HandleAsync(new CreateCategoryCommand("Mascotas", null))).Value;
+
+        await record.HandleAsync(new RecordTransactionCommand(TransactionType.Expense, Day, 80m, bank, Payee: "Super", CategoryId: food));
+        await record.HandleAsync(new RecordTransactionCommand(TransactionType.Expense, Day, 50m, bank, Payee: "Cine", CategoryId: fun));
+        await record.HandleAsync(new RecordTransactionCommand(TransactionType.Expense, Day.AddMonths(-1), 999m, bank, Payee: "Super", CategoryId: food));
+        await record.HandleAsync(new RecordTransactionCommand(TransactionType.Income, Day, 300m, bank, Payee: "Venta", CategoryId: food));
+
+        var first = await set.HandleAsync(new SetBudgetCommand(food, 100m, "EUR"));
+        Assert.True(first.IsSuccess);
+        var again = await set.HandleAsync(new SetBudgetCommand(food, 90m, "EUR")); // misma categoría: cambia el límite, no duplica
+        Assert.Equal(first.Value, again.Value);
+        Assert.False((await set.HandleAsync(new SetBudgetCommand(food, 0m, "EUR"))).IsSuccess);
+
+        var overview = await budgets.GetAsync(Day, "EUR");
+        var line = Assert.Single(overview.Budgets);
+        Assert.Equal(("Comida", 90m, 80m), (line.Category, line.Limit, line.Spent));   // ni el mes anterior ni el ingreso cuentan
+        Assert.Equal(10m, line.Remaining);
+        Assert.False(line.IsOver);
+        var other = Assert.Single(overview.Unbudgeted);
+        Assert.Equal(("Mascotas", 50m), (other.Category, other.Spent));
+        Assert.Empty((await budgets.GetAsync(Day, "USD")).Budgets);                    // otra moneda: otro presupuesto
+
+        await set.HandleAsync(new SetBudgetCommand(food, 60m, "EUR"));
+        Assert.True(Assert.Single((await budgets.GetAsync(Day, "EUR")).Budgets).IsOver);
+
+        Assert.True((await delete.HandleAsync(new DeleteBudgetCommand(first.Value))).IsSuccess);
+        Assert.Empty((await budgets.GetAsync(Day, "EUR")).Budgets);
+    }
+
+    [RequiresDatabaseFact]
+    public async Task Importar_firefly_crea_cuentas_y_movimientos_y_repetirlo_no_duplica()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var preview = sp.GetRequiredService<ICommandHandler<PreviewImportCommand, ImportPreview>>();
+        var import = sp.GetRequiredService<ICommandHandler<ImportTransactionsCommand, ImportResult>>();
+        var queries = sp.GetRequiredService<IFinanceQueries>();
+
+        const string header = "user_id,group_id,journal_id,created_at,updated_at,group_title,type,currency_code,currency_name,currency_decimal_places," +
+            "amount,foreign_currency_code,foreign_amount,description,date,source_name,source_iban,source_type,destination_name," +
+            "destination_iban,destination_type,reconciled,category_name,budget_name,bill_name,tags,notes\n";
+        var csv = header +
+            "1,1,1,x,x,,Opening balance,EUR,Euro,2,1000.00,,,Saldo inicial,2026-01-01T00:00:00+01:00,Initial balance,,Initial balance account,Banco,,Asset account,0,,,,,\n" +
+            "1,2,2,x,x,,Withdrawal,EUR,Euro,2,-45.50,,,Compra,2026-12-01T00:00:00+01:00,Banco,,Asset account,Mercadona,,Expense account,0,Supermercado,,,,\n" +
+            "1,3,3,x,x,,Withdrawal,EUR,Euro,2,-3.00,,,Café,2026-12-01T00:00:00+01:00,Banco,,Asset account,Bar,,Expense account,0,,,,,\n" +
+            "1,4,4,x,x,,Withdrawal,EUR,Euro,2,-3.00,,,Café,2026-12-01T00:00:00+01:00,Banco,,Asset account,Bar,,Expense account,0,,,,,\n" +
+            "1,5,5,x,x,,Deposit,EUR,Euro,2,2000.00,,,Nómina,2026-12-02T00:00:00+01:00,Empresa,,Revenue account,Banco,,Asset account,0,,,,,\n" +
+            "1,6,6,x,x,,Transfer,EUR,Euro,2,150.00,,,Pago tarjeta,2026-12-03T00:00:00+01:00,Banco,,Asset account,Visa,,Asset account,0,,,,,\n";
+
+        var summary = (await preview.HandleAsync(new PreviewImportCommand(csv, ImportFormat.Firefly))).Value;
+        Assert.Equal((5, 3, 1, 1), (summary.Rows, summary.Expenses, summary.Incomes, summary.Transfers));
+        Assert.Equal(["Banco", "Visa"], summary.NewAccounts);
+        Assert.Empty(await queries.GetOwnAccountsAsync());                  // analizar no crea nada
+
+        var first = (await import.HandleAsync(new ImportTransactionsCommand(csv, ImportFormat.Firefly))).Value;
+        Assert.Equal((5, 0, 1), (first.Imported, first.Duplicates, first.CreatedCategories));   // dos cafés iguales el mismo día: se importan los dos
+        Assert.Equal(["Banco", "Visa"], first.CreatedAccounts.Order());
+        Assert.Empty(first.Errors);
+
+        var accounts = await queries.GetOwnAccountsAsync();
+        Assert.Equal(1000m - 45.50m - 3m - 3m + 2000m - 150m, accounts.Single(a => a.Name == "Banco").SignedBalance);   // incluye el saldo inicial
+        Assert.Equal(150m, accounts.Single(a => a.Name == "Visa").SignedBalance);
+        var all = await queries.GetTransactionsAsync(new TransactionFilter(Take: 100));
+        Assert.Equal(5, all.Count);
+        Assert.Equal("Supermercado", all.Single(t => t.Description == "Compra").CategoryName);
+
+        var again = (await import.HandleAsync(new ImportTransactionsCommand(csv, ImportFormat.Firefly))).Value;
+        Assert.Equal((0, 5), (again.Imported, again.Duplicates));           // mismo archivo: nada nuevo
+        Assert.Equal(5, (await queries.GetTransactionsAsync(new TransactionFilter(Take: 100))).Count);
+    }
+
+    [RequiresDatabaseFact]
+    public async Task Importar_csv_generico_sobre_una_cuenta_y_reportar_filas_invalidas()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var open = sp.GetRequiredService<ICommandHandler<OpenAccountCommand, AccountId>>();
+        var import = sp.GetRequiredService<ICommandHandler<ImportTransactionsCommand, ImportResult>>();
+        var queries = sp.GetRequiredService<IFinanceQueries>();
+
+        var bank = (await open.HandleAsync(new OpenAccountCommand(
+            "Popular", AccountKind.Checking, "EUR", 100m, OpeningDate: new DateOnly(2026, 12, 1)))).Value;
+
+        var csv = "fecha;concepto;importe\n" +
+                  "02/12/2026;Supermercado;-20,00\n" +
+                  "03/12/2026;Devolución;5,50\n" +
+                  "15/11/2026;Anterior a la apertura;-9,00\n" +        // la cuenta empieza el 01/12: esta fila se rechaza
+                  "xx;Fecha mala;-1,00\n";
+
+        Assert.False((await import.HandleAsync(new ImportTransactionsCommand(csv, ImportFormat.Generic))).IsSuccess); // falta la cuenta
+
+        var result = (await import.HandleAsync(new ImportTransactionsCommand(csv, ImportFormat.Generic, bank))).Value;
+
+        Assert.Equal(2, result.Imported);
+        Assert.Equal([4, 5], result.Errors.Select(e => e.Line));
+        Assert.Equal(100m - 20m + 5.5m, (await queries.GetOwnAccountsAsync()).Single().SignedBalance);
+    }
+
+    [RequiresDatabaseFact]
+    public async Task Estadisticas_agregan_por_mes_categoria_y_detectan_microgastos_sobre_postgres()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var open = sp.GetRequiredService<ICommandHandler<OpenAccountCommand, AccountId>>();
+        var record = sp.GetRequiredService<ICommandHandler<RecordTransactionCommand, RecordedTransaction>>();
+        var createCategory = sp.GetRequiredService<ICommandHandler<CreateCategoryCommand, CategoryId>>();
+        var stats = sp.GetRequiredService<IStatsQueries>();
+
+        var bank = (await open.HandleAsync(new OpenAccountCommand(
+            "Corriente", AccountKind.Checking, "EUR", 1000m, OpeningDate: new DateOnly(2026, 10, 1)))).Value;
+        var food = (await createCategory.HandleAsync(new CreateCategoryCommand("Café y snacks", "#8D6E63"))).Value;
+
+        async Task Expense(DateOnly date, decimal amount, string payee, CategoryId? category = null) =>
+            Assert.True((await record.HandleAsync(new RecordTransactionCommand(
+                TransactionType.Expense, date, amount, bank, payee, payee, CategoryId: category))).IsSuccess);
+
+        // Octubre y noviembre completos; diciembre en curso (hoy = 12/12).
+        await Expense(new(2026, 10, 3), 600m, "Alquiler");
+        await Expense(new(2026, 11, 3), 600m, "Alquiler");
+        foreach (var day in new[] { 5, 12, 19, 26 }) await Expense(new(2026, 11, day), 2m, "Cafetería", food);
+        foreach (var day in new[] { 2, 9 }) await Expense(new(2026, 12, day), 2m, "Cafetería", food);
+        Assert.True((await record.HandleAsync(new RecordTransactionCommand(
+            TransactionType.Income, new(2026, 10, 28), 2000m, bank, Payee: "Nómina"))).IsSuccess);
+        Assert.True((await record.HandleAsync(new RecordTransactionCommand(
+            TransactionType.Income, new(2026, 11, 28), 2000m, bank, Payee: "Nómina"))).IsSuccess);
+
+        var report = await stats.GetAsync(new StatsRequest(new DateOnly(2026, 12, 12), Months: 3, MicroThreshold: 5m));
+
+        Assert.True(report.HasData);
+        Assert.Equal("EUR", report.Currency);
+        Assert.Equal(3, report.Series.Count);                          // oct, nov, dic
+        Assert.True(report.Series[^1].InProgress);
+        Assert.Equal(600m, report.Series[0].Expenses);
+        Assert.Equal(608m, report.Series[1].Expenses);
+        Assert.Equal(2000m, report.AvgIncome);                         // solo meses completos
+        Assert.Equal(604m, report.AvgExpenses);
+        Assert.Equal(1000m + 4000m - 1200m - 8m - 4m, report.NetWorth);
+        Assert.Equal("Sin categoría", report.Categories[0].Name);      // el alquiler no tiene categoría
+        Assert.Equal(6, report.Micro.Count);
+        var payee = Assert.Single(report.Micro.Payees);
+        Assert.Equal("Cafetería", payee.Name);
+        Assert.Equal("Café y snacks", payee.Category);
+        Assert.Equal(12m, payee.Total);
     }
 
     private sealed class CapturedEvents

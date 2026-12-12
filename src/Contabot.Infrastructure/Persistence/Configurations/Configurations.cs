@@ -1,8 +1,10 @@
 using Contabot.Domain.Accounts;
+using Contabot.Domain.Budgets;
 using Contabot.Domain.Categories;
 using Contabot.Domain.Currencies;
 using Contabot.Domain.Institutions;
 using Contabot.Domain.Receipts;
+using Contabot.Domain.Recurring;
 using Contabot.Domain.SharedKernel;
 using Contabot.Domain.Transactions;
 using Microsoft.EntityFrameworkCore;
@@ -33,6 +35,8 @@ internal sealed class AccountConfiguration : IEntityTypeConfiguration<Account>
         b.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
         b.Property(x => x.Currency).HasMaxLength(3);
         b.MapMoney(x => x.OpeningBalance, "opening_balance", "opening_balance_currency");
+        b.Property(x => x.OpeningDate).HasColumnName("opening_date");
+        b.Property(x => x.AccountNumber).HasColumnName("account_number").HasMaxLength(Account.MaxAccountNumberLength);
         b.Ignore(x => x.Group);
         b.Ignore(x => x.DomainEvents);
         b.HasIndex(x => new { x.Name, x.Kind }).IsUnique();
@@ -43,7 +47,7 @@ internal sealed class AccountConfiguration : IEntityTypeConfiguration<Account>
         b.ComplexProperty(x => x.CreditCardTerms, t =>
         {
             t.Property(p => p.StatementDay).HasColumnName("card_statement_day");
-            t.Property(p => p.PaymentDay).HasColumnName("card_payment_day");
+            t.Property(p => p.GraceDays).HasColumnName("card_grace_days");
             t.Property(p => p.AnnualRate).HasColumnName("card_annual_rate").HasPrecision(7, 4);
             t.ComplexProperty(p => p.CreditLimit, m =>
             {
@@ -144,5 +148,40 @@ internal sealed class FinancialInstitutionConfiguration : IEntityTypeConfigurati
         b.Property(x => x.Name).HasMaxLength(FinancialInstitution.MaxNameLength).IsRequired();
         b.Ignore(x => x.DomainEvents);
         b.HasIndex(x => x.Name).IsUnique();
+    }
+}
+
+internal sealed class RecurringTransactionConfiguration : IEntityTypeConfiguration<RecurringTransaction>
+{
+    public void Configure(EntityTypeBuilder<RecurringTransaction> b)
+    {
+        b.ToTable("recurring_transactions");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Description).HasMaxLength(RecurringTransaction.MaxDescriptionLength).IsRequired();
+        b.Property(x => x.Frequency).HasConversion<string>().HasMaxLength(10);
+        b.Property(x => x.Type).HasConversion<string>().HasMaxLength(10);
+        b.Property(x => x.LastError).HasMaxLength(400);
+        b.MapMoney(x => x.Amount, "amount", "currency");
+        b.Ignore(x => x.DomainEvents);
+
+        b.HasOne<Account>().WithMany().HasForeignKey(x => x.SourceAccountId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Account>().WithMany().HasForeignKey(x => x.DestinationAccountId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Category>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.SetNull);
+        b.HasIndex(x => new { x.IsActive, x.NextDue });
+    }
+}
+
+internal sealed class BudgetConfiguration : IEntityTypeConfiguration<Budget>
+{
+    public void Configure(EntityTypeBuilder<Budget> b)
+    {
+        b.ToTable("budgets");
+        b.HasKey(x => x.Id);
+        b.MapMoney(x => x.Limit, "limit_amount", "limit_currency");
+        b.Ignore(x => x.DomainEvents);
+
+        // Un presupuesto no puede sobrevivir a su categoría.
+        b.HasOne<Category>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(x => x.CategoryId);
     }
 }

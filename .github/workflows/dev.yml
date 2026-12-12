@@ -2,11 +2,34 @@
 # En pull requests hacia dev solo corren los dos primeros pasos (nunca se publica nada).
 name: dev
 
+# Solo se ejecuta si cambia algo que afecta a la compilación, a las pruebas o a la imagen. Documentación (README, CREDITS,
+# assets/, notas de diseño…) y docker-compose.yml (uso local, no entra en la imagen) no lo lanzan.
+# Para forzarlo sin tocar código: pestaña Actions → dev → «Run workflow».
 on:
   push:
     branches: [dev]
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "Directory.Build.props"
+      - "Directory.Packages.props"
+      - "Contabot.slnx"
+      - "dotnet-tools.json"
+      - "Dockerfile"
+      - ".dockerignore"
+      - ".github/workflows/dev.yml"
   pull_request:
     branches: [dev]
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "Directory.Build.props"
+      - "Directory.Packages.props"
+      - "Contabot.slnx"
+      - "dotnet-tools.json"
+      - "Dockerfile"
+      - ".dockerignore"
+      - ".github/workflows/dev.yml"
   workflow_dispatch:
 
 # Una ejecución nueva sobre la misma rama cancela la anterior que siga en curso.

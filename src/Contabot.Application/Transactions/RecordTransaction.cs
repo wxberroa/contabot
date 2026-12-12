@@ -99,20 +99,8 @@ internal sealed class RecordTransactionHandler(
         return new RecordedTransaction(transaction.Id, Replayed: false);
     }
 
-    /// <summary>Comercios y fuentes de ingreso se crean la primera vez que se usan.</summary>
-    private async Task<Account> ExternalAsync(string? name, AccountKind kind, Currency currency, CancellationToken ct)
-    {
-        var clean = string.IsNullOrWhiteSpace(name)
-            ? (kind == AccountKind.Expense ? "Sin comercio" : "Sin origen")
-            : name.Trim();
-
-        var existing = await accounts.FindAsync(clean, kind, ct);
-        if (existing is not null) return existing;
-
-        var created = Account.Open(clean, kind, currency);
-        accounts.Add(created);
-        return created;
-    }
+    private Task<Account> ExternalAsync(string? name, AccountKind kind, Currency currency, CancellationToken ct) =>
+        ExternalAccounts.ResolveAsync(accounts, name, kind, currency, ct);
 
     private static bool IsValidKey(string value) =>
         value.Length is >= 8 and <= 128 && value.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_' or '.' or ':');

@@ -1,0 +1,19 @@
+@* Selector de rol con la explicación de cada uno. *@
+<div class="roles" role="radiogroup">
+    @foreach (var role in Enum.GetValues<AppRole>().OrderByDescending(r => r))
+    {
+        var r = role;
+        <label class="role-opt">
+            <input type="radio" name="@Name" checked="@(Value == r)" @onchange="() => Select(r)" />
+            <span><b>@AppRoles.Label(r)</b><span>@AppRoles.Description(r)</span></span>
+        </label>
+    }
+</div>
+
+@code {
+    [Parameter] public AppRole Value { get; set; }
+    [Parameter] public EventCallback<AppRole> ValueChanged { get; set; }
+    [Parameter] public string Name { get; set; } = "role";
+
+    private Task Select(AppRole role) => ValueChanged.InvokeAsync(role);
+}

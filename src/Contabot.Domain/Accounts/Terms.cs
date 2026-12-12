@@ -2,31 +2,39 @@ using Contabot.Domain.SharedKernel;
 
 namespace Contabot.Domain.Accounts;
 
-/// <summary>Condiciones de una tarjeta de crédito. Objeto de valor.</summary>
+/// <summary>
+/// Condiciones de una tarjeta de crédito. Objeto de valor.
+/// No hay un «día de pago» fijo: el banco fija el <b>día de corte</b> y concede unos <b>días para pagar</b> a partir de él
+/// (lo decide cada emisor en su contrato; en la práctica unos 20-25). La fecha límite de cada mes se calcula (<see cref="CardCycle"/>).
+/// </summary>
 public sealed record CreditCardTerms
 {
     public Money CreditLimit { get; private set; } = default!;
     public int StatementDay { get; private set; }
-    public int PaymentDay { get; private set; }
+    public int GraceDays { get; private set; }
     public decimal? AnnualRate { get; private set; }
+
+    public const int MaxGraceDays = 60;
+    /// <summary>Valor habitual para proponer en pantalla; cada banco fija el suyo.</summary>
+    public const int TypicalGraceDays = 20;
 
     private CreditCardTerms() { } // EF Core
 
-    private CreditCardTerms(Money creditLimit, int statementDay, int paymentDay, decimal? annualRate)
+    private CreditCardTerms(Money creditLimit, int statementDay, int graceDays, decimal? annualRate)
     {
         CreditLimit = creditLimit;
         StatementDay = statementDay;
-        PaymentDay = paymentDay;
+        GraceDays = graceDays;
         AnnualRate = annualRate;
     }
 
-    public static CreditCardTerms Of(Money creditLimit, int statementDay, int paymentDay, decimal? annualRate = null)
+    public static CreditCardTerms Of(Money creditLimit, int statementDay, int graceDays, decimal? annualRate = null)
     {
         if (creditLimit.IsNegative) throw new DomainException("El límite no puede ser negativo.");
         if (statementDay is < 1 or > 31) throw new DomainException("El día de corte debe estar entre 1 y 31.");
-        if (paymentDay is < 1 or > 31) throw new DomainException("El día de pago debe estar entre 1 y 31.");
+        if (graceDays is < 1 or > MaxGraceDays) throw new DomainException($"Los días para pagar deben estar entre 1 y {MaxGraceDays}.");
         if (annualRate is < 0) throw new DomainException("El interés no puede ser negativo.");
-        return new CreditCardTerms(creditLimit, statementDay, paymentDay, annualRate);
+        return new CreditCardTerms(creditLimit, statementDay, graceDays, annualRate);
     }
 }
 

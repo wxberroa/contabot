@@ -17,8 +17,25 @@ public static class DependencyInjection
                 .Select(i => (Service: i, Implementation: t)));
 
         foreach (var (service, implementation) in handlers)
-            services.AddScoped(service, implementation);
+        {
+            if (service.GetGenericTypeDefinition() == typeof(ICommandHandler<,>))
+                services.AddCommandHandler(service, implementation);
+            else
+                services.AddScoped(service, implementation);
+        }
 
+        return services;
+    }
+
+    /// <summary>
+    /// Registra un manejador de comandos envuelto en la comprobación de rol (<see cref="AuthorizedCommandHandler{TCommand,TResponse}"/>).
+    /// Requiere un <see cref="ICurrentActor"/> registrado por quien hospeda la aplicación.
+    /// </summary>
+    public static IServiceCollection AddCommandHandler(this IServiceCollection services, Type service, Type implementation)
+    {
+        services.AddScoped(implementation);
+        var decorator = typeof(AuthorizedCommandHandler<,>).MakeGenericType(service.GetGenericArguments());
+        services.AddScoped(service, sp => ActivatorUtilities.CreateInstance(sp, decorator, sp.GetRequiredService(implementation)));
         return services;
     }
 }

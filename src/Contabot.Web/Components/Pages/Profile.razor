@@ -1,0 +1,198 @@
+@page "/perfil"
+@page "/seguridad"
+@using Contabot.Application.Security
+@using Contabot.Application.Users
+@using Contabot.Domain.Security
+@inject IApiTokenQueries Tokens
+@inject ICommandHandler<RevokeApiTokenCommand, ApiTokenId> Revoke
+@inject ICommandHandler<ChangeOwnPasswordCommand, string> ChangePassword
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+@inject UserSession Session
+
+<PageTitle>Mi perfil · Contabot</PageTitle>
+
+<div class="ph">
+    <h1>Mi perfil</h1>
+    @if (_tab == "tokens")
+    {
+        <div class="tools"><button class="btn" type="button" @onclick="Create"><Ico Name="plus" Size="16" /> Nuevo token</button></div>
+    }
+</div>
+
+<div class="id-card">
+    <span class="avatar lg">@Session.Initial</span>
+    <div>
+        <div class="id-name">@Session.DisplayName</div>
+        <div class="sub">@Session.Email</div>
+    </div>
+    <span class="pill @(Session.IsAdmin ? "role-admin" : null)">@AppRoles.Label(Session.Role)</span>
+</div>
+
+<div class="tabs" role="tablist" aria-label="Secciones del perfil">
+    <button type="button" role="tab" aria-selected="@(_tab == "cuenta")" class="@(_tab == "cuenta" ? "on" : null)" @onclick='() => Select("cuenta")'>Cuenta</button>
+    <button type="button" role="tab" aria-selected="@(_tab == "tokens")" class="@(_tab == "tokens" ? "on" : null)" @onclick='() => Select("tokens")'>Tokens de API</button>
+</div>
+
+@if (_tab == "cuenta")
+{
+    <section class="box flat" aria-labelledby="h-role">
+        <h2 id="h-role">Tu rol</h2>
+        <p class="muted lead"><b>@AppRoles.Label(Session.Role)</b>: @AppRoles.Description(Session.Role)</p>
+        @if (Session.IsAdmin) { <a class="link" href="usuarios">Gestionar usuarios y roles</a> }
+    </section>
+
+    <section class="box flat" aria-labelledby="h-pass">
+        <h2 id="h-pass">Cambiar contraseña</h2>
+        <div class="field">
+            <label for="pw-cur">Actual</label>
+            <input id="pw-cur" class="in" type="password" autocomplete="current-password" @bind="_current" @bind:event="oninput" />
+        </div>
+        <div class="field">
+            <label for="pw-new">Nueva</label>
+            <input id="pw-new" class="in" type="password" autocomplete="new-password" @bind="_new" @bind:event="oninput" />
+            <span class="sub hint">Mínimo 10 caracteres. Al cambiarla se cierran tus demás sesiones.</span>
+        </div>
+        <div class="field">
+            <label for="pw-rep">Repetir</label>
+            <input id="pw-rep" class="in" type="password" autocomplete="new-password" @bind="_repeat" @bind:event="oninput" />
+        </div>
+        @if (_passError is not null) { <div class="note warn" role="alert">@_passError</div> }
+        <div class="dlg-actions"><button class="btn" type="button" @onclick="SavePassword" disabled="@_saving">Guardar contraseña</button></div>
+    </section>
+}
+else
+{
+    <p class="intro">Estos tokens son <b>tuyos</b>: solo tú los ves y solo tú puedes revocarlos. Cada uno puede llevar como máximo los permisos de tu rol (@AppRoles.Label(Session.Role).ToLowerInvariant()). Sirven para que otras herramientas (Home Assistant, n8n, Atajos de iOS, scripts) usen la API en tu nombre.</p>
+
+    @if (_tokens is null)
+    {
+        <Skeleton />
+    }
+    else if (_tokens.Count == 0)
+    {
+        <div class="empty edge">Todavía no has creado ningún token.</div>
+    }
+    else
+    {
+        <div class="tbl">
+            <div class="th tk" role="presentation">
+                <span>Nombre</span><span class="c-x">Permisos</span><span class="c-x">Caduca</span><span class="c-x">Último uso</span><span>Estado</span><span></span>
+            </div>
+            @foreach (var t in _tokens)
+            {
+                <div class="td tk @(t.Status == ApiTokenStatus.Active ? null : "off")">
+                    <span>
+                        @t.Name
+                        <span class="sub mono">ctb_@(t.PublicId)_…</span>
+                        <span class="sub m-only">@(t.ExpiresAt is { } ex ? "Caduca " + ex.ToLocalTime().ToString("dd/MM/yyyy") : "Sin caducidad")@(t.LastUsedAt is null ? " · sin usar" : null)</span>
+                    </span>
+                    <span class="c-x pills">@foreach (var s in t.Scopes) { <span class="pill">@ApiScopeNames.Of(s)</span> }</span>
+                    <span class="c-x mono">@(t.ExpiresAt is { } e ? e.ToLocalTime().ToString("dd/MM/yyyy") : "Nunca")</span>
+                    <span class="c-x">
+                        @if (t.LastUsedAt is { } used)
+                        {
+                            <span class="mono">@used.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</span>
+                            <span class="sub">@t.LastUsedIp</span>
+                        }
+                        else { <span class="muted">Sin usar</span> }
+                    </span>
+                    <span><span class="pill @StatusClass(t.Status)">@StatusText(t.Status)</span></span>
+                    <span>
+                        @if (t.Status == ApiTokenStatus.Active)
+                        {
+                            <button class="btn btn-sm danger" type="button" @onclick="() => Remove(t)">Revocar</button>
+                        }
+                    </span>
+                </div>
+            }
+        </div>
+    }
+
+    <div class="box">
+        <h2>Cómo usar un token</h2>
+        <p class="muted lead">Envíalo en la cabecera <code>Authorization</code>. Ejemplo:</p>
+        <pre class="code">curl -H "Authorization: Bearer ctb_…" \
+     @(Navigation.BaseUri)api/v1/accounts</pre>
+        <p class="muted lead top">
+            Para crear movimientos añade <code>Idempotency-Key: &lt;valor único&gt;</code>: si la herramienta reintenta, no se duplica.
+            Si tu rol cambia o tu usuario se elimina, tus tokens pierden esos permisos al instante.
+            Documentación completa de la API: <a href="api/openapi.json" target="_blank" rel="noopener" class="link">/api/openapi.json</a>.
+        </p>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery] private string? Tab { get; set; }
+
+    private string _tab = "cuenta";
+    private IReadOnlyList<ApiTokenDto>? _tokens;
+    private string _current = string.Empty, _new = string.Empty, _repeat = string.Empty;
+    private string? _passError;
+    private bool _saving;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.LoadAsync();
+        // /seguridad (el enlace de antes) abre directamente los tokens.
+        _tab = Tab == "tokens" || new Uri(Navigation.Uri).AbsolutePath == "/seguridad" ? "tokens" : "cuenta";
+        if (_tab == "tokens") await LoadTokens();
+    }
+
+    private async Task Select(string tab)
+    {
+        _tab = tab;
+        if (tab == "tokens" && _tokens is null) await LoadTokens();
+    }
+
+    private async Task LoadTokens() => _tokens = await Tokens.ListMineAsync();
+
+    private async Task Create()
+    {
+        var dialog = await DialogService.ShowAsync<NewTokenDialog>("Nuevo token",
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
+        if (await dialog.Result is { Canceled: false }) await LoadTokens();
+    }
+
+    private async Task Remove(ApiTokenDto token)
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync("Revocar token",
+            $"«{token.Name}» dejará de funcionar de inmediato. Esta acción no se puede deshacer.",
+            yesText: "Revocar", cancelText: "Cancelar");
+        if (confirmed != true) return;
+
+        var result = await Revoke.HandleAsync(new RevokeApiTokenCommand(token.Id));
+        if (result.IsFailure) Snackbar.Add(result.Error!.Message, Severity.Error);
+        else Snackbar.Add("Token revocado.", Severity.Success);
+        await LoadTokens();
+    }
+
+    private async Task SavePassword()
+    {
+        _passError = null;
+        if (_new != _repeat) { _passError = "Las contraseñas nuevas no coinciden."; return; }
+
+        _saving = true;
+        var result = await ChangePassword.HandleAsync(new ChangeOwnPasswordCommand(_current, _new));
+        _saving = false;
+        if (result.IsFailure) { _passError = result.Error!.Message; return; }
+
+        _current = _new = _repeat = string.Empty;
+        Snackbar.Add("Contraseña cambiada.", Severity.Success);
+    }
+
+    private static string StatusText(ApiTokenStatus s) => s switch
+    {
+        ApiTokenStatus.Active => "Activo",
+        ApiTokenStatus.Expired => "Caducado",
+        _ => "Revocado",
+    };
+
+    private static string? StatusClass(ApiTokenStatus s) => s switch
+    {
+        ApiTokenStatus.Active => "ok",
+        ApiTokenStatus.Expired => "warn",
+        _ => null,
+    };
+}

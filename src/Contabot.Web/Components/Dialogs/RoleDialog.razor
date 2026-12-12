@@ -1,0 +1,42 @@
+@using Contabot.Application.Users
+@inject ICommandHandler<ChangeUserRoleCommand, string> Change
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <p class="lead">Rol de <b>@User.DisplayName</b> (@User.Email)</p>
+        <RolePicker @bind-Value="_role" Name="change-role" />
+        <p class="sub lead top">El cambio se aplica al instante en lo que puede hacer; su pantalla se actualiza en menos de un minuto o al volver a entrar.</p>
+    </DialogContent>
+    <DialogActions>
+        <div class="dlg-actions">
+            <button class="btn ghost" type="button" @onclick="() => Dialog.Cancel()">Cancelar</button>
+            <button class="btn" type="button" @onclick="Save" disabled="@(_saving || _role == User.Role)">Guardar</button>
+        </div>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public UserDto User { get; set; } = default!;
+
+    private AppRole _role;
+    private bool _saving;
+
+    protected override void OnInitialized() => _role = User.Role;
+
+    private async Task Save()
+    {
+        _saving = true;
+        var result = await Change.HandleAsync(new ChangeUserRoleCommand(User.Id, _role));
+        _saving = false;
+        if (result.IsFailure)
+        {
+            Snackbar.Add(result.Error!.Message, Severity.Error);
+            return;
+        }
+
+        Snackbar.Add($"{User.DisplayName} ahora es {AppRoles.Label(_role).ToLowerInvariant()}.", Severity.Success);
+        Dialog.Close(DialogResult.Ok(true));
+    }
+}

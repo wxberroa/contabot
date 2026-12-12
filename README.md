@@ -15,6 +15,31 @@ Inspirado en el modelo de [Firefly III](https://github.com/firefly-iii/firefly-i
 - **Movimientos** de gasto, ingreso y transferencia. Pagar una tarjeta o amortizar un préstamo es una
   *transferencia*, por lo que **no cuenta dos veces como gasto**.
 - **Captura rápida** (botón «Añadir»), comercios que se crean al usarlos, categorías, filtros y búsqueda.
+- **Saldo inicial con fecha**: cada cuenta guarda con qué saldo y desde qué día empieza. No se aceptan movimientos anteriores
+  a esa fecha y, al filtrar por cuenta, el historial termina en una línea «Saldo inicial».
+- **Editar lo ya creado**: movimientos (importe, fecha, comercio, cuenta, categoría y nota; el tipo y la moneda no cambian) y
+  cuentas (nombre, entidad, número, saldo inicial y fecha, límite/cuota). Una cuenta se puede **cerrar** (sale del Resumen y de los
+  formularios, el historial se conserva) y reabrir.
+- **Número de cuenta o IBAN** opcional. En las tarjetas solo se guardan los **últimos 4 dígitos**, nunca el número completo.
+- **Tarjetas de crédito**: se guarda el **día de corte** y los **días para pagar** que da tu banco (no un día de pago fijo,
+  porque cada emisor lo decide en su contrato; en RD suele rondar 20 días). Con eso se calcula y muestra la fecha límite de cada mes
+  («corte día 15 · pagar antes del 04/01»); si el corte cae en un día que el mes no tiene, se usa el último día.
+- **Movimientos recurrentes** (alquiler, suscripciones, nómina…): se define una vez (gasto, ingreso o transferencia; cada semana, mes o año;
+  con fecha final opcional) y se crean solos el día que toca. Un proceso en segundo plano los genera al arrancar y cada 30 minutos; si la
+  primera fecha ya pasó, se crean los que faltan. Pausar y reanudar no recupera lo saltado. Si una ocurrencia no es válida (p. ej. la cuenta
+  empieza después), el recurrente se pausa y muestra el motivo. Pantalla **Recurrentes**.
+- **Presupuestos**: un límite mensual por categoría y moneda; la pantalla **Presupuestos** compara lo gastado en el mes con el límite
+  (barra de progreso, «te pasas»/«quedan»), permite ver meses anteriores y lista las categorías con gasto que aún no tienen presupuesto.
+  Lo gastado se calcula siempre desde los movimientos; solo cuentan los gastos de esa categoría en esa moneda.
+- **Estadísticas y microgastos**: pantalla **Estadísticas** (`/estadisticas`) con selector de periodo (3, 6 o 12 meses) y moneda.
+  Muestra ahorro medio mensual, tasa de ahorro, variación frente al periodo anterior, evolución de ingresos/gastos, ahorro neto mensual,
+  patrimonio neto y desglose por categoría con sparklines. Incluye lecturas en lenguaje claro («Lo que dicen tus números») y una sección
+  dedicada a **microgastos** («gastos hormiga») con umbral automático o personalizado, proyección anual, ranking de comercios repetitivos,
+  distribución por día de la semana y evolución mensual. Los gráficos son SVG puros, sin librerías externas.
+- **Importar CSV**: desde **Importar**, con vista previa antes de confirmar. Reconoce la exportación de **Firefly III** (gastos, ingresos,
+  transferencias, pago de deudas y saldos iniciales; crea las cuentas, comercios y categorías que falten) y el CSV de un banco u hoja de
+  cálculo (fecha + importe, y opcionalmente descripción, comercio y categoría; negativo = gasto). Es todo o nada y **idempotente**: repetir
+  la importación omite lo que ya existe (misma fecha, importe, cuentas y descripción). Máximo 5 MB y 20.000 filas.
 - **Entidades financieras** (bancos, emisores de tarjetas, financieras): se crean en *Entidades* o al abrir una cuenta,
   y se asignan a cuentas, tarjetas y préstamos —también a los que ya existen—. Renombrar una se refleja en todas sus cuentas;
   no se puede borrar una que tenga cuentas.
@@ -101,17 +126,20 @@ máquina, inicia sesión con un *personal access token* con el permiso `read:pac
 ## Seguridad
 
 - **Seguro por defecto**: toda página exige sesión (política de autorización por defecto); lo público se marca con `[AllowAnonymous]`.
-- **Primer arranque**: sin usuarios, `/login` lleva a `/configuracion-inicial`. Tras crear el primero, el registro queda cerrado.
+- **Primer arranque**: sin usuarios, `/login` lleva a `/configuracion-inicial`. Tras crear el primero (que es **administrador**), el registro queda cerrado.
+- **Bienvenida guiada** (`/bienvenida`): tras crear el acceso, el administrador elige la **moneda predeterminada** (sugerida por el idioma del navegador) y puede **añadir sus primeras cuentas** con atajos (corriente, efectivo, ahorros, tarjeta…). Se puede omitir y solo aparece una vez; las instalaciones que ya tenían cuentas no la ven.
+- **Usuarios y roles** (`/usuarios`, solo administradores): el administrador crea usuarios y les asigna rol. **Administrador** (todo), **Miembro** (registra y edita finanzas) y **Solo lectura** (consulta). Se aplican en el servidor para cada comando (decorador `AuthorizedCommandHandler` con `[RequiresRole]`), no solo ocultando botones; la API y el generador de recurrentes pasan por la misma regla. Siempre queda al menos un administrador y nadie puede eliminarse a sí mismo. Un cambio de rol surte efecto al instante en lo que se puede hacer; la pantalla se refresca en menos de un minuto o al volver a entrar. Los usuarios anteriores a los roles pasan a administrador.
 - **Contraseñas**: hash de ASP.NET Core Identity, mínimo 10 caracteres, bloqueo de 10 min tras 5 fallos.
 - **Sin enumeración de usuarios**: el mismo mensaje para «correo inexistente» y «contraseña errónea».
 - **Redirecciones**: tras entrar solo se vuelve a rutas locales (`LocalRedirect`), contra *open redirect*.
+- **Los tokens son de su dueño** (pestaña *Tokens de API* de **Mi perfil**, `/perfil`): cada persona ve y revoca solo los suyos —ni un administrador accede a los de otros—, y el propietario sale de la sesión, no de un parámetro. Un token nunca puede más que su dueño: al crearlo solo admite permisos que su rol ya tiene (Solo lectura: únicamente lectura; Miembro y Administrador: también `transactions:write`), y al usarlo se recortan a los del rol actual. Si el dueño baja de rol sus tokens pierden esos permisos al instante, y si se elimina el usuario se borran sus tokens. En **Mi perfil → Cuenta** cada quien cambia su contraseña (pide la actual).
 - **Cierre de sesión** por POST con token antiforgery.
 - **Cookie** `HttpOnly`, `SameSite=Lax`. Si la expones fuera de tu red, ponla detrás de un proxy **HTTPS**.
 - Los usuarios y tokens viven en el esquema `identity`, separados de los datos financieros (otro `DbContext`).
 
 ## API para integraciones
 
-Crea un token en **Seguridad → Nuevo token** y úsalo así:
+Crea un token en **Mi perfil → Tokens de API → Nuevo token** y úsalo así:
 
 ```bash
 curl -H "Authorization: Bearer ctb_…" http://localhost:8080/api/v1/accounts
@@ -163,7 +191,6 @@ dotnet ef migrations add NombreCambio --context AppIdentityDbContext -p src/Cont
 - Los comprobantes solo se gestionan desde la web; la API todavía no los expone.
 
 - **Una sola divisa por hogar** en el resumen; no hay conversión entre divisas.
-- Pendiente: presupuestos, movimientos recurrentes, reglas de categorización, importación CSV y migración desde Firefly III,
-  edición de cuentas y movimientos, cuotas de préstamo en dos partes (capital + intereses) desde la interfaz.
+- Pendiente: reglas de categorización y cuotas de préstamo en dos partes (capital + intereses) desde la interfaz.
 - **Claves de cookies sin cifrar en disco**: en Docker viven en el volumen `contabot-keys` (`/keys`) para que reiniciar no cierre sesiones; quien tenga acceso al volumen tiene acceso a las claves. Aceptable en un solo equipo; para algo más serio, cifrarlas (certificado o almacén de secretos).
 - El aviso `libgssapi_krb5.so.2` del arranque en Docker es inofensivo (Npgsql sondea Kerberos y no lo usamos).

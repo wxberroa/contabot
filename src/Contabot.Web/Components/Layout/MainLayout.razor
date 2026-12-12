@@ -4,20 +4,29 @@
 @inject IJSRuntime JS
 @inject NavigationManager Navigation
 @inject AppEvents Events
+@inject UserSession Session
 
-<MudThemeProvider IsDarkMode="_dark" Theme="_appTheme" />
+<MudThemeProvider IsDarkMode="_dark" Theme="AppTheme.Instance" />
 <MudPopoverProvider />
 <MudDialogProvider />
 <MudSnackbarProvider />
 
 <div class="shell">
     <nav class="rail" aria-label="Principal">
-        <div class="logo" title="Contabot"></div>
+        <div class="logo" title="Contabot"><Ico Name="logo" Size="16" /></div>
         <NavLink class="nv" ActiveClass="on" href="" Match="NavLinkMatch.All" title="Resumen" aria-label="Resumen"><Ico Name="dash" /></NavLink>
         <NavLink class="nv" ActiveClass="on" href="cuentas" title="Cuentas" aria-label="Cuentas"><Ico Name="card" /></NavLink>
         <NavLink class="nv" ActiveClass="on" href="movimientos" title="Movimientos" aria-label="Movimientos"><Ico Name="swap" /></NavLink>
-        <NavLink class="nv" ActiveClass="on" href="seguridad" title="Seguridad" aria-label="Seguridad"><Ico Name="shield" /></NavLink>
+        <NavLink class="nv" ActiveClass="on" href="estadisticas" title="Estadísticas" aria-label="Estadísticas"><Ico Name="chart" /></NavLink>
+        <NavLink class="nv" ActiveClass="on" href="importar" title="Importar" aria-label="Importar"><Ico Name="upload" /></NavLink>
+        <NavLink class="nv" ActiveClass="on" href="recurrentes" title="Recurrentes" aria-label="Recurrentes"><Ico Name="repeat" /></NavLink>
+        <NavLink class="nv" ActiveClass="on" href="presupuestos" title="Presupuestos" aria-label="Presupuestos"><Ico Name="target" /></NavLink>
+        @if (Session.IsAdmin)
+        {
+            <NavLink class="nv" ActiveClass="on" href="usuarios" title="Usuarios" aria-label="Usuarios"><Ico Name="users" /></NavLink>
+        }
         <div class="grow"></div>
+        <NavLink class="avatar" ActiveClass="on" href="perfil" title="@($"{Session.DisplayName} · {AppRoles.Label(Session.Role)}")" aria-label="Mi perfil">@Session.Initial</NavLink>
         <button class="icon-btn" type="button" @onclick="ToggleTheme" title="Cambiar tema" aria-label="Cambiar tema">
             <Ico Name="@(_dark ? "sun" : "moon")" />
         </button>
@@ -29,7 +38,7 @@
 
     <div class="main">
         <header class="bar">
-            <span class="logo-m mobile-only" aria-hidden="true"></span>
+            <span class="logo-m mobile-only" aria-hidden="true"><Ico Name="logo" Size="16" /></span>
             <form class="search" role="search" @onsubmit="Search">
                 <Ico Name="search" Size="16" />
                 <input id="global-search" type="search" placeholder="Buscar movimientos…" autocomplete="off"
@@ -37,8 +46,15 @@
                 <span class="kbd">⌘K</span>
             </form>
             <span class="spacer"></span>
+            @if (!Session.CanWrite)
+            {
+                <span class="pill ro" title="Tu usuario solo puede consultar">Solo lectura</span>
+            }
             <button class="icon-btn mobile-only" type="button" @onclick="ToggleTheme" aria-label="Cambiar tema"><Ico Name="@(_dark ? "sun" : "moon")" /></button>
-            <button class="btn btn-new" type="button" @onclick="OpenQuickAdd"><Ico Name="plus" Size="16" /> Nuevo movimiento <span class="kbd">N</span></button>
+            @if (Session.CanWrite)
+            {
+                <button class="btn btn-new" type="button" @onclick="OpenQuickAdd"><Ico Name="plus" Size="16" /> Nuevo movimiento <span class="kbd">N</span></button>
+            }
         </header>
 
         <main class="page">@Body</main>
@@ -47,9 +63,14 @@
     <nav class="tabbar" aria-label="Principal">
         <NavLink class="tb" ActiveClass="on" href="" Match="NavLinkMatch.All"><Ico Name="dash" /><span>Resumen</span></NavLink>
         <NavLink class="tb" ActiveClass="on" href="cuentas"><Ico Name="card" /><span>Cuentas</span></NavLink>
-        <div class="fab-wrap"><button class="fab" type="button" @onclick="OpenQuickAdd" aria-label="Nuevo movimiento"><Ico Name="plus" Size="24" /></button></div>
+        <div class="fab-wrap">
+            @if (Session.CanWrite)
+            {
+                <button class="fab" type="button" @onclick="OpenQuickAdd" aria-label="Nuevo movimiento"><Ico Name="plus" Size="24" /></button>
+            }
+        </div>
         <NavLink class="tb" ActiveClass="on" href="movimientos"><Ico Name="swap" /><span>Movim.</span></NavLink>
-        <NavLink class="tb" ActiveClass="on" href="seguridad"><Ico Name="shield" /><span>Seguridad</span></NavLink>
+        <NavLink class="tb" ActiveClass="on" href="perfil"><Ico Name="user" /><span>Perfil</span></NavLink>
     </nav>
 </div>
 
@@ -65,22 +86,7 @@
     private DotNetObjectReference<MainLayout>? _self;
     private bool _shortcutsRegistered;
 
-    // Los colores de MudBlazor (diálogos, avisos) siguen los mismos tokens que el CSS propio.
-    private readonly MudTheme _appTheme = new()
-    {
-        PaletteLight = new PaletteLight
-        {
-            Primary = "#0A7F6D", PrimaryContrastText = "#FFFFFF", Error = "#C2413F", Surface = "#FFFFFF",
-            Background = "#F7F8F9", TextPrimary = "#12161B", TextSecondary = "#4B535C", LinesDefault = "rgba(13,16,20,.09)",
-        },
-        PaletteDark = new PaletteDark
-        {
-            Primary = "#5EEAD4", PrimaryContrastText = "#04201B", Error = "#F08A8A", Surface = "#12161B",
-            Background = "#0D1014", TextPrimary = "#E7E9EC", TextSecondary = "#A0A8B1", LinesDefault = "rgba(255,255,255,.07)",
-            OverlayDark = "rgba(0,0,0,.55)",
-        },
-        LayoutProperties = new LayoutProperties { DefaultBorderRadius = "8px" },
-    };
+    protected override async Task OnInitializedAsync() => await Session.LoadAsync(); // solo lee la sesión: sin base de datos
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -105,6 +111,7 @@
 
     private async Task OpenQuickAdd()
     {
+        if (!Session.CanWrite) return;
         var dialog = await DialogService.ShowAsync<QuickAddDialog>("Nuevo movimiento",
             new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseOnEscapeKey = true });
         var result = await dialog.Result;

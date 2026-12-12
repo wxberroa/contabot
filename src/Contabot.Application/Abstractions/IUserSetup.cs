@@ -7,5 +7,6 @@ namespace Contabot.Application.Abstractions;
 public interface IUserSetup
 {
     Task<bool> IsSetupRequiredAsync(CancellationToken ct = default);
-    Task<Result> CreateFirstUserAsync(string email, string password, CancellationToken ct = default);
+    /// <summary>Crea el primer usuario, que es administrador.</summary>
+    Task<Result> CreateFirstUserAsync(string displayName, string email, string password, CancellationToken ct = default);
 }

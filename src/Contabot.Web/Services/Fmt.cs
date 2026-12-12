@@ -1,6 +1,7 @@
 using System.Globalization;
 using Contabot.Application.Queries;
 using Contabot.Domain.Accounts;
+using Contabot.Domain.Recurring;
 using Contabot.Domain.Transactions;
 
 namespace Contabot.Web.Services;
@@ -74,11 +75,32 @@ public static class Fmt
         _ => type.ToString(),
     };
 
+    public static string FrequencyLabel(Frequency f) => f switch
+    {
+        Domain.Recurring.Frequency.Weekly => "Cada semana",
+        Domain.Recurring.Frequency.Monthly => "Cada mes",
+        Domain.Recurring.Frequency.Yearly => "Cada año",
+        _ => f.ToString(),
+    };
+
     public static IEnumerable<AccountKind> OwnKinds { get; } =
     [
         AccountKind.Checking, AccountKind.Savings, AccountKind.Cash, AccountKind.Investment,
         AccountKind.CreditCard, AccountKind.Loan, AccountKind.Mortgage,
     ];
+
+    /// <summary>Número de cuenta para listas: solo los 4 últimos caracteres («•••• 1234»).</summary>
+    public static string MaskedNumber(string number) =>
+        number.Length <= 4 ? "•••• " + number : "•••• " + number[^4..];
+
+    /// <summary>Etiqueta del campo según el tipo de cuenta; null si el tipo no tiene número (efectivo).</summary>
+    public static string? NumberLabel(AccountKind kind) => kind switch
+    {
+        AccountKind.CreditCard => "Últimos 4 dígitos",
+        AccountKind.Loan or AccountKind.Mortgage => "Nº de préstamo",
+        AccountKind.Cash => null,
+        _ => "Nº de cuenta / IBAN",
+    };
 
     /// <summary>Tamaño de archivo legible: «320 KB», «2,4 MB».</summary>
     public static string Size(long bytes) => bytes switch

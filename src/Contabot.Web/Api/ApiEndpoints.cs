@@ -78,6 +78,7 @@ public static class ApiEndpoints
     private static IResult Problem(Error error) => error.Code switch
     {
         "not_found" => Results.Problem(error.Message, statusCode: StatusCodes.Status404NotFound, title: "No encontrado"),
+        "forbidden" => Results.Problem(error.Message, statusCode: StatusCodes.Status403Forbidden, title: "Sin permiso"),
         "conflict" => Results.Problem(error.Message, statusCode: StatusCodes.Status409Conflict, title: "Conflicto"),
         _ => Results.Problem(error.Message, statusCode: StatusCodes.Status400BadRequest, title: "Petición no válida"),
     };

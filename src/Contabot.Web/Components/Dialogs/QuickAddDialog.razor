@@ -4,16 +4,20 @@
 @inject IFinanceQueries Queries
 @inject ICommandHandler<RecordTransactionCommand, RecordedTransaction> Record
 @inject ICommandHandler<AttachReceiptCommand, ReceiptId> Attach
+@inject ICommandHandler<EditTransactionCommand, TransactionId> EditTx
 @inject ISnackbar Snackbar
 @inject TimeProvider Clock
 
 <MudDialog>
     <DialogContent>
+        @if (Editing is null)
+        {
         <div class="seg" role="group" aria-label="Tipo de movimiento">
             <button type="button" class="@(_type == TransactionType.Expense ? "on" : null)" @onclick="() => _type = TransactionType.Expense">Gasto</button>
             <button type="button" class="@(_type == TransactionType.Income ? "on" : null)" @onclick="() => _type = TransactionType.Income">Ingreso</button>
             <button type="button" class="@(_type == TransactionType.Transfer ? "on" : null)" @onclick="() => _type = TransactionType.Transfer">Transferencia</button>
         </div>
+        }
 
         <div class="amount">
             <input class="mono @(_type == TransactionType.Expense ? "neg" : _type == TransactionType.Income ? "pos" : null)"
@@ -25,9 +29,9 @@
             <div class="field">
                 <label for="q-acc">@(_type == TransactionType.Income ? "Ingresa en" : "Desde")</label>
                 <select id="q-acc" class="in" @bind="_account" @bind:after="() => _target = null">
-                    @foreach (var a in _accounts)
+                    @foreach (var a in Choices)
                     {
-                        <option value="@a.Id.Value">@a.Name · @Fmt.Kind(a.Kind)@(_multiCurrency ? " · " + a.Currency : null)</option>
+                        <option value="@a.Id.Value">@a.Name · @Fmt.Kind(a.Kind)@(_multiCurrency ? " · " + a.Currency : null)@(a.IsActive ? null : " · cerrada")</option>
                     }
                 </select>
             </div>
@@ -70,14 +74,14 @@
 
             <div class="field">
                 <label for="q-date">Fecha</label>
-                <input id="q-date" class="in" type="date" @bind="_date" />
+                <input id="q-date" class="in" type="date" min="@MinDate" @bind="_date" />
             </div>
             <div class="field">
                 <label for="q-note">Nota</label>
                 <input id="q-note" class="in" type="text" maxlength="200" placeholder="Opcional" @bind="_description" @bind:event="oninput" />
             </div>
 
-            @if (_type == TransactionType.Expense)
+            @if (_type == TransactionType.Expense && Editing is null)
             {
                 <div class="field top" role="group" aria-labelledby="q-rcpt">
                     <span class="flbl" id="q-rcpt">Factura</span>
@@ -116,6 +120,9 @@
 @code {
     [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
 
+    /// <summary>Si se indica, el diálogo corrige ese movimiento en vez de crear uno nuevo (tipo y moneda no cambian).</summary>
+    [Parameter] public TransactionDto? Editing { get; set; }
+
     private IReadOnlyList<AccountDto> _accounts = [];
     private IReadOnlyList<CategoryDto> _categories = [];
 
@@ -131,15 +138,51 @@
     private bool _multiCurrency;
     private readonly List<ReceiptPicker.PickedFile> _receipts = [];
 
+    /// <summary>Un movimiento no puede ser anterior a la apertura de ninguna de las cuentas propias que toca.</summary>
+    private string? MinDate
+    {
+        get
+        {
+            var from = _accounts.Where(a => a.Id.Value == _account || (_type == TransactionType.Transfer && a.Id.Value == _target))
+                .Select(a => a.OpeningDate).Where(d => d is not null).Max();
+            return from?.ToString("yyyy-MM-dd");
+        }
+    }
+
+    /// <summary>Al editar solo valen cuentas de la misma moneda; se conserva la cerrada si el movimiento ya era de ella.</summary>
+    private IEnumerable<AccountDto> Choices => Editing is null
+        ? _accounts
+        : _accounts.Where(a => a.Currency == Editing.Currency
+            && (a.IsActive || a.Id == Editing.SourceAccountId || a.Id == Editing.DestinationAccountId));
+
     private string CurrentCurrency => _accounts.FirstOrDefault(a => a.Id.Value == _account)?.Currency ?? "EUR";
 
     protected override async Task OnInitializedAsync()
     {
         _date = DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
-        _accounts = (await Queries.GetOwnAccountsAsync()).Where(a => a.IsActive).ToList();
+        var own = await Queries.GetOwnAccountsAsync();
+        _accounts = Editing is null ? own.Where(a => a.IsActive).ToList() : own.ToList();
         _multiCurrency = _accounts.Select(a => a.Currency).Distinct().Count() > 1;
         _categories = await Queries.GetCategoriesAsync();
         _account = (_accounts.FirstOrDefault(a => a.Group == AccountGroup.Asset) ?? _accounts.FirstOrDefault())?.Id.Value;
+
+        if (Editing is { } t) Prefill(t);
+    }
+
+    private void Prefill(TransactionDto t)
+    {
+        _type = t.Type;
+        _date = t.Date;
+        _amountText = t.Amount.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("es-ES"));
+        _category = t.CategoryId?.Value;
+        switch (t.Type)
+        {
+            case TransactionType.Expense: _account = t.SourceAccountId.Value; _payee = t.DestinationName; break;
+            case TransactionType.Income: _account = t.DestinationAccountId.Value; _payee = t.SourceName; break;
+            default: _account = t.SourceAccountId.Value; _target = t.DestinationAccountId.Value; break;
+        }
+        // Al crear, una nota vacía se rellena con el comercio: si son iguales, aquí la nota estaba vacía.
+        _description = string.Equals(t.Description, _payee, StringComparison.Ordinal) ? null : t.Description;
     }
 
     private void AddPending(ReceiptPicker.PickedFile file) => _receipts.Add(file);
@@ -148,6 +191,21 @@
     {
         if (_account is not { } account) { Snackbar.Add("Selecciona una cuenta.", Severity.Warning); return; }
         if (!Fmt.TryParseAmount(_amountText, out var amount) || amount <= 0) { Snackbar.Add("Indica un importe mayor que cero.", Severity.Warning); return; }
+
+        if (Editing is { } editing)
+        {
+            _saving = true;
+            var edited = await EditTx.HandleAsync(new EditTransactionCommand(
+                editing.Id, _date, amount, new AccountId(account), _description, _payee,
+                _type == TransactionType.Transfer && _target is { } target ? new AccountId(target) : null,
+                _category is { } cat ? new CategoryId(cat) : null));
+            _saving = false;
+
+            if (edited.IsFailure) { Snackbar.Add(edited.Error!.Message, Severity.Error); return; }
+            Snackbar.Add("Movimiento actualizado.", Severity.Success);
+            Dialog.Close(DialogResult.Ok(true));
+            return;
+        }
 
         _saving = true;
         var result = await Record.HandleAsync(new RecordTransactionCommand(

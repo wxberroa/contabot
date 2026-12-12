@@ -1,11 +1,14 @@
 using Contabot.Application.Abstractions;
 using Contabot.Application.Queries;
+using Contabot.Application.Users;
 using Contabot.Domain;
 using Contabot.Domain.Accounts;
+using Contabot.Domain.Budgets;
 using Contabot.Domain.Categories;
 using Contabot.Domain.Currencies;
 using Contabot.Domain.Institutions;
 using Contabot.Domain.Receipts;
+using Contabot.Domain.Recurring;
 using Contabot.Domain.Transactions;
 using Contabot.Domain.Security;
 using Contabot.Infrastructure.Events;
@@ -35,11 +38,17 @@ public static class DependencyInjection
         services.AddScoped<ICurrencyRepository, CurrencyRepository>();
         services.AddScoped<IReceiptRepository, ReceiptRepository>();
         services.AddScoped<IFinancialInstitutionRepository, FinancialInstitutionRepository>();
+        services.AddScoped<IRecurringTransactionRepository, RecurringTransactionRepository>();
+        services.AddScoped<IBudgetRepository, BudgetRepository>();
+        services.AddScoped<IRecurringQueries, RecurringQueries>();
+        services.AddScoped<IBudgetQueries, BudgetQueries>();
+        services.AddScoped<IStatsQueries, StatsQueries>();
         services.AddScoped<IInstitutionQueries, InstitutionQueries>();
         services.AddScoped<IFinanceQueries, FinanceQueries>();
         services.AddScoped<IReceiptQueries, ReceiptQueries>();
         services.AddScoped<ICurrencyQueries, CurrencyQueries>();
         services.AddScoped<IIdempotencyStore, IdempotencyStore>();
+        services.AddScoped<IOnboarding, OnboardingService>();
         return services;
     }
 
@@ -52,6 +61,7 @@ public static class DependencyInjection
         services.AddDbContext<AppIdentityDbContext>(o => o.UseNpgsql(connectionString,
             npgsql => npgsql.MigrationsHistoryTable("__ef_migrations", AppIdentityDbContext.Schema)));
         services.AddScoped<IUserSetup, UserSetupService>();
+        services.AddScoped<IUserDirectory, UserDirectory>();
         services.AddScoped<ISecurityUnitOfWork>(sp => sp.GetRequiredService<AppIdentityDbContext>());
         services.AddScoped<IApiTokenRepository, ApiTokenRepository>();
         services.AddScoped<IApiTokenQueries, ApiTokenQueries>();
@@ -69,6 +79,8 @@ public static class DependencyInjection
                 options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(10);
                 options.Lockout.AllowedForNewUsers = true;
             })
+            .AddRoles<IdentityRole>()
+            .AddClaimsPrincipalFactory<DisplayNameClaimsFactory>()
             .AddEntityFrameworkStores<AppIdentityDbContext>();
     }
 }

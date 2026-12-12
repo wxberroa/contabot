@@ -1,0 +1,56 @@
+@using Contabot.Application.Users
+@inject ICommandHandler<CreateUserCommand, string> Create
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <div>
+            <div class="field">
+                <label for="u-name">Nombre</label>
+                <input id="u-name" class="in" type="text" maxlength="60" autocomplete="off" autofocus placeholder="Cómo se llama" @bind="_name" @bind:event="oninput" />
+            </div>
+            <div class="field">
+                <label for="u-mail">Correo</label>
+                <input id="u-mail" class="in" type="email" autocomplete="off" placeholder="persona@correo.com" @bind="_email" @bind:event="oninput" />
+            </div>
+            <div class="field">
+                <label for="u-pass">Contraseña</label>
+                <input id="u-pass" class="in" type="text" autocomplete="off" spellcheck="false" placeholder="Mínimo 10 caracteres" @bind="_password" @bind:event="oninput" />
+                <span class="sub hint">Mínimo 10 caracteres. Compártesela por un canal seguro; podrá cambiarla cuando quiera.</span>
+            </div>
+            <div class="field top">
+                <span class="flbl">Rol</span>
+                <RolePicker @bind-Value="_role" Name="new-user-role" />
+            </div>
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <div class="dlg-actions">
+            <button class="btn ghost" type="button" @onclick="() => Dialog.Cancel()">Cancelar</button>
+            <button class="btn" type="button" @onclick="Save" disabled="@_saving">Crear usuario</button>
+        </div>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+
+    private string _name = string.Empty, _email = string.Empty, _password = string.Empty;
+    private AppRole _role = AppRole.Member;
+    private bool _saving;
+
+    private async Task Save()
+    {
+        _saving = true;
+        var result = await Create.HandleAsync(new CreateUserCommand(_name, _email, _password, _role));
+        _saving = false;
+        if (result.IsFailure)
+        {
+            Snackbar.Add(result.Error!.Message, Severity.Error);
+            return;
+        }
+
+        Snackbar.Add($"Usuario «{_name.Trim()}» creado.", Severity.Success);
+        Dialog.Close(DialogResult.Ok(true));
+    }
+}

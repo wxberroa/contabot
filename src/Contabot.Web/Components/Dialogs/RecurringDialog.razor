@@ -1,0 +1,188 @@
+@using Contabot.Application.Recurring
+@inject IFinanceQueries Queries
+@inject ICommandHandler<CreateRecurringCommand, RecurringTransactionId> Create
+@inject ICommandHandler<EditRecurringCommand, RecurringTransactionId> EditRecurring
+@inject ISnackbar Snackbar
+@inject TimeProvider Clock
+
+<MudDialog>
+    <DialogContent>
+        @if (Editing is null)
+        {
+            <div class="seg" role="group" aria-label="Tipo de movimiento">
+                <button type="button" class="@(_type == TransactionType.Expense ? "on" : null)" @onclick="() => _type = TransactionType.Expense">Gasto</button>
+                <button type="button" class="@(_type == TransactionType.Income ? "on" : null)" @onclick="() => _type = TransactionType.Income">Ingreso</button>
+                <button type="button" class="@(_type == TransactionType.Transfer ? "on" : null)" @onclick="() => _type = TransactionType.Transfer">Transferencia</button>
+            </div>
+        }
+
+        <div class="amount">
+            <input class="mono @(_type == TransactionType.Expense ? "neg" : _type == TransactionType.Income ? "pos" : null)"
+                   type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="Importe" autofocus
+                   @bind="_amountText" @bind:event="oninput" />
+            <span>@Fmt.Symbol(CurrentCurrency)</span>
+        </div>
+
+        <div>
+            <div class="field">
+                <label for="r-acc">@(_type == TransactionType.Income ? "Ingresa en" : "Desde")</label>
+                <select id="r-acc" class="in" @bind="_account" @bind:after="() => _target = null">
+                    @foreach (var a in Choices)
+                    {
+                        <option value="@a.Id.Value">@a.Name · @Fmt.Kind(a.Kind)@(_multiCurrency ? " · " + a.Currency : null)</option>
+                    }
+                </select>
+            </div>
+
+            @if (_type == TransactionType.Transfer)
+            {
+                <div class="field">
+                    <label for="r-to">Hacia</label>
+                    <select id="r-to" class="in" @bind="_target">
+                        <option value="">Elegir cuenta…</option>
+                        @foreach (var a in _accounts.Where(x => x.Id.Value != _account && x.Currency == CurrentCurrency))
+                        {
+                            <option value="@a.Id.Value">@a.Name · @Fmt.Kind(a.Kind)</option>
+                        }
+                    </select>
+                </div>
+            }
+            else
+            {
+                <div class="field">
+                    <label for="r-payee">@(_type == TransactionType.Expense ? "Comercio" : "Origen")</label>
+                    <input id="r-payee" class="in" type="text" maxlength="120" @bind="_payee" @bind:event="oninput" />
+                </div>
+            }
+
+            @if (_type == TransactionType.Expense)
+            {
+                <div class="field">
+                    <label for="r-cat">Categoría</label>
+                    <select id="r-cat" class="in" @bind="_category">
+                        <option value="">Sin categoría</option>
+                        @foreach (var c in _categories)
+                        {
+                            <option value="@c.Id.Value">@c.Name</option>
+                        }
+                    </select>
+                </div>
+            }
+
+            <div class="field">
+                <label for="r-freq">Se repite</label>
+                <select id="r-freq" class="in" @bind="_frequency">
+                    @foreach (var f in Enum.GetValues<Frequency>())
+                    {
+                        <option value="@f">@Fmt.FrequencyLabel(f)</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label for="r-date">@(Editing is null ? "Primera fecha" : "Próxima fecha")</label>
+                <input id="r-date" class="in" type="date" min="@MinDate" @bind="_date" />
+            </div>
+            <div class="field">
+                <label for="r-end">Hasta</label>
+                <input id="r-end" class="in" type="date" min="@_date.ToString("yyyy-MM-dd")" @bind="_end" />
+            </div>
+            <div class="field">
+                <label for="r-note">Nota</label>
+                <input id="r-note" class="in" type="text" maxlength="@RecurringTransaction.MaxDescriptionLength" placeholder="Opcional"
+                       @bind="_description" @bind:event="oninput" />
+            </div>
+            <div class="note">
+                Los movimientos se crean solos el día que toca. Si la primera fecha ya pasó, se crean ahora los que faltan.
+                «Hasta» es opcional.
+            </div>
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <div class="dlg-actions">
+            <button class="btn ghost" type="button" @onclick="() => Dialog.Cancel()">Cancelar</button>
+            <button class="btn" type="button" @onclick="Save" disabled="@_saving">Guardar</button>
+        </div>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter] public RecurringDto? Editing { get; set; }
+
+    private IReadOnlyList<AccountDto> _accounts = [];
+    private IReadOnlyList<CategoryDto> _categories = [];
+    private TransactionType _type = TransactionType.Expense;
+    private string? _amountText;
+    private Guid? _account;
+    private Guid? _target;
+    private Guid? _category;
+    private string? _payee;
+    private string? _description;
+    private Frequency _frequency = Frequency.Monthly;
+    private DateOnly _date;
+    private DateOnly? _end;
+    private bool _saving;
+    private bool _multiCurrency;
+
+    /// <summary>La primera fecha no puede ser anterior a la apertura de ninguna de las cuentas propias que toca.</summary>
+    private string? MinDate => _accounts
+        .Where(a => a.Id.Value == _account || (_type == TransactionType.Transfer && a.Id.Value == _target))
+        .Select(a => a.OpeningDate).Where(d => d is not null).Max()?.ToString("yyyy-MM-dd");
+
+    private IEnumerable<AccountDto> Choices => Editing is null
+        ? _accounts
+        : _accounts.Where(a => a.Currency == Editing.Currency);
+
+    private string CurrentCurrency => _accounts.FirstOrDefault(a => a.Id.Value == _account)?.Currency ?? "EUR";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _date = DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
+        var own = await Queries.GetOwnAccountsAsync();
+        _accounts = own.Where(a => a.IsActive).ToList();
+        _multiCurrency = _accounts.Select(a => a.Currency).Distinct().Count() > 1;
+        _categories = await Queries.GetCategoriesAsync();
+        _account = (_accounts.FirstOrDefault(a => a.Group == AccountGroup.Asset) ?? _accounts.FirstOrDefault())?.Id.Value;
+
+        if (Editing is { } r) Prefill(r);
+    }
+
+    private void Prefill(RecurringDto r)
+    {
+        _type = r.Type;
+        _date = r.NextDue;
+        _end = r.EndDate;
+        _frequency = r.Frequency;
+        _amountText = r.Amount.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("es-ES"));
+        _category = r.CategoryId?.Value;
+        switch (r.Type)
+        {
+            case TransactionType.Expense: _account = r.SourceAccountId.Value; _payee = r.DestinationName; break;
+            case TransactionType.Income: _account = r.DestinationAccountId.Value; _payee = r.SourceName; break;
+            default: _account = r.SourceAccountId.Value; _target = r.DestinationAccountId.Value; break;
+        }
+        _description = string.Equals(r.Description, _payee, StringComparison.Ordinal) ? null : r.Description;
+    }
+
+    private async Task Save()
+    {
+        if (_saving) return;
+        if (_account is not { } account) { Snackbar.Add("Selecciona una cuenta.", Severity.Warning); return; }
+        if (!Fmt.TryParseAmount(_amountText, out var amount) || amount <= 0) { Snackbar.Add("Indica un importe mayor que cero.", Severity.Warning); return; }
+
+        var target = _type == TransactionType.Transfer && _target is { } t ? new AccountId(t) : (AccountId?)null;
+        var category = _type == TransactionType.Expense && _category is { } c ? new CategoryId(c) : (CategoryId?)null;
+
+        _saving = true;
+        Result<RecurringTransactionId> result = Editing is { } editing
+            ? await EditRecurring.HandleAsync(new EditRecurringCommand(
+                editing.Id, amount, new AccountId(account), _frequency, _date, _end, _description, _payee, target, category))
+            : await Create.HandleAsync(new CreateRecurringCommand(
+                _type, amount, new AccountId(account), _frequency, _date, _end, _description, _payee, target, category));
+        _saving = false;
+
+        if (result.IsFailure) { Snackbar.Add(result.Error!.Message, Severity.Error); return; }
+        Snackbar.Add(Editing is null ? "Movimiento recurrente creado." : "Movimiento recurrente actualizado.", Severity.Success);
+        Dialog.Close(DialogResult.Ok(true));
+    }
+}

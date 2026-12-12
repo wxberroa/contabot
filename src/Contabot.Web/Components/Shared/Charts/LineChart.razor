@@ -1,0 +1,96 @@
+@* Línea con área suave para UNA serie (p. ej. el patrimonio). Misma técnica que ColumnChart: SVG + hover por CSS. *@
+<figure class="vz" aria-label="@Title">
+    @foreach (var lay in Layouts)
+    {
+        <svg class="vz-svg @lay.Css" viewBox="0 0 @lay.W @lay.H" role="group" aria-label="@Title">
+            @Draw(lay)
+        </svg>
+    }
+</figure>
+
+@code {
+    private sealed record Layout(string Css, int W, int H, int Left, bool SkipLabels);
+
+    [Parameter, EditorRequired] public IReadOnlyList<string> Labels { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<decimal> Values { get; set; } = [];
+    [Parameter, EditorRequired] public Func<decimal, string> Format { get; set; } = v => v.ToString("0.##");
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter] public string Name { get; set; } = "Valor";
+    [Parameter] public IReadOnlyList<string>? LongLabels { get; set; }
+    [Parameter] public string Css { get; set; } = "s-acc";
+
+    private IEnumerable<Layout> Layouts =>
+    [
+        new("wide", 640, 240, 56, false),
+        new("narrow", 340, 220, 48, Labels.Count > 8),
+    ];
+
+    private RenderFragment Draw(Layout l) => builder =>
+    {
+        const int top = 18, bottom = 26, right = 14;
+        var (min, max, step) = ChartMath.NiceScale(Values.DefaultIfEmpty(0).Min(), Values.DefaultIfEmpty(0).Max(), includeZero: false);
+        var w = l.W - l.Left - right;
+        var h = l.H - top - bottom;
+        double Y(decimal v) => top + h * (1 - (double)((v - min) / (max - min)));
+        var n = Values.Count;
+        double X(int i) => n == 1 ? l.Left + w / 2.0 : l.Left + (double)w * i / (n - 1);
+
+        var seq = 0;
+        void Open(string tag, params (string Name, object Value)[] attrs)
+        {
+            builder.OpenElement(seq++, tag);
+            foreach (var (name, value) in attrs) builder.AddAttribute(seq++, name, value);
+        }
+        void Close() => builder.CloseElement();
+        void Text(string cls, double x, double y, string text, string? anchor = null)
+        {
+            Open("text", ("class", cls), ("x", ChartMath.F(x)), ("y", ChartMath.F(y)));
+            if (anchor is not null) builder.AddAttribute(seq++, "text-anchor", anchor);
+            builder.AddContent(seq++, text);
+            Close();
+        }
+
+        for (var v = min; v <= max; v += step)
+        {
+            Open("line", ("class", v == 0 ? "base" : "grid"), ("x1", l.Left), ("x2", l.W - right), ("y1", ChartMath.F(Y(v))), ("y2", ChartMath.F(Y(v)))); Close();
+            Text("ax", l.Left - 8, Y(v) + 4, ChartMath.Tick(v), "end");
+        }
+
+        var points = string.Join(" ", Values.Select((v, i) => $"{ChartMath.F(X(i))},{ChartMath.F(Y(v))}"));
+        if (n > 1)
+        {
+            var baseY = ChartMath.F((double)(top + h));
+            Open("polygon", ("class", "area " + Css), ("points", $"{ChartMath.F(X(0))},{baseY} {points} {ChartMath.F(X(n - 1))},{baseY}")); Close();
+            Open("polyline", ("class", "ln " + Css), ("points", points)); Close();
+        }
+
+        for (var i = 0; i < n; i++)
+            if (!l.SkipLabels || i % 2 == 0 || i == n - 1)
+                Text("ax", X(i), l.H - 8, Labels[i], i == 0 ? "start" : i == n - 1 ? "end" : "middle");
+
+        for (var i = 0; i < n; i++)
+        {
+            var x = X(i);
+            var y = Y(Values[i]);
+            var isLast = i == n - 1;
+            var title = LongLabels is { } ll ? ll[i] : Labels[i];
+            var text = $"{Name}: {Format(Values[i])}";
+            var tipW = Math.Max(title.Length, text.Length) * 7.1 + 32;
+            var tx = Math.Clamp(x - tipW / 2, l.Left, Math.Max(l.Left, l.W - right - tipW));
+            var bandW = n == 1 ? w : (double)w / (n - 1);
+
+            Open("g", ("class", "hg"), ("tabindex", 0), ("role", "img"), ("aria-label", $"{title}. {text}"));
+            Open("rect", ("class", "hit"), ("x", ChartMath.F(x - bandW / 2)), ("y", top), ("width", ChartMath.F(bandW)), ("height", h)); Close();
+            Open("line", ("class", "cross"), ("x1", ChartMath.F(x)), ("x2", ChartMath.F(x)), ("y1", top), ("y2", top + h)); Close();
+            // Marcador: siempre en el último punto; en el resto, solo al pasar el cursor.
+            Open("circle", ("class", "dot " + Css + (isLast ? " end" : null)), ("cx", ChartMath.F(x)), ("cy", ChartMath.F(y)), ("r", 5)); Close();
+            Open("g", ("class", "tip"), ("transform", $"translate({ChartMath.F(tx)} {top})"));
+            Open("rect", ("width", ChartMath.F(tipW)), ("height", 48), ("rx", 8)); Close();
+            Text("tt", 12, 19, title);
+            Open("circle", ("class", "sw " + Css), ("cx", 16), ("cy", 33), ("r", 4)); Close();
+            Text("tv", 26, 37, text);
+            Close(); // tip
+            Close(); // hg
+        }
+    };
+}

@@ -40,10 +40,12 @@ internal sealed class FinanceQueries(ContabotDbContext db) : IFinanceQueries
 
             return new AccountDto(a.Id, a.Name, a.Kind, a.Group, a.Currency.Code, balance.Amount, a.IsActive,
                 a.CreditCardTerms?.CreditLimit.Amount, available?.Amount,
-                a.CreditCardTerms?.StatementDay, a.CreditCardTerms?.PaymentDay,
+                a.CreditCardTerms?.StatementDay, a.CreditCardTerms?.GraceDays,
                 a.LoanTerms?.MonthlyPayment.Amount, a.LoanTerms?.TermMonths,
                 a.CreditCardTerms?.AnnualRate ?? a.LoanTerms?.AnnualRate,
-                a.InstitutionId, a.InstitutionId is { } inst ? names.GetValueOrDefault(inst) : null);
+                a.InstitutionId, a.InstitutionId is { } inst ? names.GetValueOrDefault(inst) : null,
+                a.OpeningDate, a.Group == AccountGroup.Liability ? -a.OpeningBalance.Amount : a.OpeningBalance.Amount,
+                a.AccountNumber);
         }).ToList();
     }
 

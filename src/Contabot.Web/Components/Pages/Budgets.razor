@@ -1,0 +1,190 @@
+@page "/presupuestos"
+@inject UserSession Session
+@using Contabot.Application.Budgets
+@implements IDisposable
+@inject IBudgetQueries Queries
+@inject IFinanceQueries Finance
+@inject ICommandHandler<DeleteBudgetCommand, BudgetId> Delete
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject TimeProvider Clock
+@inject AppEvents Events
+
+<PageTitle>Presupuestos · Contabot</PageTitle>
+
+<div class="ph">
+    <h1>Presupuestos <span class="sub inline">@MonthLabel</span></h1>
+    <div class="tools">
+        <a class="btn text" href="recurrentes">Recurrentes</a>
+        @if (Session.CanWrite)
+        {
+        <button class="btn" type="button" @onclick="() => OpenDialog(null)" disabled="@(_categories.Count == 0)"><Ico Name="plus" Size="16" /> Nuevo presupuesto</button>
+        }
+    </div>
+</div>
+
+@if (_overview is null)
+{
+    <Skeleton />
+}
+else
+{
+    var o = _overview;
+    <div class="chips" role="group" aria-label="Mes">
+        <button type="button" class="chip" @onclick="() => Move(-1)" aria-label="Mes anterior">‹ Anterior</button>
+        <button type="button" class="chip" @onclick="() => Move(1)" disabled="@(_month >= ThisMonth)" aria-label="Mes siguiente">Siguiente ›</button>
+        @if (_currencies.Count > 1)
+        {
+            <span class="chips-lbl">Ver en</span>
+            @foreach (var code in _currencies)
+            {
+                var c = code;
+                <button type="button" class="chip @(c == o.Currency ? "on" : null)" aria-pressed="@(c == o.Currency)" @onclick="() => SelectCurrency(c)">@Fmt.Symbol(c) · @c</button>
+            }
+        }
+    </div>
+
+    @if (_categories.Count == 0)
+    {
+        <div class="empty edge">Aún no hay categorías: se crean al registrar gastos con categoría.</div>
+    }
+    else if (o.Budgets.Count == 0)
+    {
+        <div class="empty edge">
+            Todavía no hay presupuestos en @o.Currency. Fija un límite mensual por categoría y verás cuánto llevas gastado.
+            <div><button class="btn" type="button" @onclick="() => OpenDialog(null)"><Ico Name="plus" Size="16" /> Crear el primero</button></div>
+        </div>
+    }
+    else
+    {
+        <div class="tbl">
+            @foreach (var b in o.Budgets)
+            {
+                var line = b;
+                var pct = line.Limit <= 0 ? 0 : (double)(line.Spent / line.Limit);
+                <div class="td bg @(line.IsOver ? "over" : null)">
+                    <span>
+                        @line.Category
+                        <span class="sub">@Fmt.Money(line.Spent, o.Currency) de @Fmt.Money(line.Limit, o.Currency)</span>
+                    </span>
+                    <span class="c-x">
+                        <span class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+                              aria-valuenow="@Math.Min(100, (int)Math.Round(pct * 100))" aria-label="Gastado en @line.Category">
+                            <i style="width:@Percent(pct)%"></i>
+                        </span>
+                    </span>
+                    <span class="mono r @(line.IsOver ? "neg" : null)">
+                        @(line.IsOver ? "Te pasas " + Fmt.Abs(-line.Remaining, o.Currency) : "Quedan " + Fmt.Abs(line.Remaining, o.Currency))
+                    </span>
+                    <span class="acts">
+                        <button class="btn btn-sm text" type="button" @onclick="() => OpenDialog(line)">Cambiar</button>
+                        <button class="btn btn-sm text danger" type="button" @onclick="() => Remove(line)">Quitar</button>
+                    </span>
+                </div>
+            }
+        </div>
+    }
+
+    @if (o.Unbudgeted.Count > 0)
+    {
+        <div class="ph sub-h"><h2>Sin presupuesto este mes</h2></div>
+        <div class="tbl">
+            @foreach (var u in o.Unbudgeted)
+            {
+                var line = u;
+                <div class="td bg">
+                    <span>@line.Category</span>
+                    <span class="c-x"></span>
+                    <span class="mono r">@Fmt.Money(line.Spent, o.Currency)</span>
+                    <span class="acts"><button class="btn btn-sm text" type="button" @onclick="() => OpenDialog(line)">Presupuestar</button></span>
+                </div>
+            }
+        </div>
+    }
+}
+
+@code {
+    private BudgetOverview? _overview;
+    private IReadOnlyList<CategoryDto> _categories = [];
+    private IReadOnlyList<string> _currencies = [];
+    private DateOnly _month;
+    private string? _currency;
+
+    private DateOnly ThisMonth
+    {
+        get { var t = Clock.GetLocalNow(); return new DateOnly(t.Year, t.Month, 1); }
+    }
+
+    private string MonthLabel => _month.ToString("MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("es-ES"));
+
+    protected override async Task OnInitializedAsync()
+    {
+        _month = ThisMonth;
+        Events.DataChanged += OnDataChanged;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        _categories = await Finance.GetCategoriesAsync();
+        _currencies = await Queries.CurrenciesAsync();
+        if (_currency is null || !_currencies.Contains(_currency))
+            _currency = (await Finance.GetDashboardAsync(_month)).Currency;
+        _overview = await Queries.GetAsync(_month, _currency);
+    }
+
+    private void OnDataChanged() => _ = InvokeAsync(async () => { await Load(); StateHasChanged(); });
+
+    private static int Percent(double pct) => (int)Math.Clamp(Math.Round(pct * 100), 0, 100);
+
+    private async Task Move(int months)
+    {
+        _month = _month.AddMonths(months);
+        await Load();
+    }
+
+    private async Task SelectCurrency(string code)
+    {
+        _currency = code;
+        await Load();
+    }
+
+    private async Task OpenDialog(BudgetLine? line)
+    {
+        if (_overview is null) return;
+        // Al editar, solo su categoría; al crear, las que aún no tienen presupuesto en esta moneda.
+        var taken = _overview.Budgets.Select(b => b.CategoryId).ToHashSet();
+        var categories = line is not null
+            ? _categories.Where(c => c.Id == line.CategoryId).ToList()
+            : _categories.Where(c => !taken.Contains(c.Id)).ToList();
+        if (categories.Count == 0)
+        {
+            Snackbar.Add("Todas las categorías ya tienen presupuesto.", Severity.Info);
+            return;
+        }
+
+        var parameters = new DialogParameters<BudgetDialog>
+        {
+            { x => x.Currency, _overview.Currency },
+            { x => x.Categories, categories },
+            { x => x.Line, line },
+        };
+        var dialog = await DialogService.ShowAsync<BudgetDialog>("Presupuesto", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
+        if (await dialog.Result is { Canceled: false }) Events.NotifyDataChanged();
+    }
+
+    private async Task Remove(BudgetLine line)
+    {
+        if (line.Id is not { } id) return;
+        var confirmed = await DialogService.ShowMessageBoxAsync("Quitar presupuesto",
+            $"¿Quitar el presupuesto de «{line.Category}»? Los gastos no se tocan.", yesText: "Quitar", cancelText: "Cancelar");
+        if (confirmed != true) return;
+
+        var result = await Delete.HandleAsync(new DeleteBudgetCommand(id));
+        if (result.IsFailure) Snackbar.Add(result.Error!.Message, Severity.Error);
+        else Events.NotifyDataChanged();
+    }
+
+    public void Dispose() => Events.DataChanged -= OnDataChanged;
+}
