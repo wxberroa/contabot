@@ -1,0 +1,106 @@
+@* Comprobantes de un gasto: ver, descargar, quitar y añadir más (también desde la cámara del móvil). *@
+@using Contabot.Application.Receipts
+@using Contabot.Domain.Receipts
+@inject IReceiptQueries Queries
+@inject ICommandHandler<AttachReceiptCommand, ReceiptId> Attach
+@inject ICommandHandler<RemoveReceiptCommand, ReceiptId> Remove
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject AppEvents Events
+
+<MudDialog>
+    <DialogContent>
+        <div class="rcpt-head">
+            <span>@Title</span>
+            <span class="mono neg">@Fmt.Money(-Transaction.Amount, Transaction.Currency)</span>
+        </div>
+
+        @if (_items is null)
+        {
+            <Skeleton />
+        }
+        else
+        {
+            @if (_items.Count == 0)
+            {
+                <div class="empty">Sin comprobantes todavía. Haz una foto de la factura o adjunta un PDF.</div>
+            }
+            @foreach (var r in _items)
+            {
+                var receipt = r;
+                <div class="rcpt-row">
+                    <a class="thumb" href="/comprobantes/@receipt.Id.Value" target="_blank" rel="noopener" aria-label="Abrir @receipt.FileName">
+                        @if (ReceiptFormat.IsPreviewableImage(receipt.ContentType))
+                        {
+                            <img src="/comprobantes/@receipt.Id.Value" alt="" loading="lazy" />
+                        }
+                        else
+                        {
+                            <Ico Name="file" Size="26" />
+                        }
+                    </a>
+                    <div class="who">
+                        <span class="nm">@receipt.FileName</span>
+                        <span class="sub">@Kind(receipt.ContentType) · @Fmt.Size(receipt.Size)</span>
+                        <span class="acts">
+                            <a class="btn text btn-sm" href="/comprobantes/@receipt.Id.Value" target="_blank" rel="noopener">Abrir</a>
+                            <a class="btn text btn-sm" href="/comprobantes/@receipt.Id.Value?descargar=true" download>Descargar</a>
+                            <button class="btn text danger btn-sm" type="button" @onclick="() => Delete(receipt)">Quitar</button>
+                        </span>
+                    </div>
+                </div>
+            }
+
+            @if (_items.Count < Receipt.MaxPerTransaction)
+            {
+                <ReceiptPicker Remaining="@(Receipt.MaxPerTransaction - _items.Count)" Picked="Add" />
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        <div class="dlg-actions">
+            <button class="btn" type="button" @onclick="() => Dialog.Close(DialogResult.Ok(true))">Cerrar</button>
+        </div>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public TransactionDto Transaction { get; set; } = default!;
+
+    private IReadOnlyList<ReceiptDto>? _items;
+
+    private string Title => string.IsNullOrWhiteSpace(Transaction.Description) ? Fmt.Type(Transaction.Type) : Transaction.Description;
+
+    protected override async Task OnInitializedAsync() => _items = await Queries.ListAsync(Transaction.Id);
+
+    private static string Kind(string contentType) => contentType == ReceiptFormat.Pdf ? "PDF" : "Imagen";
+
+    private async Task Add(ReceiptPicker.PickedFile file)
+    {
+        var result = await Attach.HandleAsync(new AttachReceiptCommand(Transaction.Id, file.Name, file.Content));
+        if (result.IsFailure)
+        {
+            Snackbar.Add(result.Error!.Message, Severity.Error);
+            return;
+        }
+        await Refresh();
+    }
+
+    private async Task Delete(ReceiptDto receipt)
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync("Quitar comprobante",
+            $"¿Quitar «{receipt.FileName}»? Se borra el archivo.", yesText: "Quitar", cancelText: "Cancelar");
+        if (confirmed != true) return;
+
+        var result = await Remove.HandleAsync(new RemoveReceiptCommand(receipt.Id));
+        if (result.IsFailure) Snackbar.Add(result.Error!.Message, Severity.Error);
+        else await Refresh();
+    }
+
+    private async Task Refresh()
+    {
+        _items = await Queries.ListAsync(Transaction.Id);
+        Events.NotifyDataChanged(); // actualiza el clip con el número de comprobantes en la lista
+    }
+}

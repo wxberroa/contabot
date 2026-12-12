@@ -1,0 +1,124 @@
+@inherits LayoutComponentBase
+@implements IAsyncDisposable
+@inject IDialogService DialogService
+@inject IJSRuntime JS
+@inject NavigationManager Navigation
+@inject AppEvents Events
+
+<MudThemeProvider IsDarkMode="_dark" Theme="_appTheme" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<div class="shell">
+    <nav class="rail" aria-label="Principal">
+        <div class="logo" title="Contabot"></div>
+        <NavLink class="nv" ActiveClass="on" href="" Match="NavLinkMatch.All" title="Resumen" aria-label="Resumen"><Ico Name="dash" /></NavLink>
+        <NavLink class="nv" ActiveClass="on" href="cuentas" title="Cuentas" aria-label="Cuentas"><Ico Name="card" /></NavLink>
+        <NavLink class="nv" ActiveClass="on" href="movimientos" title="Movimientos" aria-label="Movimientos"><Ico Name="swap" /></NavLink>
+        <NavLink class="nv" ActiveClass="on" href="seguridad" title="Seguridad" aria-label="Seguridad"><Ico Name="shield" /></NavLink>
+        <div class="grow"></div>
+        <button class="icon-btn" type="button" @onclick="ToggleTheme" title="Cambiar tema" aria-label="Cambiar tema">
+            <Ico Name="@(_dark ? "sun" : "moon")" />
+        </button>
+        <form method="post" action="/logout">
+            <AntiforgeryToken />
+            <button class="icon-btn" type="submit" title="Cerrar sesión" aria-label="Cerrar sesión"><Ico Name="logout" /></button>
+        </form>
+    </nav>
+
+    <div class="main">
+        <header class="bar">
+            <span class="logo-m mobile-only" aria-hidden="true"></span>
+            <form class="search" role="search" @onsubmit="Search">
+                <Ico Name="search" Size="16" />
+                <input id="global-search" type="search" placeholder="Buscar movimientos…" autocomplete="off"
+                       aria-label="Buscar movimientos" @bind="_query" />
+                <span class="kbd">⌘K</span>
+            </form>
+            <span class="spacer"></span>
+            <button class="icon-btn mobile-only" type="button" @onclick="ToggleTheme" aria-label="Cambiar tema"><Ico Name="@(_dark ? "sun" : "moon")" /></button>
+            <button class="btn btn-new" type="button" @onclick="OpenQuickAdd"><Ico Name="plus" Size="16" /> Nuevo movimiento <span class="kbd">N</span></button>
+        </header>
+
+        <main class="page">@Body</main>
+    </div>
+
+    <nav class="tabbar" aria-label="Principal">
+        <NavLink class="tb" ActiveClass="on" href="" Match="NavLinkMatch.All"><Ico Name="dash" /><span>Resumen</span></NavLink>
+        <NavLink class="tb" ActiveClass="on" href="cuentas"><Ico Name="card" /><span>Cuentas</span></NavLink>
+        <div class="fab-wrap"><button class="fab" type="button" @onclick="OpenQuickAdd" aria-label="Nuevo movimiento"><Ico Name="plus" Size="24" /></button></div>
+        <NavLink class="tb" ActiveClass="on" href="movimientos"><Ico Name="swap" /><span>Movim.</span></NavLink>
+        <NavLink class="tb" ActiveClass="on" href="seguridad"><Ico Name="shield" /><span>Seguridad</span></NavLink>
+    </nav>
+</div>
+
+<div id="blazor-error-ui" data-nosnippet>
+    Ha ocurrido un error inesperado.
+    <a href="." class="reload">Recargar</a>
+    <span class="dismiss">🗙</span>
+</div>
+
+@code {
+    private bool _dark = true;
+    private string? _query;
+    private DotNetObjectReference<MainLayout>? _self;
+    private bool _shortcutsRegistered;
+
+    // Los colores de MudBlazor (diálogos, avisos) siguen los mismos tokens que el CSS propio.
+    private readonly MudTheme _appTheme = new()
+    {
+        PaletteLight = new PaletteLight
+        {
+            Primary = "#0A7F6D", PrimaryContrastText = "#FFFFFF", Error = "#C2413F", Surface = "#FFFFFF",
+            Background = "#F7F8F9", TextPrimary = "#12161B", TextSecondary = "#4B535C", LinesDefault = "rgba(13,16,20,.09)",
+        },
+        PaletteDark = new PaletteDark
+        {
+            Primary = "#5EEAD4", PrimaryContrastText = "#04201B", Error = "#F08A8A", Surface = "#12161B",
+            Background = "#0D1014", TextPrimary = "#E7E9EC", TextSecondary = "#A0A8B1", LinesDefault = "rgba(255,255,255,.07)",
+            OverlayDark = "rgba(0,0,0,.55)",
+        },
+        LayoutProperties = new LayoutProperties { DefaultBorderRadius = "8px" },
+    };
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _dark = await JS.InvokeAsync<bool>("contabot.isDark");
+        _self = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("contabot.registerShortcuts", _self);
+        _shortcutsRegistered = true;
+        StateHasChanged();
+    }
+
+    private async Task ToggleTheme() => _dark = await JS.InvokeAsync<bool>("contabot.toggleTheme");
+
+    private void Search()
+    {
+        var q = _query?.Trim();
+        Navigation.NavigateTo(string.IsNullOrEmpty(q) ? "/movimientos" : $"/movimientos?q={Uri.EscapeDataString(q)}");
+    }
+
+    [JSInvokable]
+    public Task OnShortcut(string action) => action == "new" ? InvokeAsync(OpenQuickAdd) : Task.CompletedTask;
+
+    private async Task OpenQuickAdd()
+    {
+        var dialog = await DialogService.ShowAsync<QuickAddDialog>("Nuevo movimiento",
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseOnEscapeKey = true });
+        var result = await dialog.Result;
+        if (result is { Canceled: false }) Events.NotifyDataChanged();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        // En el prerenderizado estático no hay JS: solo se desregistra si llegó a registrarse (circuito interactivo).
+        if (_shortcutsRegistered)
+        {
+            try { await JS.InvokeVoidAsync("contabot.unregisterShortcuts"); }
+            catch (Exception e) when (e is JSDisconnectedException or InvalidOperationException) { /* el circuito ya se cerró */ }
+        }
+        _self?.Dispose();
+    }
+}

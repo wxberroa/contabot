@@ -1,0 +1,151 @@
+using Microsoft.AspNetCore.DataProtection;
+using Contabot.Application;
+using Contabot.Application.Abstractions;
+using Contabot.Application.Queries;
+using Contabot.Infrastructure;
+using Contabot.Infrastructure.Persistence;
+using Contabot.Web.Components;
+using Contabot.Infrastructure.Identity;
+using Contabot.Web.Api;
+using Contabot.Web.Services;
+using Contabot.Domain.Security;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using MudBlazor.Services;
+
+var builder = WebApplication.CreateBuilder(args);
+
+var connectionString = builder.Configuration.GetConnectionString("Contabot")
+    ?? throw new InvalidOperationException("Falta la cadena de conexión 'ConnectionStrings:Contabot'.");
+
+// Las claves que cifran cookies y tokens antiforgery deben sobrevivir a los reinicios (p. ej. en Docker).
+if (builder.Configuration["DataProtection:KeysPath"] is { Length: > 0 } keysPath)
+    builder.Services.AddDataProtection().SetApplicationName("Contabot").PersistKeysToFileSystem(new DirectoryInfo(keysPath));
+
+builder.Services.AddRazorComponents().AddInteractiveServerComponents();
+builder.Services.AddMudServices();
+builder.Services.AddApplication();
+builder.Services.AddInfrastructure(connectionString);
+builder.Services.AddSingleton(TimeProvider.System);
+
+// --- Seguridad -------------------------------------------------------------------------------
+builder.Services.AddCascadingAuthenticationState();
+builder.Services.AddInfrastructureIdentity(connectionString).AddSignInManager();
+builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    options.LoginPath = "/login";
+    options.Cookie.Name = "contabot.auth";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    // SameAsRequest: funciona en HTTP local; si la expones, ponla detrás de un proxy HTTPS.
+    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+    options.ExpireTimeSpan = TimeSpan.FromDays(14);
+    options.SlidingExpiration = true;
+});
+// Integraciones: tokens Bearer en un esquema aparte, con un permiso (scope) por endpoint.
+builder.Services.AddAuthentication()
+    .AddScheme<AuthenticationSchemeOptions, ApiTokenAuthenticationHandler>(ApiAuth.Scheme, _ => { });
+
+// Seguro por defecto: todo exige sesión salvo lo marcado con [AllowAnonymous].
+var authorization = builder.Services.AddAuthorizationBuilder()
+    .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+foreach (var scope in Enum.GetValues<ApiScope>())
+    authorization.AddPolicy(ApiAuth.PolicyFor(scope), policy => policy
+        .AddAuthenticationSchemes(ApiAuth.Scheme)   // solo token: la cookie de sesión NO sirve en la API
+        .RequireAuthenticatedUser()
+        .RequireClaim(ApiAuth.ScopeClaim, ApiScopeNames.Of(scope)));
+
+// Una petición mal formada devuelve un 400 limpio. Sin esto, en Desarrollo la página de excepciones
+// reproduce las cabeceras de la petición, incluido el token Bearer.
+builder.Services.Configure<Microsoft.AspNetCore.Routing.RouteHandlerOptions>(o => o.ThrowOnBadRequest = false);
+builder.Services.ConfigureHttpJsonOptions(o =>
+    o.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
+builder.Services.AddOpenApi("v1", o => o.AddDocumentTransformer((doc, _, _) =>
+{
+    doc.Info = new() { Title = "Contabot API", Version = "v1", Description = "Autenticación: cabecera Authorization: Bearer ctb_…" };
+    return Task.CompletedTask;
+}));
+
+// Límite de peticiones SOLO para /api: por IP (frena la fuerza bruta contra tokens) y por token.
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    static bool IsApi(HttpContext c) => c.Request.Path.StartsWithSegments("/api");
+    static string? PublicIdOf(HttpContext c) =>
+        ApiToken.TryParse(c.Request.Headers.Authorization.ToString().Replace("Bearer ", "", StringComparison.OrdinalIgnoreCase).Trim(),
+            out var id, out _) ? id : null;
+
+    o.GlobalLimiter = PartitionedRateLimiter.CreateChained(
+        PartitionedRateLimiter.Create<HttpContext, string>(c => IsApi(c)
+            ? RateLimitPartition.GetFixedWindowLimiter($"ip:{c.Connection.RemoteIpAddress}",
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1) })
+            : RateLimitPartition.GetNoLimiter("no-api")),
+        PartitionedRateLimiter.Create<HttpContext, string>(c => IsApi(c) && PublicIdOf(c) is { } id
+            ? RateLimitPartition.GetFixedWindowLimiter($"token:{id}",
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1) })
+            : RateLimitPartition.GetNoLimiter("no-token")));
+});
+builder.Services.AddScoped<AppEvents>();
+
+var app = builder.Build();
+
+if (builder.Configuration.GetValue("Database:MigrateOnStartup", true))
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    var db = scope.ServiceProvider.GetRequiredService<ContabotDbContext>();
+    await db.Database.MigrateAsync();
+    await DbSeeder.SeedAsync(db);
+    await scope.ServiceProvider.GetRequiredService<AppIdentityDbContext>().Database.MigrateAsync();
+}
+
+// Símbolos y decimales de las monedas para toda la interfaz.
+await using (var scope = app.Services.CreateAsyncScope())
+    Fmt.Load(await scope.ServiceProvider.GetRequiredService<ICurrencyQueries>().ListAsync());
+
+if (!app.Environment.IsDevelopment())
+{
+    app.UseExceptionHandler("/Error", createScopeForErrors: true);
+    app.UseHsts();
+}
+// Las páginas de error son para la interfaz. En /api el código HTTP original debe llegar intacto:
+// re-ejecutar un POST contra /not-found convertía un 403 en un 400 HTML.
+app.UseWhen(ctx => !ctx.Request.Path.StartsWithSegments("/api"),
+    web => web.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true));
+if (builder.Configuration.GetValue("Hosting:HttpsRedirection", true))
+    app.UseHttpsRedirection();
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseAntiforgery();
+
+app.MapStaticAssets().AllowAnonymous();
+app.MapContabotApi();
+app.MapReceiptFiles();
+app.MapOpenApi("/api/openapi.json"); // requiere sesión de usuario (política por defecto)
+app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
+
+// Cerrar sesión: POST con antiforgery (un GET podría dispararse desde otra web).
+// Los minimal APIs sin parámetros de formulario NO validan el token solos: se hace aquí de forma explícita.
+app.MapPost("/logout", async (HttpContext http, IAntiforgery antiforgery, SignInManager<ApplicationUser> signIn) =>
+{
+    try
+    {
+        await antiforgery.ValidateRequestAsync(http);
+    }
+    catch (AntiforgeryValidationException)
+    {
+        return Results.BadRequest("Token antiforgery no válido.");
+    }
+
+    await signIn.SignOutAsync();
+    return Results.LocalRedirect("/login");
+}).RequireAuthorization();
+
+await app.RunAsync();

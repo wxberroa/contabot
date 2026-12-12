@@ -1,0 +1,206 @@
+# Pipeline de la rama dev: compilar → probar → construir la imagen, comprobar que arranca y publicarla en GHCR.
+# En pull requests hacia dev solo corren los dos primeros pasos (nunca se publica nada).
+name: dev
+
+on:
+  push:
+    branches: [dev]
+  pull_request:
+    branches: [dev]
+  workflow_dispatch:
+
+# Una ejecución nueva sobre la misma rama cancela la anterior que siga en curso.
+concurrency:
+  group: dev-${{ github.ref }}
+  cancel-in-progress: true
+
+# Permisos mínimos por defecto; el job que publica pide además «packages: write».
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "true"
+
+jobs:
+  # ── 1. Compilar ────────────────────────────────────────────────────────────────────────────
+  # Directory.Build.props activa TreatWarningsAsErrors: una advertencia nueva rompe la compilación.
+  build:
+    name: Compilar
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Caché de paquetes NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Packages.props') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restaurar
+        run: dotnet restore Contabot.slnx
+
+      - name: Compilar (Release)
+        run: dotnet build Contabot.slnx -c Release --no-restore
+
+  # ── 2. Pruebas ─────────────────────────────────────────────────────────────────────────────
+  # Dominio, arquitectura e integración. Las de integración usan un PostgreSQL real (servicio del job):
+  # cada prueba crea y borra su propia base de datos, por eso el usuario es superusuario.
+  test:
+    name: Pruebas
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: ctb
+          POSTGRES_PASSWORD: ctb_ci
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ctb"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      CONTABOT_TEST_SERVER: Host=localhost;Port=5432;Username=ctb;Password=ctb_ci
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Caché de paquetes NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Packages.props') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Ejecutar pruebas
+        run: >-
+          dotnet test Contabot.slnx -c Release
+          --logger "trx;LogFileName=resultados.trx"
+          --results-directory ./resultados
+
+      # Se sube aunque fallen, que es cuando más hacen falta.
+      - name: Guardar resultados
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultados-pruebas
+          path: resultados/*.trx
+          if-no-files-found: warn
+
+  # ── 3. Imagen Docker ───────────────────────────────────────────────────────────────────────
+  # Construye la imagen, la arranca contra un PostgreSQL y comprueba que responde; solo entonces la sube.
+  # Etiquetas: «dev» (la última de la rama) y «sha-<commit>» (para volver a una versión concreta).
+  docker:
+    name: Imagen Docker
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Metadatos y etiquetas
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=dev
+            type=sha,prefix=sha-
+
+      - name: Construir (sin publicar)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          push: false
+          tags: contabot:smoke
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Detecta imágenes que compilan pero no sirven: migraciones rotas, ficheros estáticos ausentes
+      # (blazor.web.js faltaba si se publicaba con --no-restore) o la aplicación que no llega a arrancar.
+      - name: Probar que arranca
+        run: |
+          set -euo pipefail
+          docker network create smoke
+          docker run -d --name db --network smoke \
+            -e POSTGRES_USER=contabot -e POSTGRES_PASSWORD=smoke -e POSTGRES_DB=contabot postgres:18
+          for i in $(seq 1 30); do
+            docker exec db pg_isready -U contabot -d contabot && break
+            sleep 2
+          done
+          docker run -d --name web --network smoke -p 8080:8080 \
+            -e "ConnectionStrings__Contabot=Host=db;Database=contabot;Username=contabot;Password=smoke" \
+            -e Hosting__HttpsRedirection=false \
+            contabot:smoke
+
+          ok=0
+          for i in $(seq 1 40); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/login || true)
+            if [ "$code" = "302" ] || [ "$code" = "200" ]; then ok=1; break; fi
+            sleep 2
+          done
+          if [ "$ok" != 1 ]; then
+            echo "::error::La aplicación no respondió en /login"
+            docker logs web
+            exit 1
+          fi
+
+          js=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/_framework/blazor.web.js)
+          if [ "$js" != "200" ]; then
+            echo "::error::Falta blazor.web.js (HTTP $js): la interfaz no sería interactiva"
+            docker logs web
+            exit 1
+          fi
+          echo "La imagen arranca y sirve la interfaz."
+
+      - name: Iniciar sesión en GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Reutiliza la caché de la construcción anterior: no vuelve a compilar.
+      - name: Publicar en GHCR
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+
+      - name: Resumen
+        run: |
+          {
+            echo "### Imagen publicada"
+            echo
+            echo '```'
+            echo "${{ steps.meta.outputs.tags }}"
+            echo '```'
+            echo
+            echo "Para usarla: \`docker pull ghcr.io/${GITHUB_REPOSITORY,,}:dev\`"
+          } >> "$GITHUB_STEP_SUMMARY"

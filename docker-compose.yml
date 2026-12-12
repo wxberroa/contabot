@@ -1,0 +1,36 @@
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: contabot
+      POSTGRES_USER: contabot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
+    volumes:
+      - contabot-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U contabot -d contabot"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    # Solo para desarrollo local (dotnet run): expuesto únicamente en localhost.
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  web:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__Contabot: Host=db;Port=5432;Database=contabot;Username=contabot;Password=${POSTGRES_PASSWORD}
+      Hosting__HttpsRedirection: "false"
+    volumes:
+      - contabot-keys:/keys
+    ports:
+      - "8080:8080"
+
+volumes:
+  contabot-data:
+  contabot-keys:

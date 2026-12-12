@@ -1,0 +1,95 @@
+@page "/entidades"
+@using Contabot.Application.Institutions
+@using Contabot.Domain.Institutions
+@implements IDisposable
+@inject IInstitutionQueries Queries
+@inject ICommandHandler<DeleteInstitutionCommand, FinancialInstitutionId> Delete
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject AppEvents Events
+
+<PageTitle>Entidades · Contabot</PageTitle>
+
+<div class="ph">
+    <h1>Entidades</h1>
+    <div class="tools">
+        <a class="btn text" href="cuentas">Cuentas</a>
+        <button class="btn" type="button" @onclick="() => OpenDialog(null)"><Ico Name="plus" Size="16" /> Nueva entidad</button>
+    </div>
+</div>
+<p class="intro">
+    Bancos, emisores de tarjetas y financieras. Asígnalas a tus cuentas, tarjetas y préstamos desde
+    <a class="link" href="cuentas">Cuentas</a>, o créalas directamente al abrir una cuenta.
+</p>
+
+@if (_items is null)
+{
+    <Skeleton />
+}
+else if (_items.Count == 0)
+{
+    <div class="empty edge">
+        Todavía no hay entidades.
+        <div><button class="btn" type="button" @onclick="() => OpenDialog(null)"><Ico Name="plus" Size="16" /> Crear la primera</button></div>
+    </div>
+}
+else
+{
+    <div class="tbl">
+        <div class="th en" role="presentation"><span>Entidad</span><span class="c-x">Cuentas</span><span></span></div>
+        @foreach (var i in _items)
+        {
+            var item = i;
+            <div class="td en">
+                <span>
+                    @item.Name
+                    <span class="sub m-only">@Count(item)</span>
+                </span>
+                <span class="c-x muted">@(item.AccountCount == 0 ? "Sin cuentas" : string.Join(" · ", item.AccountNames))</span>
+                <span class="acts">
+                    <button class="btn btn-sm text" type="button" @onclick="() => OpenDialog(item)">Renombrar</button>
+                    <button class="btn btn-sm text danger" type="button" @onclick="() => Remove(item)">Eliminar</button>
+                </span>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private IReadOnlyList<InstitutionDto>? _items;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Events.DataChanged += OnDataChanged;
+        await Load();
+    }
+
+    private async Task Load() => _items = await Queries.ListAsync();
+
+    private void OnDataChanged() => _ = InvokeAsync(async () => { await Load(); StateHasChanged(); });
+
+    private static string Count(InstitutionDto i) =>
+        i.AccountCount == 0 ? "Sin cuentas" : $"{i.AccountCount} {(i.AccountCount == 1 ? "cuenta" : "cuentas")}";
+
+    private async Task OpenDialog(InstitutionDto? institution)
+    {
+        var parameters = new DialogParameters<InstitutionDialog> { { x => x.Institution, institution } };
+        var dialog = await DialogService.ShowAsync<InstitutionDialog>(
+            institution is null ? "Nueva entidad" : "Renombrar entidad", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
+        if (await dialog.Result is { Canceled: false }) Events.NotifyDataChanged();
+    }
+
+    private async Task Remove(InstitutionDto i)
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync("Eliminar entidad",
+            $"¿Eliminar «{i.Name}»?", yesText: "Eliminar", cancelText: "Cancelar");
+        if (confirmed != true) return;
+
+        var result = await Delete.HandleAsync(new DeleteInstitutionCommand(i.Id));
+        if (result.IsFailure) Snackbar.Add(result.Error!.Message, Severity.Error);
+        else Events.NotifyDataChanged();
+    }
+
+    public void Dispose() => Events.DataChanged -= OnDataChanged;
+}

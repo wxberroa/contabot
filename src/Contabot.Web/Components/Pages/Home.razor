@@ -1,0 +1,171 @@
+@page "/"
+@implements IDisposable
+@inject IFinanceQueries Queries
+@inject TimeProvider Clock
+@inject AppEvents Events
+@inject IDialogService DialogService
+
+<PageTitle>Resumen · Contabot</PageTitle>
+
+<div class="ph">
+    <h1>Resumen <span class="sub inline">@MonthLabel</span></h1>
+</div>
+
+@if (_summary is null)
+{
+    <Skeleton />
+}
+else
+{
+    var s = _summary;
+    var total = s.Assets + Math.Abs(s.Debts);
+    var net = s.MonthIncome - s.MonthExpenses;
+    @if (s.CurrenciesInUse.Count > 1)
+    {
+        <div class="chips" role="group" aria-label="Moneda del resumen">
+            <span class="chips-lbl">Ver en</span>
+            @foreach (var code in s.CurrenciesInUse)
+            {
+                var c = code;
+                <button type="button" class="chip @(c == s.Currency ? "on" : null)" aria-pressed="@(c == s.Currency)" @onclick="() => SelectCurrency(c)">@Fmt.Symbol(c) · @c</button>
+            }
+        </div>
+    }
+    <section class="strip" aria-label="Resumen del patrimonio">
+        <div class="cell hero">
+            <div class="lbl">Patrimonio neto</div>
+            <div class="val hero mono @(s.NetWorth < 0 ? "neg" : null)">@Fmt.Money(s.NetWorth, s.Currency)</div>
+            @if (total > 0)
+            {
+                <div class="meter" role="img" aria-label="Proporción entre lo que tienes y lo que debes">
+                    <i style="flex:@Flex(s.Assets);background:var(--acc)"></i>
+                    @if (s.Debts != 0) { <i style="flex:@Flex(Math.Abs(s.Debts));background:var(--neg)"></i> }
+                </div>
+            }
+            else
+            {
+                <div class="meter empty"></div>
+            }
+        </div>
+        <div class="cell">
+            <div class="lbl">Tienes</div>
+            <div class="val mono">@Fmt.Money(s.Assets, s.Currency)</div>
+        </div>
+        <div class="cell">
+            <div class="lbl">Debes</div>
+            <div class="val mono @(s.Debts < 0 ? "neg" : null)">@Fmt.Money(s.Debts, s.Currency)</div>
+        </div>
+        <div class="cell last">
+            <div class="lbl">Ahorro del mes</div>
+            <div class="val mono @(net < 0 ? "neg" : "pos")">@(net > 0 ? "+" : null)@Fmt.Money(net, s.Currency)</div>
+            @if (s.MonthIncome > 0)
+            {
+                <span class="sub">@(Math.Round(net / s.MonthIncome * 100, 0).ToString("0", System.Globalization.CultureInfo.InvariantCulture))% de tus ingresos</span>
+            }
+        </div>
+    </section>
+
+    <div class="cols">
+        <section class="pane" aria-labelledby="h-acc">
+            <div class="pane-h"><span class="lbl" id="h-acc">Cuentas</span><a href="cuentas">Ver todas</a></div>
+            @if (_accounts.Count == 0)
+            {
+                <div class="empty">Aún no tienes cuentas. Crea tu cuenta corriente para empezar.
+                    <div><button class="btn" type="button" @onclick="OpenAccount"><Ico Name="plus" Size="16" /> Nueva cuenta</button></div>
+                </div>
+            }
+            else
+            {
+                <AccountList Title="Activos" Currency="@s.Currency" Empty="Sin cuentas de ahorro todavía."
+                             Accounts="_accounts.Where(a => a.Currency == s.Currency && a.Group == AccountGroup.Asset && a.IsActive).ToList()" />
+                <AccountList Title="Deudas" Currency="@s.Currency" Empty="Sin tarjetas ni préstamos."
+                             Accounts="_accounts.Where(a => a.Currency == s.Currency && a.Group == AccountGroup.Liability && a.IsActive).ToList()" />
+            }
+        </section>
+
+        <section class="pane" aria-labelledby="h-cat">
+            <div class="pane-h"><span class="lbl" id="h-cat">Gasto por categoría</span><span class="sub mono">@Fmt.Money(s.MonthExpenses, s.Currency)</span></div>
+            @if (s.SpendingByCategory.Count == 0)
+            {
+                <div class="empty">Todavía no hay gastos este mes. Pulsa «Nuevo movimiento» para registrar el primero.</div>
+            }
+            else
+            {
+                var max = s.SpendingByCategory.Max(c => c.Amount);
+                @foreach (var c in s.SpendingByCategory.Take(8))
+                {
+                    <div class="cb">
+                        <span class="muted">@c.Category</span>
+                        <div class="t"><i style="width:@Pct(c.Amount, max)%"></i></div>
+                        <span class="m mono">@Fmt.Num(c.Amount)</span>
+                    </div>
+                }
+            }
+        </section>
+    </div>
+
+    <section class="pane" aria-labelledby="h-tx">
+        <div class="pane-h"><span class="lbl" id="h-tx">Últimos movimientos</span><a href="movimientos">Ver todos</a></div>
+    </section>
+    @if (_recent.Count == 0)
+    {
+        <div class="empty edge">Sin movimientos todavía.</div>
+    }
+    else
+    {
+        <div class="tbl ro"><TransactionRows Items="_recent" ShowDays="true" /></div>
+    }
+}
+
+@code {
+    private DashboardSummary? _summary;
+    private string? _currency;
+    private IReadOnlyList<AccountDto> _accounts = [];
+    private IReadOnlyList<TransactionDto> _recent = [];
+
+    private DateOnly Today => DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
+    private string MonthLabel
+    {
+        get
+        {
+            var es = System.Globalization.CultureInfo.GetCultureInfo("es-ES");
+            return es.TextInfo.ToTitleCase(Today.ToDateTime(TimeOnly.MinValue).ToString("MMMM yyyy", es));
+        }
+    }
+
+    private static string Flex(decimal v) => Math.Max(v, 0.01m).ToString(System.Globalization.CultureInfo.InvariantCulture);
+    private static string Pct(decimal v, decimal max) =>
+        (max == 0 ? 0 : Math.Round(v / max * 100, 1)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Events.DataChanged += OnDataChanged;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        _summary = await Queries.GetDashboardAsync(Today, _currency);
+        _currency = _summary.Currency; // la elección se mantiene al refrescar
+        _accounts = await Queries.GetOwnAccountsAsync();
+        _recent = await Queries.GetTransactionsAsync(new TransactionFilter(Take: 6, Currency: _currency));
+    }
+
+    private async Task SelectCurrency(string code)
+    {
+        _currency = code;
+        await Load();
+    }
+
+    private async Task OpenAccount()
+    {
+        var dialog = await DialogService.ShowAsync<OpenAccountDialog>("Nueva cuenta",
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
+        var result = await dialog.Result;
+        if (result is { Canceled: false }) Events.NotifyDataChanged();
+    }
+
+    private void OnDataChanged() => _ = InvokeAsync(async () => { await Load(); StateHasChanged(); });
+
+    public void Dispose() => Events.DataChanged -= OnDataChanged;
+}

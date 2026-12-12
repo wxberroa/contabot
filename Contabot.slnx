@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Contabot.Application/Contabot.Application.csproj" />
+    <Project Path="src/Contabot.Domain/Contabot.Domain.csproj" />
+    <Project Path="src/Contabot.Infrastructure/Contabot.Infrastructure.csproj" />
+    <Project Path="src/Contabot.Web/Contabot.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Contabot.Tests/Contabot.Tests.csproj" />
+  </Folder>
+</Solution>

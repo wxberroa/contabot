@@ -1,0 +1,60 @@
+@page "/cuentas"
+@implements IDisposable
+@inject IFinanceQueries Queries
+@inject IDialogService DialogService
+@inject AppEvents Events
+
+<PageTitle>Cuentas · Contabot</PageTitle>
+
+<div class="ph">
+    <h1>Cuentas</h1>
+    <div class="tools"><a class="btn text" href="entidades">Entidades</a><a class="btn text" href="monedas">Monedas</a><button class="btn" type="button" @onclick="OpenNew"><Ico Name="plus" Size="16" /> Nueva cuenta</button></div>
+</div>
+
+@if (_accounts is null)
+{
+    <Skeleton />
+}
+else
+{
+    <div class="pane">
+        <AccountList Title="Activos" Detailed="true" OnAssign="AssignInstitution"
+                     Accounts="_accounts.Where(a => a.Group == AccountGroup.Asset).ToList()"
+                     Empty="Aún no tienes cuentas. Crea tu cuenta corriente para empezar." />
+        <AccountList Title="Deudas" Detailed="true" OnAssign="AssignInstitution"
+                     Accounts="_accounts.Where(a => a.Group == AccountGroup.Liability).ToList()"
+                     Empty="Sin tarjetas de crédito ni préstamos." />
+    </div>
+}
+
+@code {
+    private IReadOnlyList<AccountDto>? _accounts;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Events.DataChanged += OnDataChanged;
+        await Load();
+    }
+
+    private async Task Load() => _accounts = await Queries.GetOwnAccountsAsync();
+
+    private void OnDataChanged() => _ = InvokeAsync(async () => { await Load(); StateHasChanged(); });
+
+    private async Task AssignInstitution(AccountDto account)
+    {
+        var parameters = new DialogParameters<AccountInstitutionDialog> { { x => x.Account, account } };
+        var dialog = await DialogService.ShowAsync<AccountInstitutionDialog>("Entidad de la cuenta", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
+        if (await dialog.Result is { Canceled: false }) Events.NotifyDataChanged();
+    }
+
+    private async Task OpenNew()
+    {
+        var dialog = await DialogService.ShowAsync<OpenAccountDialog>("Nueva cuenta",
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
+        var result = await dialog.Result;
+        if (result is { Canceled: false }) Events.NotifyDataChanged();
+    }
+
+    public void Dispose() => Events.DataChanged -= OnDataChanged;
+}

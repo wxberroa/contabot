@@ -1,0 +1,185 @@
+@using Contabot.Application.Transactions
+@using Contabot.Application.Receipts
+@using Contabot.Domain.Receipts
+@inject IFinanceQueries Queries
+@inject ICommandHandler<RecordTransactionCommand, RecordedTransaction> Record
+@inject ICommandHandler<AttachReceiptCommand, ReceiptId> Attach
+@inject ISnackbar Snackbar
+@inject TimeProvider Clock
+
+<MudDialog>
+    <DialogContent>
+        <div class="seg" role="group" aria-label="Tipo de movimiento">
+            <button type="button" class="@(_type == TransactionType.Expense ? "on" : null)" @onclick="() => _type = TransactionType.Expense">Gasto</button>
+            <button type="button" class="@(_type == TransactionType.Income ? "on" : null)" @onclick="() => _type = TransactionType.Income">Ingreso</button>
+            <button type="button" class="@(_type == TransactionType.Transfer ? "on" : null)" @onclick="() => _type = TransactionType.Transfer">Transferencia</button>
+        </div>
+
+        <div class="amount">
+            <input class="mono @(_type == TransactionType.Expense ? "neg" : _type == TransactionType.Income ? "pos" : null)"
+                   type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="Importe" autofocus @bind="_amountText" @bind:event="oninput" />
+            <span>@Fmt.Symbol(CurrentCurrency)</span>
+        </div>
+
+        <div>
+            <div class="field">
+                <label for="q-acc">@(_type == TransactionType.Income ? "Ingresa en" : "Desde")</label>
+                <select id="q-acc" class="in" @bind="_account" @bind:after="() => _target = null">
+                    @foreach (var a in _accounts)
+                    {
+                        <option value="@a.Id.Value">@a.Name · @Fmt.Kind(a.Kind)@(_multiCurrency ? " · " + a.Currency : null)</option>
+                    }
+                </select>
+            </div>
+
+            @if (_type == TransactionType.Transfer)
+            {
+                <div class="field">
+                    <label for="q-to">Hacia</label>
+                    <select id="q-to" class="in" @bind="_target">
+                        <option value="">Elegir cuenta…</option>
+                        @foreach (var a in _accounts.Where(x => x.Id.Value != _account && x.Currency == CurrentCurrency))
+                        {
+                            <option value="@a.Id.Value">@a.Name · @Fmt.Kind(a.Kind)</option>
+                        }
+                    </select>
+                </div>
+                <div class="note">Para pagar una tarjeta o amortizar un préstamo, elige la deuda como destino.@(_multiCurrency ? " Solo se muestran cuentas en " + CurrentCurrency + ": aún no hay conversión entre monedas." : null)</div>
+            }
+            else
+            {
+                <div class="field">
+                    <label for="q-payee">@(_type == TransactionType.Expense ? "Comercio" : "Origen")</label>
+                    <input id="q-payee" class="in" type="text" maxlength="120" @bind="_payee" @bind:event="oninput" />
+                </div>
+            }
+
+            @if (_type == TransactionType.Expense)
+            {
+                <div class="field">
+                    <label for="q-cat">Categoría</label>
+                    <select id="q-cat" class="in" @bind="_category">
+                        <option value="">Sin categoría</option>
+                        @foreach (var c in _categories)
+                        {
+                            <option value="@c.Id.Value">@c.Name</option>
+                        }
+                    </select>
+                </div>
+            }
+
+            <div class="field">
+                <label for="q-date">Fecha</label>
+                <input id="q-date" class="in" type="date" @bind="_date" />
+            </div>
+            <div class="field">
+                <label for="q-note">Nota</label>
+                <input id="q-note" class="in" type="text" maxlength="200" placeholder="Opcional" @bind="_description" @bind:event="oninput" />
+            </div>
+
+            @if (_type == TransactionType.Expense)
+            {
+                <div class="field top" role="group" aria-labelledby="q-rcpt">
+                    <span class="flbl" id="q-rcpt">Factura</span>
+                    <div class="rcpt-box">
+                        @if (_receipts.Count < Receipt.MaxPerTransaction)
+                        {
+                            <ReceiptPicker Remaining="@(Receipt.MaxPerTransaction - _receipts.Count)" Picked="AddPending" />
+                        }
+                        @foreach (var f in _receipts)
+                        {
+                            var file = f;
+                            <div class="rcpt-item">
+                                <Ico Name="@(ReceiptFormat.Detect(file.Content) == ReceiptFormat.Pdf ? "file" : "camera")" Size="16" />
+                                <span class="nm">@file.Name</span>
+                                <span class="sub">@Fmt.Size(file.Content.Length)</span>
+                                <button class="icon-btn" type="button" aria-label="Quitar @file.Name" @onclick="() => _receipts.Remove(file)"><Ico Name="close" Size="16" /></button>
+                            </div>
+                        }
+                        @if (_receipts.Count == 0)
+                        {
+                            <span class="hint">Opcional: foto o PDF del comprobante.</span>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <div class="dlg-actions">
+            <button class="btn ghost" type="button" @onclick="() => Dialog.Cancel()">Cancelar</button>
+            <button class="btn" type="button" @onclick="Save" disabled="@_saving">Guardar</button>
+        </div>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+
+    private IReadOnlyList<AccountDto> _accounts = [];
+    private IReadOnlyList<CategoryDto> _categories = [];
+
+    private TransactionType _type = TransactionType.Expense;
+    private string? _amountText;
+    private Guid? _account;
+    private Guid? _target;
+    private Guid? _category;
+    private string? _payee;
+    private string? _description;
+    private DateOnly _date;
+    private bool _saving;
+    private bool _multiCurrency;
+    private readonly List<ReceiptPicker.PickedFile> _receipts = [];
+
+    private string CurrentCurrency => _accounts.FirstOrDefault(a => a.Id.Value == _account)?.Currency ?? "EUR";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _date = DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
+        _accounts = (await Queries.GetOwnAccountsAsync()).Where(a => a.IsActive).ToList();
+        _multiCurrency = _accounts.Select(a => a.Currency).Distinct().Count() > 1;
+        _categories = await Queries.GetCategoriesAsync();
+        _account = (_accounts.FirstOrDefault(a => a.Group == AccountGroup.Asset) ?? _accounts.FirstOrDefault())?.Id.Value;
+    }
+
+    private void AddPending(ReceiptPicker.PickedFile file) => _receipts.Add(file);
+
+    private async Task Save()
+    {
+        if (_account is not { } account) { Snackbar.Add("Selecciona una cuenta.", Severity.Warning); return; }
+        if (!Fmt.TryParseAmount(_amountText, out var amount) || amount <= 0) { Snackbar.Add("Indica un importe mayor que cero.", Severity.Warning); return; }
+
+        _saving = true;
+        var result = await Record.HandleAsync(new RecordTransactionCommand(
+            _type, _date, amount, new AccountId(account),
+            _description, _payee,
+            _type == TransactionType.Transfer && _target is { } t ? new AccountId(t) : null,
+            _type == TransactionType.Expense && _category is { } c ? new CategoryId(c) : null));
+        _saving = false;
+
+        if (result.IsFailure)
+        {
+            Snackbar.Add(result.Error!.Message, Severity.Error);
+            return;
+        }
+
+        // El movimiento ya existe: un comprobante que falle no debe deshacerlo, solo avisar.
+        var missing = 0;
+        if (_type == TransactionType.Expense)
+        {
+            foreach (var file in _receipts)
+            {
+                var attached = await Attach.HandleAsync(new AttachReceiptCommand(result.Value.Id, file.Name, file.Content));
+                if (attached.IsFailure)
+                {
+                    missing++;
+                    Snackbar.Add($"No se pudo adjuntar «{file.Name}»: {attached.Error!.Message}", Severity.Warning);
+                }
+            }
+        }
+
+        Snackbar.Add(missing == 0 ? "Movimiento guardado." : "Movimiento guardado, pero faltan comprobantes por adjuntar.",
+            missing == 0 ? Severity.Success : Severity.Warning);
+        Dialog.Close(DialogResult.Ok(true));
+    }
+}

@@ -1,0 +1,56 @@
+@* Elegir la entidad de una cuenta: ninguna, una existente o una nueva escrita ahí mismo. Dos filas `.field`. *@
+@using Contabot.Domain.Institutions
+
+<div class="field">
+    <label for="@(Prefix)-inst">Entidad</label>
+    <select id="@(Prefix)-inst" class="in" value="@Selected" @onchange="OnSelect">
+        <option value="">Sin entidad</option>
+        @foreach (var i in Items)
+        {
+            <option value="@i.Id.Value">@i.Name</option>
+        }
+        <option value="@NewKey">＋ Nueva entidad…</option>
+    </select>
+</div>
+@if (Choice.IsNew)
+{
+    <div class="field">
+        <label for="@(Prefix)-inst-new">Nombre</label>
+        <input id="@(Prefix)-inst-new" class="in" type="text" maxlength="@FinancialInstitution.MaxNameLength" placeholder="Banco, emisor de la tarjeta…"
+               @bind="Choice.NewName" @bind:event="oninput" />
+    </div>
+}
+
+@code {
+    private const string NewKey = "__new";
+
+    [Parameter, EditorRequired] public InstitutionChoice Choice { get; set; } = new();
+    /// <summary>Evita ids duplicados si hay varios selectores en la página.</summary>
+    [Parameter] public string Prefix { get; set; } = "a";
+
+    /// <summary>
+    /// Las entidades las carga quien lo usa. El selector NO consulta nada: en Blazor Server todos los componentes del
+    /// circuito comparten el mismo DbContext y dos consultas a la vez (la del diálogo y la del selector) lo rompen.
+    /// </summary>
+    [Parameter] public IReadOnlyList<InstitutionDto> Items { get; set; } = [];
+
+    private string Selected => Choice.IsNew ? NewKey : Choice.Id?.ToString() ?? string.Empty;
+
+    private void OnSelect(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString();
+        Choice.IsNew = value == NewKey;
+        Choice.Id = Guid.TryParse(value, out var id) ? id : null;
+    }
+
+    /// <summary>Lo elegido, listo para los comandos.</summary>
+    public sealed class InstitutionChoice
+    {
+        public Guid? Id { get; set; }
+        public bool IsNew { get; set; }
+        public string? NewName { get; set; }
+
+        public FinancialInstitutionId? ExistingId => Id is { } g ? new FinancialInstitutionId(g) : null;
+        public string? NameToCreate => IsNew && !string.IsNullOrWhiteSpace(NewName) ? NewName : null;
+    }
+}

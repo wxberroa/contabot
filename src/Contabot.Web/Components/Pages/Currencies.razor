@@ -1,0 +1,115 @@
+@page "/monedas"
+@using Contabot.Application.Currencies
+@inject ICurrencyQueries Queries
+@inject ICommandHandler<SetCurrencyEnabledCommand, string> SetEnabled
+@inject ICommandHandler<SetDefaultCurrencyCommand, string> SetDefault
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject AppEvents Events
+
+<PageTitle>Monedas · Contabot</PageTitle>
+
+<div class="ph">
+    <h1>Monedas</h1>
+    <div class="tools"><button class="btn" type="button" @onclick="OpenNew"><Ico Name="plus" Size="16" /> Nueva moneda</button></div>
+</div>
+<p class="intro">
+    Catálogo de divisas (ISO 4217). Solo las activas se ofrecen al abrir una cuenta. La predeterminada es la del patrimonio
+    del Resumen y la que aparece preseleccionada.
+</p>
+
+<div class="filters">
+    <div class="chips" role="group" aria-label="Filtrar monedas">
+        <button type="button" class="chip @(!_all ? "on" : null)" @onclick="() => _all = false">Activas</button>
+        <button type="button" class="chip @(_all ? "on" : null)" @onclick="() => _all = true">Todas (@(_items?.Count ?? 0))</button>
+    </div>
+    <input class="in" type="search" placeholder="Buscar código, nombre o país…" aria-label="Buscar moneda" @bind="_search" @bind:event="oninput" />
+</div>
+
+@if (_items is null)
+{
+    <Skeleton />
+}
+else
+{
+    var visible = Visible().ToList();
+    @if (visible.Count == 0)
+    {
+        <div class="empty edge">Ninguna moneda coincide. @(_all ? null : "Prueba con «Todas» para activar otras.")</div>
+    }
+    else
+    {
+        <div class="tbl">
+            <div class="th cu" role="presentation"><span>Código</span><span>Moneda</span><span class="c-x">Símbolo</span><span class="c-x">Decimales</span><span></span></div>
+            @foreach (var c in visible)
+            {
+                <div class="td cu @(c.IsEnabled ? null : "off")">
+                    <span class="mono">@c.Code</span>
+                    <span>
+                        @c.Name
+                        <span class="sub">@c.Country@(c.AccountCount > 0 ? $" · {c.AccountCount} {(c.AccountCount == 1 ? "cuenta" : "cuentas")}" : null)<span class="m-only"> · @c.Symbol</span></span>
+                    </span>
+                    <span class="c-x mono">@c.Symbol</span>
+                    <span class="c-x mono">@c.DecimalPlaces</span>
+                    <span class="acts">
+                        @if (c.IsDefault)
+                        {
+                            <span class="pill ok">Predeterminada</span>
+                        }
+                        else
+                        {
+                            @if (c.IsEnabled)
+                            {
+                                <button class="btn btn-sm text" type="button" @onclick="() => MakeDefault(c)">Predeterminar</button>
+                            }
+                            <button class="btn btn-sm text @(c.IsEnabled ? "danger" : null)" type="button" @onclick="() => Toggle(c)">@(c.IsEnabled ? "Desactivar" : "Activar")</button>
+                        }
+                    </span>
+                </div>
+            }
+        </div>
+    }
+}
+
+@code {
+    private IReadOnlyList<CurrencyDto>? _items;
+    private bool _all;
+    private string? _search;
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    private async Task Load()
+    {
+        _items = await Queries.ListAsync();
+        Fmt.Load(_items); // los símbolos de toda la interfaz salen de este catálogo
+    }
+
+    private IEnumerable<CurrencyDto> Visible()
+    {
+        var q = _search?.Trim();
+        return _items!.Where(c => (_all || c.IsEnabled)
+            && (string.IsNullOrEmpty(q)
+                || c.Code.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || c.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || c.Country.Contains(q, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private async Task Toggle(CurrencyDto c) => await Apply(await SetEnabled.HandleAsync(new SetCurrencyEnabledCommand(c.Code, !c.IsEnabled)));
+
+    private async Task MakeDefault(CurrencyDto c) => await Apply(await SetDefault.HandleAsync(new SetDefaultCurrencyCommand(c.Code)));
+
+    private async Task Apply(Result<string> result)
+    {
+        if (result.IsFailure) Snackbar.Add(result.Error!.Message, Severity.Error);
+        await Load();
+        Events.NotifyDataChanged();
+    }
+
+    private async Task OpenNew()
+    {
+        var dialog = await DialogService.ShowAsync<NewCurrencyDialog>("Nueva moneda",
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
+        var result = await dialog.Result;
+        if (result is { Canceled: false }) { await Load(); Events.NotifyDataChanged(); }
+    }
+}

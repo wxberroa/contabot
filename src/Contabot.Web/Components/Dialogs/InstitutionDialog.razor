@@ -1,0 +1,51 @@
+@using Contabot.Application.Institutions
+@using Contabot.Domain.Institutions
+@inject ICommandHandler<CreateInstitutionCommand, FinancialInstitutionId> Create
+@inject ICommandHandler<RenameInstitutionCommand, FinancialInstitutionId> Rename
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <div class="field">
+            <label for="i-name">Nombre</label>
+            <input id="i-name" class="in" type="text" maxlength="@FinancialInstitution.MaxNameLength" autofocus
+                   placeholder="Banco Popular, BHD, Santander…" @bind="_name" @bind:event="oninput" @onkeydown="OnKey" />
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <div class="dlg-actions">
+            <button class="btn ghost" type="button" @onclick="() => Dialog.Cancel()">Cancelar</button>
+            <button class="btn" type="button" @onclick="Save" disabled="@_saving">@(Institution is null ? "Crear" : "Guardar")</button>
+        </div>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    /// <summary>Sin valor = alta nueva; con valor = renombrar.</summary>
+    [Parameter] public InstitutionDto? Institution { get; set; }
+
+    private string _name = string.Empty;
+    private bool _saving;
+
+    protected override void OnInitialized() => _name = Institution?.Name ?? string.Empty;
+
+    private async Task OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await Save();
+    }
+
+    private async Task Save()
+    {
+        if (_saving) return;
+        _saving = true;
+        var result = Institution is null
+            ? await Create.HandleAsync(new CreateInstitutionCommand(_name))
+            : await Rename.HandleAsync(new RenameInstitutionCommand(Institution.Id, _name));
+        _saving = false;
+
+        if (result.IsFailure) { Snackbar.Add(result.Error!.Message, Severity.Error); return; }
+        Snackbar.Add(Institution is null ? $"Entidad «{_name.Trim()}» creada." : "Entidad actualizada.", Severity.Success);
+        Dialog.Close(DialogResult.Ok(true));
+    }
+}

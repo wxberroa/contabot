@@ -1,0 +1,83 @@
+@* Lista de movimientos: tabla en escritorio, lista de dos líneas con cabeceras de día en móvil. *@
+@using System.Globalization
+
+@if (ShowHeader)
+{
+    <div class="th" role="presentation">
+        <span>Fecha</span><span>Descripción</span><span>Cuentas</span><span>Categoría</span><span class="r">Importe</span><span></span>
+    </div>
+}
+
+@{ DateOnly? previous = null; }
+@foreach (var t in Items)
+{
+    @if (ShowDays && previous != t.Date)
+    {
+        <div class="day">@DayLabel(t.Date)</div>
+    }
+    previous = t.Date;
+    <div class="td">
+        <span class="c-date mono">@t.Date.ToString("dd/MM", Es)</span>
+        <span class="c-desc">
+            @Title(t)
+            <span class="sub m-only">@(t.Type == TransactionType.Transfer ? $"{t.SourceName} → {t.DestinationName}" : Counterpart(t))@(t.CategoryName is { } c ? $" · {c}" : null)</span>
+        </span>
+        <span class="c-acc">@(t.SourceName) → @(t.DestinationName)</span>
+        <span class="c-cat">@(t.CategoryName ?? string.Empty)</span>
+        <span class="c-amt mono @AmountClass(t)">@Signed(t)</span>
+        @if (OnDelete.HasDelegate || OnReceipts.HasDelegate)
+        {
+            <span class="end">
+                @if (OnReceipts.HasDelegate && t.Type == TransactionType.Expense)
+                {
+                    <button class="icon-btn clip @(t.ReceiptCount > 0 ? "has" : "del")" type="button"
+                            aria-label="@(t.ReceiptCount > 0 ? $"Comprobantes ({t.ReceiptCount})" : "Añadir comprobante")"
+                            @onclick="() => OnReceipts.InvokeAsync(t)">
+                        <Ico Name="clip" Size="16" />@if (t.ReceiptCount > 0) {<b>@t.ReceiptCount</b>}
+                    </button>
+                }
+                @if (OnDelete.HasDelegate)
+                {
+                    <button class="icon-btn del" type="button" aria-label="Eliminar movimiento" @onclick="() => OnDelete.InvokeAsync(t)"><Ico Name="trash" Size="16" /></button>
+                }
+            </span>
+        }
+    </div>
+}
+
+@code {
+    private static readonly CultureInfo Es = CultureInfo.GetCultureInfo("es-ES");
+
+    [Parameter, EditorRequired] public IReadOnlyList<TransactionDto> Items { get; set; } = [];
+    [Parameter] public bool ShowHeader { get; set; }
+    [Parameter] public bool ShowDays { get; set; }
+    [Parameter] public EventCallback<TransactionDto> OnDelete { get; set; }
+    /// <summary>Abre los comprobantes del gasto; sin esto no se muestra el clip.</summary>
+    [Parameter] public EventCallback<TransactionDto> OnReceipts { get; set; }
+
+    private static string DayLabel(DateOnly d)
+    {
+        var text = d.ToString("dddd d 'de' MMMM", Es);
+        return char.ToUpper(text[0], Es) + text[1..];
+    }
+
+    private static string Title(TransactionDto t) =>
+        string.IsNullOrWhiteSpace(t.Description) ? Fmt.Type(t.Type) : t.Description;
+
+    private static string Counterpart(TransactionDto t) =>
+        t.Type == TransactionType.Expense ? t.SourceName : t.DestinationName;
+
+    private static string AmountClass(TransactionDto t) => t.Type switch
+    {
+        TransactionType.Expense => "neg",
+        TransactionType.Income => "pos",
+        _ => "muted",
+    };
+
+    private static string Signed(TransactionDto t) => t.Type switch
+    {
+        TransactionType.Expense => Fmt.Money(-t.Amount, t.Currency),
+        TransactionType.Income => "+" + Fmt.Money(t.Amount, t.Currency),
+        _ => Fmt.Money(t.Amount, t.Currency),
+    };
+}

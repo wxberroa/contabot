@@ -1,0 +1,90 @@
+using System.Globalization;
+using Contabot.Application.Queries;
+using Contabot.Domain.Accounts;
+using Contabot.Domain.Transactions;
+
+namespace Contabot.Web.Services;
+
+/// <summary>Formato de presentación (importes, tipos, iconos). Solo vive en la interfaz.</summary>
+public static class Fmt
+{
+    private static readonly CultureInfo Es = CultureInfo.GetCultureInfo("es-ES");
+
+    // Catálogo de monedas en memoria (símbolo y decimales). Se carga al arrancar y al cambiarlo desde Monedas.
+    // La app es de un solo hogar/instancia: una referencia atómica basta.
+    private static volatile IReadOnlyDictionary<string, (string Symbol, int Decimals)> _catalog =
+        new Dictionary<string, (string, int)>();
+
+    public static void Load(IEnumerable<CurrencyDto> currencies) =>
+        _catalog = currencies.ToDictionary(c => c.Code, c => (c.Symbol, c.DecimalPlaces));
+
+    /// <summary>Símbolo de la moneda según el catálogo; si no está, su código.</summary>
+    public static string Symbol(string currency) => _catalog.TryGetValue(currency, out var c) ? c.Symbol : currency;
+
+    private static int Decimals(string currency) => _catalog.TryGetValue(currency, out var c) ? c.Decimals : 2;
+
+    /// <summary>Importe con signo tipográfico (−), sin símbolo de moneda y con 2 decimales.</summary>
+    public static string Num(decimal amount) => Num(amount, 2);
+
+    private static string Num(decimal amount, int decimals) =>
+        (amount < 0 ? "\u2212" : string.Empty) + Math.Abs(amount).ToString("N" + decimals, Es);
+
+    public static string Money(decimal amount, string currency = "EUR") => $"{Num(amount, Decimals(currency))} {Symbol(currency)}";
+
+    public static string Abs(decimal amount, string currency = "EUR") => Money(Math.Abs(amount), currency);
+
+    /// <summary>Lee un importe escrito por una persona: acepta «12,50», «12.50» y «1.234,56».</summary>
+    public static bool TryParseAmount(string? text, out decimal value)
+    {
+        value = 0;
+        var t = text?.Trim().Replace(" ", string.Empty).Replace("€", string.Empty).Replace("$", string.Empty);
+        if (string.IsNullOrEmpty(t)) return false;
+
+        var comma = t.LastIndexOf(',');
+        var dot = t.LastIndexOf('.');
+        if (comma >= 0 && dot >= 0)
+            t = comma > dot ? t.Replace(".", string.Empty).Replace(',', '.') : t.Replace(",", string.Empty);
+        else if (comma >= 0)
+            t = t.Replace(',', '.');
+        else if (dot >= 0 && System.Text.RegularExpressions.Regex.IsMatch(t, @"^\d{1,3}(\.\d{3})+$"))
+            t = t.Replace(".", string.Empty); // «1.234» se entiende como mil doscientos treinta y cuatro
+
+        return decimal.TryParse(t, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value);
+    }
+
+    public static string Kind(AccountKind kind) => kind switch
+    {
+        AccountKind.Checking => "Cuenta corriente",
+        AccountKind.Savings => "Ahorro",
+        AccountKind.Cash => "Efectivo",
+        AccountKind.Investment => "Inversión",
+        AccountKind.CreditCard => "Tarjeta de crédito",
+        AccountKind.Loan => "Préstamo",
+        AccountKind.Mortgage => "Hipoteca",
+        AccountKind.Expense => "Gasto",
+        AccountKind.Revenue => "Ingreso",
+        _ => kind.ToString(),
+    };
+
+    public static string Type(TransactionType type) => type switch
+    {
+        TransactionType.Expense => "Gasto",
+        TransactionType.Income => "Ingreso",
+        TransactionType.Transfer => "Transferencia",
+        _ => type.ToString(),
+    };
+
+    public static IEnumerable<AccountKind> OwnKinds { get; } =
+    [
+        AccountKind.Checking, AccountKind.Savings, AccountKind.Cash, AccountKind.Investment,
+        AccountKind.CreditCard, AccountKind.Loan, AccountKind.Mortgage,
+    ];
+
+    /// <summary>Tamaño de archivo legible: «320 KB», «2,4 MB».</summary>
+    public static string Size(long bytes) => bytes switch
+    {
+        < 1024 => $"{bytes} B",
+        < 1024 * 1024 => $"{Math.Round(bytes / 1024d)} KB",
+        _ => $"{(bytes / 1024d / 1024d).ToString("0.#", System.Globalization.CultureInfo.GetCultureInfo("es-ES"))} MB",
+    };
+}

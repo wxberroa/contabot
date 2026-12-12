@@ -1,0 +1,55 @@
+using Contabot.Application.Abstractions;
+using Contabot.Domain;
+using Contabot.Domain.Accounts;
+using Contabot.Application.Institutions;
+using Contabot.Domain.Currencies;
+using Contabot.Domain.Institutions;
+using Contabot.Domain.SharedKernel;
+
+namespace Contabot.Application.Accounts;
+
+public sealed record OpenAccountCommand(
+    string Name,
+    AccountKind Kind,
+    string Currency,
+    decimal OpeningBalance,
+    decimal? CreditLimit = null,
+    int? StatementDay = null,
+    int? PaymentDay = null,
+    decimal? MonthlyPayment = null,
+    int? TermMonths = null,
+    decimal? AnnualRate = null,
+    FinancialInstitutionId? InstitutionId = null,
+    string? NewInstitutionName = null);
+
+internal sealed class OpenAccountHandler(
+    IAccountRepository accounts, ICurrencyRepository currencies, IFinancialInstitutionRepository institutions, IUnitOfWork uow)
+    : ICommandHandler<OpenAccountCommand, AccountId>
+{
+    public Task<Result<AccountId>> HandleAsync(OpenAccountCommand c, CancellationToken ct = default) =>
+        DomainGuard.RunAsync<AccountId>(async () =>
+        {
+            if (await accounts.FindAsync(c.Name.Trim(), c.Kind, ct) is not null)
+                return Error.Conflict($"Ya existe una cuenta «{c.Name.Trim()}» de ese tipo.");
+
+            var currency = Currency.Of(c.Currency);
+            if (await currencies.GetAsync(currency, ct) is not { IsEnabled: true })
+                return Error.Validation($"La moneda {currency} no está activa. Actívala en Monedas.");
+
+            var institution = await InstitutionResolver.ResolveAsync(institutions, c.InstitutionId, c.NewInstitutionName, ct);
+            if (institution.IsFailure) return institution.Error!;
+
+            var account = Account.Open(c.Name, c.Kind, currency, Money.Of(c.OpeningBalance, currency), institution.Value);
+
+            if (c.Kind == AccountKind.CreditCard && c.CreditLimit is { } limit)
+                account.ConfigureCreditCard(CreditCardTerms.Of(
+                    Money.Of(limit, currency), c.StatementDay ?? 1, c.PaymentDay ?? 1, c.AnnualRate));
+
+            if (c.Kind is AccountKind.Loan or AccountKind.Mortgage && c.MonthlyPayment is { } payment && c.TermMonths is { } term)
+                account.ConfigureLoan(LoanTerms.Of(Money.Of(payment, currency), term, c.AnnualRate));
+
+            accounts.Add(account);
+            await uow.SaveChangesAsync(ct);
+            return account.Id;
+        });
+}

@@ -1,0 +1,122 @@
+@using Contabot.Application.Transactions
+@page "/movimientos"
+@implements IDisposable
+@inject IFinanceQueries Queries
+@inject ICommandHandler<DeleteTransactionCommand, TransactionId> Delete
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+@inject AppEvents Events
+
+<PageTitle>Movimientos · Contabot</PageTitle>
+
+<div class="ph">
+    <h1>Movimientos</h1>
+    <div class="tools wide">
+        <input class="in" type="search" placeholder="Filtrar por texto…" aria-label="Filtrar por texto"
+               value="@_search" @oninput="OnSearchInput" />
+    </div>
+</div>
+
+<div class="chips" role="group" aria-label="Filtrar por cuenta">
+    <button type="button" class="chip @(_account is null ? "on" : null)" @onclick="() => SelectAccount(null)">Todas</button>
+    @foreach (var a in _accounts)
+    {
+        var id = a.Id;
+        <button type="button" class="chip @(_account == id ? "on" : null)" @onclick="() => SelectAccount(id)">@a.Name</button>
+    }
+</div>
+
+@if (_items is null)
+{
+    <Skeleton />
+}
+else if (_items.Count == 0)
+{
+    <div class="empty edge">No hay movimientos con estos filtros.</div>
+}
+else
+{
+    <div class="tbl"><TransactionRows Items="_items" ShowHeader="true" ShowDays="true" OnDelete="Remove" OnReceipts="OpenReceipts" /></div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "q")] public string? Q { get; set; }
+
+    private IReadOnlyList<TransactionDto>? _items;
+    private IReadOnlyList<AccountDto> _accounts = [];
+    private string? _search;
+    private string? _lastQ;
+    private AccountId? _account;
+    private CancellationTokenSource? _debounce;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Events.DataChanged += OnDataChanged;
+        _accounts = await Queries.GetOwnAccountsAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // La búsqueda de la barra superior navega aquí con ?q=…
+        if (_items is not null && Q == _lastQ) return;
+        _lastQ = Q;
+        _search = Q;
+        await Reload();
+    }
+
+    private async Task OnSearchInput(ChangeEventArgs e)
+    {
+        _search = e.Value?.ToString();
+        _debounce?.Cancel();
+        _debounce = new CancellationTokenSource();
+        var token = _debounce.Token;
+        try
+        {
+            await Task.Delay(300, token);
+            await Reload();
+        }
+        catch (TaskCanceledException) { /* otra pulsación sustituye a esta */ }
+    }
+
+    private async Task SelectAccount(AccountId? id)
+    {
+        _account = id;
+        await Reload();
+    }
+
+    private async Task Reload() =>
+        _items = await Queries.GetTransactionsAsync(new TransactionFilter(AccountId: _account, Search: _search));
+
+    private async Task OpenReceipts(TransactionDto t)
+    {
+        var parameters = new DialogParameters<ReceiptsDialog> { { x => x.Transaction, t } };
+        await DialogService.ShowAsync<ReceiptsDialog>("Comprobantes", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseOnEscapeKey = true });
+    }
+
+    private async Task Remove(TransactionDto t)
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync("Eliminar movimiento",
+            $"¿Eliminar «{(string.IsNullOrWhiteSpace(t.Description) ? Fmt.Type(t.Type) : t.Description)}» por {Fmt.Money(t.Amount, t.Currency)}?",
+            yesText: "Eliminar", cancelText: "Cancelar");
+        if (confirmed != true) return;
+
+        var result = await Delete.HandleAsync(new DeleteTransactionCommand(t.Id));
+        if (result.IsFailure) Snackbar.Add(result.Error!.Message, Severity.Error);
+        else Events.NotifyDataChanged();
+    }
+
+    private void OnDataChanged() => _ = InvokeAsync(async () =>
+    {
+        _accounts = await Queries.GetOwnAccountsAsync();
+        await Reload();
+        StateHasChanged();
+    });
+
+    public void Dispose()
+    {
+        Events.DataChanged -= OnDataChanged;
+        _debounce?.Cancel();
+        _debounce?.Dispose();
+    }
+}

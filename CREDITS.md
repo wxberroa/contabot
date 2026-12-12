@@ -1,0 +1,69 @@
+# Créditos y licencias
+
+Contabot se apoya en trabajo de terceros. Este archivo recoge cada pieza, su licencia y su origen.
+Las licencias se comprobaron en los metadatos oficiales de cada paquete (NuGet) y de cada repositorio.
+
+> **Al añadir o actualizar una dependencia, actualiza este archivo.** Antes de adoptar una librería,
+> revisa su licencia: algunos proyectos .NET conocidos han pasado a licencias comerciales.
+
+## Inspiración
+
+| Proyecto | Licencia | Relación |
+|---|---|---|
+| [Firefly III](https://github.com/firefly-iii/firefly-iii) | AGPL-3.0 | **Solo inspiración conceptual.** Contabot toma la idea de su modelo (cuentas de activo, pasivo y externas; transacciones origen → destino; transferencias para pagar deudas). De Firefly III también se toma la idea de un catálogo de monedas precargado y gestionable (activas / predeterminada). **No contiene código, textos ni recursos de Firefly III.** Si en el futuro se importan sus datos, se hará por su API pública o por exportaciones del propio usuario. |
+
+## Datos
+
+| Dato | Origen | Nota |
+|---|---|---|
+| Catálogo de monedas (`CurrencyCatalogData.cs`) | Códigos y definición de la norma **ISO 4217** (agencia de mantenimiento: SIX Group). | Los códigos de divisa son identificadores normalizados. Los nombres en español, los símbolos habituales y el país principal los ha escrito el proyecto; no se copió ninguna lista de terceros. |
+
+## Dependencias de la aplicación
+
+| Paquete | Versión | Licencia | Origen |
+|---|---|---|---|
+| MudBlazor | 9.15.0 | MIT | <https://mudblazor.com/> · Garderoben, Henon y colaboradores |
+| Npgsql.EntityFrameworkCore.PostgreSQL | 10.0.4 | PostgreSQL License | <https://github.com/npgsql/efcore.pg> |
+| Npgsql (transitiva) | 10.0.4 | PostgreSQL License | <https://github.com/npgsql/npgsql> |
+| Microsoft.EntityFrameworkCore y .Relational | 10.0.16 | MIT | <https://learn.microsoft.com/ef/core/> · Microsoft |
+| Microsoft.AspNetCore.Identity.EntityFrameworkCore | 10.0.16 | MIT | <https://github.com/dotnet/aspnetcore> · Microsoft (usuarios y contraseñas con hash) |
+| Microsoft.AspNetCore.OpenApi | 10.0.16 | MIT | <https://github.com/dotnet/aspnetcore> · Microsoft (documento OpenAPI de la API) |
+| Microsoft.OpenApi (transitiva) | 2.13.x | MIT | <https://github.com/microsoft/OpenAPI.NET> · Microsoft |
+| Microsoft.EntityFrameworkCore.Design (solo desarrollo) | 10.0.16 | MIT | Microsoft |
+| Microsoft.Extensions.DependencyInjection.Abstractions | 10.0.16 | MIT | Microsoft |
+| Microsoft.Extensions.Logging.Abstractions | 10.0.16 | MIT | Microsoft |
+
+## Dependencias de pruebas (no se distribuyen)
+
+| Paquete | Versión | Licencia | Origen |
+|---|---|---|---|
+| xunit | 2.9.3 | Apache-2.0 | <https://github.com/xunit/xunit> |
+| xunit.runner.visualstudio | 3.1.4 | Apache-2.0 | <https://github.com/xunit/visualstudio.xunit> |
+| Microsoft.NET.Test.Sdk | 17.14.1 | MIT | <https://github.com/microsoft/vstest> |
+| coverlet.collector | 6.0.4 | MIT | <https://github.com/coverlet-coverage/coverlet> |
+| NetArchTest.Rules | 1.3.2 | MIT | <https://github.com/BenMorris/NetArchTest> · Ben Morris |
+
+## Plataforma e infraestructura
+
+| Componente | Licencia | Notas |
+|---|---|---|
+| .NET / ASP.NET Core / Blazor | MIT | <https://github.com/dotnet> |
+| PostgreSQL | PostgreSQL License | Imagen oficial `postgres` en Docker Compose |
+| Material Design Icons (incluidos en MudBlazor) | Apache-2.0 | Iconos de `Icons.Material.*` |
+| GitHub Actions: `actions/checkout`, `setup-dotnet`, `cache`, `upload-artifact` | MIT | Pipeline de la rama `dev` (`.github/workflows/dev.yml`); solo se ejecutan en CI, no se distribuyen |
+| GitHub Actions de Docker: `setup-buildx-action`, `metadata-action`, `login-action`, `build-push-action` | Apache-2.0 | Construcción y publicación de la imagen en GitHub Container Registry |
+
+## Decisiones relacionadas con licencias
+
+- **Sin MediatR.** Su licencia pasó a ser comercial en versiones recientes; los manejadores de comandos y
+  eventos se implementan de forma propia (`Contabot.Application/Abstractions`).
+- Solo se usan paquetes con licencias permisivas (MIT, Apache-2.0, PostgreSQL), compatibles con uso personal y distribución.
+
+## Cómo verificar
+
+```bash
+# Lista todas las dependencias, incluidas las transitivas
+dotnet list package --include-transitive
+# Licencia declarada de un paquete concreto (ejemplo)
+curl -s https://api.nuget.org/v3-flatcontainer/mudblazor/9.15.0/mudblazor.nuspec | grep -i license
+```

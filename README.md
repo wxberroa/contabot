@@ -2,4 +2,168 @@
 
 # Contabot
 
-Created in [T3 Code](https://t3.codes).
+Gestión de finanzas del hogar: gastos, ingresos, cuentas de ahorro y **deudas** (tarjetas de crédito y préstamos)
+en una interfaz moderna. Self-hosted, hecho en **.NET 10 + Blazor + PostgreSQL**.
+
+Inspirado en el modelo de [Firefly III](https://github.com/firefly-iii/firefly-iii) (ver [CREDITS.md](CREDITS.md)).
+
+## Qué hace hoy
+
+- **Cuentas separadas por naturaleza**: *lo que tienes* (corriente, ahorro, efectivo, inversión) y
+  *lo que debes* (tarjeta de crédito, préstamo, hipoteca). Patrimonio neto = activos − deudas.
+- **Deudas como saldo negativo**, con límite y crédito disponible en tarjetas y cuota/plazo/interés en préstamos.
+- **Movimientos** de gasto, ingreso y transferencia. Pagar una tarjeta o amortizar un préstamo es una
+  *transferencia*, por lo que **no cuenta dos veces como gasto**.
+- **Captura rápida** (botón «Añadir»), comercios que se crean al usarlos, categorías, filtros y búsqueda.
+- **Entidades financieras** (bancos, emisores de tarjetas, financieras): se crean en *Entidades* o al abrir una cuenta,
+  y se asignan a cuentas, tarjetas y préstamos —también a los que ya existen—. Renombrar una se refleja en todas sus cuentas;
+  no se puede borrar una que tenga cuentas.
+- **Comprobantes en los gastos**: adjunta la foto o el PDF de la factura (hasta 5 por gasto, 10 MB cada uno).
+  En el móvil, «Hacer foto» abre la cámara. Se pueden añadir o quitar después desde el clip de la lista de movimientos.
+  El formato se comprueba por el contenido del archivo (JPG, PNG, WebP, HEIC, PDF), no por la extensión.
+- **API para integraciones** con tokens personales (Home Assistant, n8n, Atajos de iOS, scripts).
+- **Acceso protegido**: inicio de sesión con cookie, configuración inicial de un solo uso y registro cerrado después.
+- **Resumen mensual**: ingresos, gastos, gasto por categoría y estado de las deudas. Tema claro/oscuro.
+
+## Arquitectura (DDD + capas)
+
+```
+src/
+  Contabot.Domain          Núcleo: agregados, objetos de valor, eventos, interfaces de repositorio. Sin dependencias.
+  Contabot.Application     Casos de uso: comandos + manejadores, Result<T>, consultas (lado de lectura).
+  Contabot.Infrastructure  EF Core + PostgreSQL, repositorios, Unit of Work, publicación de eventos.
+  Contabot.Web             Blazor Server + MudBlazor. Solo presentación.
+tests/Contabot.Tests       Dominio, arquitectura e integración (PostgreSQL real).
+```
+
+| Concepto | Dónde |
+|---|---|
+| **Agregados** (`Account`, `Transaction`, `Category`) | Solo se crean por fábricas (`Account.Open`, `Transaction.Record`) que aplican las invariantes |
+| **Objetos de valor** | `Money` (importe + divisa, máx. 2 decimales), `Currency`, `CreditCardTerms`, `LoanTerms` |
+| **IDs tipados** | `AccountId`, `TransactionId`, `CategoryId`: no se pueden mezclar por error |
+| **Servicio de dominio** | `BalanceCalculator`: única fuente de verdad de la regla de saldos |
+| **Eventos de dominio** | Se emiten en el agregado y se publican **tras** confirmar la transacción |
+| **Repositorio + Unit of Work** | Interfaces en Domain; implementación en Infrastructure |
+| **CQRS ligero** | Comandos con manejadores (escritura) y `IFinanceQueries` con proyecciones planas (lectura) |
+| **Result pattern** | Los fallos esperables no son excepciones; el dominio lanza `DomainException` y la capa de aplicación la convierte |
+
+**Regla de saldos**: los importes se guardan siempre en positivo y el sentido lo marcan origen y destino.
+`saldo = apertura (negativa si es deuda) + entradas − salidas`. Comprar con la tarjeta *saca* dinero de ella
+(la deuda crece); pagarla *mete* dinero (la deuda baja).
+
+Las dependencias entre capas se **verifican con tests de arquitectura** (`ArchitectureTests`).
+
+## Puesta en marcha
+
+Requisitos: SDK de .NET 10 y Docker (o un PostgreSQL propio).
+
+```bash
+# Desarrollo: base de datos en Docker, app con dotnet run
+cp .env.example .env            # y cambia la contraseña
+docker compose up -d db
+# La cadena de desarrollo usa la contraseña 'contabot_dev'. Alinea .env o usa user-secrets:
+dotnet user-secrets set "ConnectionStrings:Contabot" "Host=localhost;Database=contabot;Username=contabot;Password=<tu contraseña>" --project src/Contabot.Web
+dotnet run --project src/Contabot.Web
+
+# Todo en contenedores (necesita .env con POSTGRES_PASSWORD)
+docker compose up -d --build    # http://localhost:8080
+```
+
+Al arrancar se aplican las migraciones y se crean categorías iniciales
+(desactívalo con `Database:MigrateOnStartup=false`).
+
+## Pruebas
+
+```bash
+dotnet test                                    # dominio + arquitectura (integración se omite)
+CONTABOT_TEST_SERVER="Host=localhost;Port=5432;Username=contabot;Password=..." dotnet test   # incluye PostgreSQL real
+```
+
+Las pruebas de integración crean una base de datos temporal por ejecución y la eliminan al terminar.
+
+## Integración continua (rama `dev`)
+
+`.github/workflows/dev.yml` se ejecuta en cada *push* a `dev` (y en los *pull requests* hacia `dev`, sin publicar nada):
+
+1. **Compilar**: `dotnet build` en Release (las advertencias son errores).
+2. **Pruebas**: dominio, arquitectura e integración contra un PostgreSQL real (servicio del job). Guarda el `.trx` como artefacto.
+3. **Imagen Docker**: construye la imagen, la **arranca contra un PostgreSQL y comprueba** que responde y que sirve `blazor.web.js`,
+   y solo entonces la publica en GitHub Container Registry con las etiquetas `dev` y `sha-<commit>`.
+
+```bash
+docker pull ghcr.io/<usuario>/<repositorio>:dev
+```
+
+Requisitos en GitHub: *Settings → Actions → General → Workflow permissions* con permiso de lectura y escritura (o dejar el
+valor por defecto, ya que el job pide `packages: write` por sí mismo). El paquete se crea **privado**; para descargarlo desde otra
+máquina, inicia sesión con un *personal access token* con el permiso `read:packages`.
+
+## Seguridad
+
+- **Seguro por defecto**: toda página exige sesión (política de autorización por defecto); lo público se marca con `[AllowAnonymous]`.
+- **Primer arranque**: sin usuarios, `/login` lleva a `/configuracion-inicial`. Tras crear el primero, el registro queda cerrado.
+- **Contraseñas**: hash de ASP.NET Core Identity, mínimo 10 caracteres, bloqueo de 10 min tras 5 fallos.
+- **Sin enumeración de usuarios**: el mismo mensaje para «correo inexistente» y «contraseña errónea».
+- **Redirecciones**: tras entrar solo se vuelve a rutas locales (`LocalRedirect`), contra *open redirect*.
+- **Cierre de sesión** por POST con token antiforgery.
+- **Cookie** `HttpOnly`, `SameSite=Lax`. Si la expones fuera de tu red, ponla detrás de un proxy **HTTPS**.
+- Los usuarios y tokens viven en el esquema `identity`, separados de los datos financieros (otro `DbContext`).
+
+## API para integraciones
+
+Crea un token en **Seguridad → Nuevo token** y úsalo así:
+
+```bash
+curl -H "Authorization: Bearer ctb_…" http://localhost:8080/api/v1/accounts
+```
+
+| Endpoint | Permiso | Descripción |
+|---|---|---|
+| `GET /api/v1/accounts` | `accounts:read` | Cuentas y saldos (las deudas, en negativo) |
+| `GET /api/v1/categories` | `categories:read` | Categorías |
+| `GET /api/v1/transactions` | `transactions:read` | Movimientos (`from`, `to`, `accountId`, `categoryId`, `search`, `take`) |
+| `POST /api/v1/transactions` | `transactions:write` | Crea un movimiento (`expense`, `income` o `transfer`) |
+
+Documentación completa (OpenAPI) en `/api/openapi.json`, con sesión iniciada.
+
+```bash
+# Crear un gasto de forma segura ante reintentos
+curl -X POST http://localhost:8080/api/v1/transactions \
+  -H "Authorization: Bearer ctb_…" -H "Content-Type: application/json" \
+  -H "Idempotency-Key: mi-importacion-2026-12-11-0001" \
+  -d '{"type":"expense","date":"2026-12-11","amount":12.5,"accountId":"<id>","payee":"Mercadona"}'
+```
+
+- **Tokens**: formato `ctb_<id>_<secreto>`; el secreto (256 bits) se muestra **una sola vez** y en base de datos solo se guarda su hash SHA-256.
+- **Permisos mínimos**: cada token lleva solo los permisos que le des; escribir no implica leer. No hay borrado por API.
+- **Caducidad**: 90 días por defecto (30 d, 1 año o sin caducidad con aviso). Se revocan al instante desde la pantalla.
+- **Idempotencia**: con `Idempotency-Key`, repetir la petición devuelve el mismo movimiento (`200` + `Idempotent-Replayed: true`) en vez de duplicarlo. La misma clave con datos distintos da `409`.
+- **Aislamiento**: la cookie de sesión no sirve en la API y un token no abre la interfaz.
+- **Límites**: 60 peticiones/min por token y 120/min por IP, solo en `/api` (`429` al superarlos). Máximo 25 tokens activos por usuario.
+- **Errores**: `401` (sin credencial válida, siempre el mismo mensaje), `403` (falta permiso), `400` (datos inválidos), `404`, `409`.
+
+## Migraciones
+
+Hay dos contextos, así que `--context` es obligatorio:
+
+```bash
+dotnet ef migrations add NombreCambio --context ContabotDbContext  -p src/Contabot.Infrastructure -s src/Contabot.Infrastructure -o Persistence/Migrations
+dotnet ef migrations add NombreCambio --context AppIdentityDbContext -p src/Contabot.Infrastructure -s src/Contabot.Infrastructure -o Identity/Migrations
+```
+
+## Limitaciones conocidas / siguientes pasos
+
+- **Una sola instancia**: la idempotencia y la configuración inicial serializan con cerrojos en memoria. Para escalar a varias réplicas habría que moverlos a la base de datos (p. ej. *advisory locks*).
+- **Detrás de un proxy**, el límite por IP vería la IP del proxy: configura `ForwardedHeaders` antes de exponerlo así (pendiente).
+- **Auditoría solo en logs** (emisión y revocación de tokens, escrituras por API). Un registro persistente consultable está pendiente.
+- **2FA (TOTP)**: pendiente, decidido para después de los tokens.
+- Las claves de idempotencia no se purgan todavía.
+- **Los comprobantes viven en PostgreSQL** (columna `bytea`): una sola copia de seguridad lo cubre todo, pero la base crece con ellos.
+  Si acumulas miles de facturas, valora moverlos a disco o a almacenamiento de objetos (la lectura ya está aislada tras `IReceiptQueries`).
+- Los comprobantes solo se gestionan desde la web; la API todavía no los expone.
+
+- **Una sola divisa por hogar** en el resumen; no hay conversión entre divisas.
+- Pendiente: presupuestos, movimientos recurrentes, reglas de categorización, importación CSV y migración desde Firefly III,
+  edición de cuentas y movimientos, cuotas de préstamo en dos partes (capital + intereses) desde la interfaz.
+- **Claves de cookies sin cifrar en disco**: en Docker viven en el volumen `contabot-keys` (`/keys`) para que reiniciar no cierre sesiones; quien tenga acceso al volumen tiene acceso a las claves. Aceptable en un solo equipo; para algo más serio, cifrarlas (certificado o almacén de secretos).
+- El aviso `libgssapi_krb5.so.2` del arranque en Docker es inofensivo (Npgsql sondea Kerberos y no lo usamos).

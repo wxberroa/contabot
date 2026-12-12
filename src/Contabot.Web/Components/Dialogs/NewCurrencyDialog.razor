@@ -1,0 +1,64 @@
+@using Contabot.Application.Currencies
+@inject ICommandHandler<AddCurrencyCommand, string> Add
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <p class="muted lead">Para monedas que no estén en el catálogo (otras divisas, criptomonedas, puntos…). Usa un código de 3 letras.</p>
+        <div>
+            <div class="field">
+                <label for="c-code">Código</label>
+                <input id="c-code" class="in mono" type="text" maxlength="3" autocomplete="off" autocapitalize="characters" placeholder="BTC" autofocus @bind="_code" @bind:event="oninput" />
+            </div>
+            <div class="field">
+                <label for="c-name">Nombre</label>
+                <input id="c-name" class="in" type="text" maxlength="80" @bind="_name" @bind:event="oninput" />
+            </div>
+            <div class="field">
+                <label for="c-sym">Símbolo</label>
+                <input id="c-sym" class="in" type="text" maxlength="10" @bind="_symbol" @bind:event="oninput" />
+            </div>
+            <div class="field">
+                <label for="c-country">País</label>
+                <input id="c-country" class="in" type="text" maxlength="80" placeholder="Opcional" @bind="_country" @bind:event="oninput" />
+            </div>
+            <div class="field">
+                <label for="c-dec">Decimales</label>
+                <select id="c-dec" class="in" @bind="_decimals">
+                    <option value="2">2 (lo habitual)</option>
+                    <option value="0">0 (sin decimales)</option>
+                </select>
+            </div>
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <div class="dlg-actions">
+            <button class="btn ghost" type="button" @onclick="() => Dialog.Cancel()">Cancelar</button>
+            <button class="btn" type="button" @onclick="Save" disabled="@_saving">Añadir</button>
+        </div>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+
+    private string _code = string.Empty, _name = string.Empty, _symbol = string.Empty, _country = string.Empty;
+    private int _decimals = 2;
+    private bool _saving;
+
+    private async Task Save()
+    {
+        _saving = true;
+        var result = await Add.HandleAsync(new AddCurrencyCommand(_code, _name, _symbol, _country, _decimals));
+        _saving = false;
+
+        if (result.IsFailure)
+        {
+            Snackbar.Add(result.Error!.Message, Severity.Error);
+            return;
+        }
+
+        Snackbar.Add($"Moneda {result.Value} añadida y activada.", Severity.Success);
+        Dialog.Close(DialogResult.Ok(true));
+    }
+}

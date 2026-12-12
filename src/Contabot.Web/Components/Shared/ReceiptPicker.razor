@@ -1,0 +1,74 @@
+@* Elegir un comprobante: «Hacer foto» abre la cámara trasera en móviles/tablets; «Adjuntar» elige una foto o un PDF.
+   El <input type=file> ocupa todo el botón (opacidad 0): el toque va directo al selector del sistema, que es lo
+   único que funciona igual en iOS y Android sin JavaScript. *@
+@using Contabot.Domain.Receipts
+@inject ISnackbar Snackbar
+
+<div class="pickers">
+    @* Solo en pantallas táctiles: en un ordenador «capture» se ignora y sería un botón duplicado. *@
+    <label class="btn ghost pick pick-cam" aria-label="Hacer foto de la factura">
+        <Ico Name="camera" Size="16" /> @(_busy ? "Leyendo…" : "Hacer foto")
+        <InputFile @key="_generation" OnChange="OnPicked" accept="image/*" capture="environment" disabled="@_busy" />
+    </label>
+    <label class="btn ghost pick" aria-label="Adjuntar una imagen o un PDF">
+        <Ico Name="clip" Size="16" /> @(_busy ? "Leyendo…" : "Adjuntar archivo")
+        <InputFile @key="_generation" OnChange="OnPicked" accept="image/*,application/pdf" multiple disabled="@_busy" />
+    </label>
+</div>
+
+@code {
+    /// <summary>Cuántos archivos admite todavía quien lo usa (se ignoran los que sobren).</summary>
+    [Parameter] public int Remaining { get; set; } = Receipt.MaxPerTransaction;
+    [Parameter] public EventCallback<PickedFile> Picked { get; set; }
+
+    private bool _busy;
+    private int _generation;
+
+    private async Task OnPicked(InputFileChangeEventArgs e)
+    {
+        _busy = true;
+        try
+        {
+            var files = e.GetMultipleFiles(20);
+            if (files.Count > Remaining)
+                Snackbar.Add($"Solo caben {Remaining} archivo(s) más; se ignoran los demás.", Severity.Warning);
+
+            foreach (var file in files.Take(Math.Max(0, Remaining)))
+            {
+                var bytes = await ReadAsync(file);
+                if (bytes is not null) await Picked.InvokeAsync(new PickedFile(file.Name, bytes));
+            }
+        }
+        finally
+        {
+            _busy = false;
+            _generation++; // input nuevo: así se puede volver a elegir el mismo archivo
+        }
+    }
+
+    private async Task<byte[]?> ReadAsync(IBrowserFile file)
+    {
+        try
+        {
+            await using var stream = file.OpenReadStream(Receipt.MaxBytes);
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer);
+            var bytes = buffer.ToArray();
+
+            // Se avisa aquí y no al guardar; el dominio vuelve a comprobarlo igualmente.
+            if (ReceiptFormat.Detect(bytes) is null)
+            {
+                Snackbar.Add($"«{file.Name}»: formato no admitido. Usa una foto (JPG, PNG, WebP, HEIC) o un PDF.", Severity.Warning);
+                return null;
+            }
+            return bytes;
+        }
+        catch (IOException)
+        {
+            Snackbar.Add($"«{file.Name}» supera el máximo de {Receipt.MaxBytes / 1024 / 1024} MB.", Severity.Warning);
+            return null;
+        }
+    }
+
+    public sealed record PickedFile(string Name, byte[] Content);
+}

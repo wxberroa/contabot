@@ -1,0 +1,50 @@
+@using Contabot.Application.Institutions
+@inject ICommandHandler<AssignInstitutionCommand, AccountId> Assign
+@inject IInstitutionQueries InstitutionQueries
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <div class="rcpt-head"><span>@Account.Name</span><span class="sub inline">@Fmt.Kind(Account.Kind)</span></div>
+        <InstitutionPicker Choice="_choice" Items="_institutions" Prefix="e" />
+        <div class="note">Para quitarla, elige «Sin entidad». Renombrar o borrar entidades se hace en Entidades.</div>
+    </DialogContent>
+    <DialogActions>
+        <div class="dlg-actions">
+            <button class="btn ghost" type="button" @onclick="() => Dialog.Cancel()">Cancelar</button>
+            <button class="btn" type="button" @onclick="Save" disabled="@_saving">Guardar</button>
+        </div>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public AccountDto Account { get; set; } = default!;
+
+    private readonly InstitutionPicker.InstitutionChoice _choice = new();
+    private IReadOnlyList<InstitutionDto> _institutions = [];
+    private bool _saving;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _choice.Id = Account.InstitutionId?.Value;
+        _institutions = await InstitutionQueries.ListAsync();
+    }
+
+    private async Task Save()
+    {
+        if (_choice.IsNew && _choice.NameToCreate is null)
+        {
+            Snackbar.Add("Escribe el nombre de la nueva entidad.", Severity.Warning);
+            return;
+        }
+
+        _saving = true;
+        var result = await Assign.HandleAsync(new AssignInstitutionCommand(Account.Id, _choice.ExistingId, _choice.NameToCreate));
+        _saving = false;
+
+        if (result.IsFailure) { Snackbar.Add(result.Error!.Message, Severity.Error); return; }
+        Snackbar.Add("Entidad actualizada.", Severity.Success);
+        Dialog.Close(DialogResult.Ok(true));
+    }
+}

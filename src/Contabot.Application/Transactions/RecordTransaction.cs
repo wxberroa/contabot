@@ -1,0 +1,127 @@
+using System.Security.Cryptography;
+using System.Text;
+using Contabot.Application.Abstractions;
+using Contabot.Domain;
+using Contabot.Domain.Accounts;
+using Contabot.Domain.Categories;
+using Contabot.Domain.SharedKernel;
+using Contabot.Domain.Transactions;
+
+namespace Contabot.Application.Transactions;
+
+/// <summary>
+/// Alta de movimiento pensada para captura rápida.
+/// Gasto: AccountId → comercio (Payee). Ingreso: fuente (Payee) → AccountId.
+/// Transferencia: AccountId → TargetAccountId (aquí entran pagar tarjetas y amortizar préstamos).
+/// Con <see cref="Idempotency"/>, repetir la misma petición devuelve el mismo movimiento en vez de duplicarlo.
+/// </summary>
+public sealed record RecordTransactionCommand(
+    TransactionType Type,
+    DateOnly Date,
+    decimal Amount,
+    AccountId AccountId,
+    string? Description = null,
+    string? Payee = null,
+    AccountId? TargetAccountId = null,
+    CategoryId? CategoryId = null,
+    IdempotencyKey? Idempotency = null);
+
+/// <param name="Replayed">true si era una repetición y no se creó nada nuevo.</param>
+public sealed record RecordedTransaction(TransactionId Id, bool Replayed);
+
+internal sealed class RecordTransactionHandler(
+    IAccountRepository accounts,
+    ITransactionRepository transactions,
+    IIdempotencyStore idempotency,
+    IUnitOfWork uow)
+    : ICommandHandler<RecordTransactionCommand, RecordedTransaction>
+{
+    public async Task<Result<RecordedTransaction>> HandleAsync(RecordTransactionCommand c, CancellationToken ct = default)
+    {
+        if (c.Idempotency is not { } key)
+            return await DomainGuard.RunAsync(() => RecordAsync(c, ct, fingerprint: null));
+
+        if (!IsValidKey(key.Value))
+            return Error.Validation("La clave de idempotencia debe tener entre 8 y 128 caracteres (letras, números, - _ . :).");
+
+        await using var _ = await idempotency.LockAsync(key, ct);
+
+        var fingerprint = Fingerprint(c);
+        var existing = await idempotency.FindAsync(key, ct);
+        if (existing is not null)
+            return existing.Fingerprint == fingerprint
+                ? new RecordedTransaction(existing.TransactionId, Replayed: true)
+                : Error.Conflict("Esa clave de idempotencia ya se usó con una petición distinta.");
+
+        return await DomainGuard.RunAsync(() => RecordAsync(c, ct, fingerprint));
+    }
+
+    private async Task<Result<RecordedTransaction>> RecordAsync(RecordTransactionCommand c, CancellationToken ct, string? fingerprint)
+    {
+        var own = await accounts.GetAsync(c.AccountId, ct);
+        if (own is null) return Error.NotFound("La cuenta seleccionada no existe.");
+        if (own.Group == AccountGroup.External) return Error.Validation("Selecciona una de tus cuentas.");
+
+        Account source, destination;
+        switch (c.Type)
+        {
+            case TransactionType.Expense:
+                source = own;
+                destination = await ExternalAsync(c.Payee, AccountKind.Expense, own.Currency, ct);
+                break;
+            case TransactionType.Income:
+                source = await ExternalAsync(c.Payee, AccountKind.Revenue, own.Currency, ct);
+                destination = own;
+                break;
+            case TransactionType.Transfer:
+                if (c.TargetAccountId is not { } targetId) return Error.Validation("Selecciona la cuenta de destino.");
+                var target = await accounts.GetAsync(targetId, ct);
+                if (target is null) return Error.NotFound("La cuenta de destino no existe.");
+                if (target.Group == AccountGroup.External)
+                    return Error.Validation("El destino de una transferencia debe ser una cuenta tuya.");
+                source = own;
+                destination = target;
+                break;
+            default:
+                return Error.Validation("Tipo de movimiento no válido.");
+        }
+
+        var transaction = Transaction.Record(
+            c.Date,
+            string.IsNullOrWhiteSpace(c.Description) ? c.Payee : c.Description,
+            Money.Of(c.Amount, own.Currency),
+            source, destination, c.CategoryId);
+
+        transactions.Add(transaction);
+        if (c.Idempotency is { } key && fingerprint is not null)
+            idempotency.Remember(key, fingerprint, transaction.Id); // se confirma junto con el movimiento
+        await uow.SaveChangesAsync(ct);
+        return new RecordedTransaction(transaction.Id, Replayed: false);
+    }
+
+    /// <summary>Comercios y fuentes de ingreso se crean la primera vez que se usan.</summary>
+    private async Task<Account> ExternalAsync(string? name, AccountKind kind, Currency currency, CancellationToken ct)
+    {
+        var clean = string.IsNullOrWhiteSpace(name)
+            ? (kind == AccountKind.Expense ? "Sin comercio" : "Sin origen")
+            : name.Trim();
+
+        var existing = await accounts.FindAsync(clean, kind, ct);
+        if (existing is not null) return existing;
+
+        var created = Account.Open(clean, kind, currency);
+        accounts.Add(created);
+        return created;
+    }
+
+    private static bool IsValidKey(string value) =>
+        value.Length is >= 8 and <= 128 && value.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_' or '.' or ':');
+
+    /// <summary>Huella del contenido: la misma clave con datos distintos es un error del cliente, no un reintento.</summary>
+    private static string Fingerprint(RecordTransactionCommand c)
+    {
+        var canonical = string.Join('|', c.Type, c.Date.ToString("O"), c.Amount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
+            c.AccountId.Value, c.TargetAccountId?.Value, c.CategoryId?.Value, c.Payee?.Trim(), c.Description?.Trim());
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
+    }
+}

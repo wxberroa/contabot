@@ -1,0 +1,179 @@
+@using Contabot.Application.Accounts
+@inject ICommandHandler<OpenAccountCommand, AccountId> Open
+@inject ICurrencyQueries CurrencyQueries
+@inject IInstitutionQueries InstitutionQueries
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+
+<MudDialog>
+    <DialogContent>
+        <div>
+            <div class="field">
+                <label for="a-name">Nombre</label>
+                <input id="a-name" class="in" type="text" maxlength="80" autofocus @bind="_name" @bind:event="oninput" />
+            </div>
+            <div class="field">
+                <label for="a-cur">Moneda</label>
+                <select id="a-cur" class="in" @bind="_currency">
+                    @foreach (var cur in _currencies)
+                    {
+                        <option value="@cur.Code">@cur.Code · @cur.Name (@cur.Symbol)</option>
+                    }
+                </select>
+                <a class="sub hint" href="monedas" @onclick="GoToCurrencies" @onclick:preventDefault>¿Falta una moneda? Actívala en Monedas</a>
+            </div>
+            <div class="field">
+                <label for="a-kind">Tipo</label>
+                <select id="a-kind" class="in" @bind="_kind">
+                    <optgroup label="Lo que tienes">
+                        @foreach (var k in Fmt.OwnKinds.Where(k => k.GroupOf() == AccountGroup.Asset))
+                        {
+                            <option value="@k">@Fmt.Kind(k)</option>
+                        }
+                    </optgroup>
+                    <optgroup label="Lo que debes">
+                        @foreach (var k in Fmt.OwnKinds.Where(k => k.GroupOf() == AccountGroup.Liability))
+                        {
+                            <option value="@k">@Fmt.Kind(k)</option>
+                        }
+                    </optgroup>
+                </select>
+            </div>
+
+            <InstitutionPicker Choice="_institution" Items="_institutions" Prefix="a" />
+
+            <div class="ask">
+                <label class="q" for="a-open">@Question</label>
+                <div class="amount">
+                    <input id="a-open" class="mono @(IsDebt ? "neg" : null)" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00"
+                           @bind="_openingText" @bind:event="oninput" />
+                    <span>@Fmt.Symbol(_currency)</span>
+                </div>
+                @if (_missingBalance)
+                {
+                    <div class="note warn" role="alert">Indica cuánto @(IsDebt ? "debes" : "hay") hoy. Si de verdad es cero, escribe 0.</div>
+                }
+                else
+                {
+                    <div class="hint-text">@Hint</div>
+                }
+            </div>
+
+            @if (_kind == AccountKind.CreditCard)
+            {
+                <div class="field"><label for="a-lim">Límite</label><input id="a-lim" class="in" type="text" inputmode="decimal" autocomplete="off" @bind="_limitText" @bind:event="oninput" /></div>
+                <div class="field"><label for="a-st">Día de corte</label><input id="a-st" class="in" type="number" min="1" max="31" @bind="_statementDay" @bind:event="oninput" /></div>
+                <div class="field"><label for="a-pay">Día de pago</label><input id="a-pay" class="in" type="number" min="1" max="31" @bind="_paymentDay" @bind:event="oninput" /></div>
+            }
+            else if (_kind is AccountKind.Loan or AccountKind.Mortgage)
+            {
+                <div class="field"><label for="a-fee">Cuota mensual</label><input id="a-fee" class="in" type="text" inputmode="decimal" autocomplete="off" @bind="_feeText" @bind:event="oninput" /></div>
+                <div class="field"><label for="a-term">Plazo (meses)</label><input id="a-term" class="in" type="number" min="1" @bind="_termMonths" @bind:event="oninput" /></div>
+                <div class="field"><label for="a-rate">Interés anual %</label><input id="a-rate" class="in" type="text" inputmode="decimal" autocomplete="off" @bind="_rateText" @bind:event="oninput" /></div>
+            }
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <div class="dlg-actions">
+            <button class="btn ghost" type="button" @onclick="() => Dialog.Cancel()">Cancelar</button>
+            <button class="btn" type="button" @onclick="Save" disabled="@_saving">Crear</button>
+        </div>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+
+    private string _name = string.Empty;
+    private string _currency = "EUR";
+    private IReadOnlyList<CurrencyDto> _currencies = [];
+    private IReadOnlyList<InstitutionDto> _institutions = [];
+    private AccountKind _kind = AccountKind.Checking;
+    private string? _openingText, _limitText, _feeText, _rateText;
+    private int _statementDay = 1;
+    private int _paymentDay = 5;
+    private int? _termMonths;
+    private bool _saving;
+    private readonly InstitutionPicker.InstitutionChoice _institution = new();
+
+    // Vacío = sin valor (válido); texto que no es un número = error.
+    private static bool TryOptional(string? text, out decimal? value)
+    {
+        value = null;
+        if (string.IsNullOrWhiteSpace(text)) return true;
+        if (!Fmt.TryParseAmount(text, out var parsed)) return false;
+        value = parsed;
+        return true;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Solo las monedas activas del catálogo; la predeterminada va preseleccionada.
+        _currencies = (await CurrencyQueries.ListAsync()).Where(c => c.IsEnabled).ToList();
+        _currency = (_currencies.FirstOrDefault(c => c.IsDefault) ?? _currencies.FirstOrDefault())?.Code ?? "EUR";
+        _institutions = await InstitutionQueries.ListAsync(); // una consulta tras otra, nunca en paralelo
+    }
+
+    private void GoToCurrencies()
+    {
+        Dialog.Cancel();
+        Navigation.NavigateTo("/monedas");
+    }
+
+    private bool _missingBalance;
+
+    // La pregunta cambia con el tipo de cuenta: "saldo inicial" no significa nada para una tarjeta o un préstamo.
+    private string Question => _kind switch
+    {
+        AccountKind.Checking => "¿Cuánto dinero hay hoy en la cuenta?",
+        AccountKind.Savings => "¿Cuánto tienes ahorrado hoy?",
+        AccountKind.Cash => "¿Cuánto efectivo tienes?",
+        AccountKind.Investment => "¿Cuánto vale hoy la inversión?",
+        AccountKind.CreditCard => "¿Cuánto debes hoy en la tarjeta?",
+        _ => "¿Cuánto te falta por pagar?",
+    };
+
+    private string Hint => _kind switch
+    {
+        AccountKind.CreditCard => "Lo gastado y aún no pagado, en positivo. Si está al día, escribe 0.",
+        AccountKind.Loan or AccountKind.Mortgage => "El capital pendiente hoy, en positivo.",
+        _ => "Es el saldo con el que empieza Contabot; a partir de aquí suma tus movimientos.",
+    };
+
+    private bool IsDebt => _kind.GroupOf() == AccountGroup.Liability;
+
+    private async Task Save()
+    {
+        // El saldo no se rellena solo con 0: una cuenta casi nunca está a cero, así que se pide de forma explícita.
+        _missingBalance = string.IsNullOrWhiteSpace(_openingText);
+        if (_missingBalance) return;
+
+        if (!TryOptional(_openingText, out var opening) || !TryOptional(_limitText, out var limit)
+            || !TryOptional(_feeText, out var fee) || !TryOptional(_rateText, out var rate))
+        {
+            Snackbar.Add("Revisa los importes: usa solo números, por ejemplo 1250,50.", Severity.Warning);
+            return;
+        }
+
+        if (_institution.IsNew && _institution.NameToCreate is null)
+        {
+            Snackbar.Add("Escribe el nombre de la nueva entidad o elige «Sin entidad».", Severity.Warning);
+            return;
+        }
+
+        _saving = true;
+        var result = await Open.HandleAsync(new OpenAccountCommand(
+            _name, _kind, _currency, opening ?? 0m, limit, _statementDay, _paymentDay, fee, _termMonths, rate,
+            _institution.ExistingId, _institution.NameToCreate));
+        _saving = false;
+
+        if (result.IsFailure)
+        {
+            Snackbar.Add(result.Error!.Message, Severity.Error);
+            return;
+        }
+
+        Snackbar.Add($"Cuenta «{_name.Trim()}» creada.", Severity.Success);
+        Dialog.Close(DialogResult.Ok(true));
+    }
+}

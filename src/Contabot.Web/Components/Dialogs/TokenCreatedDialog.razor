@@ -1,0 +1,35 @@
+@inject IJSRuntime JS
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <div class="note warn gap">
+            Este token <strong>no se volverá a mostrar</strong>. Guárdalo ahora en el gestor de contraseñas o en la herramienta que lo usará.
+        </div>
+        <div class="token-box">@PlainText</div>
+    </DialogContent>
+    <DialogActions>
+        <div class="dlg-actions">
+            <button class="btn ghost" type="button" @onclick="Copy">Copiar</button>
+            <button class="btn" type="button" @onclick="() => Dialog.Close()">Ya lo he guardado</button>
+        </div>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public string PlainText { get; set; } = string.Empty;
+
+    private async Task Copy()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", PlainText);
+            Snackbar.Add("Copiado.", Severity.Success);
+        }
+        catch (JSException)
+        {
+            Snackbar.Add("No se pudo copiar automáticamente: selecciona el texto y cópialo a mano.", Severity.Warning);
+        }
+    }
+}
