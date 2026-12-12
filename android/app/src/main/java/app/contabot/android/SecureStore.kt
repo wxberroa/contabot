@@ -1,0 +1,86 @@
+package app.contabot.android
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/**
+ * Credenciales y ajustes. El token se cifra con AES-GCM con una clave del Android Keystore: la clave no sale del
+ * chip de seguridad y el valor guardado en disco no sirve fuera de este dispositivo.
+ */
+class SecureStore(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("contabot", Context.MODE_PRIVATE)
+
+    val server: String? get() = prefs.getString(KEY_SERVER, null)
+    val token: String? get() = prefs.getString(KEY_TOKEN, null)?.let { runCatching { decrypt(it) }.getOrNull() }
+    val isConnected: Boolean get() = server != null && token != null
+
+    fun connect(server: String, token: String) {
+        prefs.edit().putString(KEY_SERVER, server).putString(KEY_TOKEN, encrypt(token)).apply()
+    }
+
+    /** «Cambiar de servidor»: se olvida todo lo que pertenece al servidor anterior. */
+    fun disconnect() {
+        prefs.edit().remove(KEY_SERVER).remove(KEY_TOKEN).remove(KEY_ACCOUNT_ID).remove(KEY_ACCOUNT_NAME).apply()
+    }
+
+    var defaultAccountId: String?
+        get() = prefs.getString(KEY_ACCOUNT_ID, null)
+        private set(value) { prefs.edit().putString(KEY_ACCOUNT_ID, value).apply() }
+    val defaultAccountName: String? get() = prefs.getString(KEY_ACCOUNT_NAME, null)
+
+    fun setDefaultAccount(id: String, name: String) {
+        prefs.edit().putString(KEY_ACCOUNT_ID, id).putString(KEY_ACCOUNT_NAME, name).apply()
+    }
+
+    /** Aplicaciones cuyas notificaciones se leen. Por defecto, solo Google Wallet. */
+    var watchedPackages: Set<String>
+        get() = prefs.getStringSet(KEY_PACKAGES, null) ?: setOf(GOOGLE_WALLET)
+        set(value) { prefs.edit().putStringSet(KEY_PACKAGES, value).apply() }
+
+    private fun key(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        gen.init(
+            KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build(),
+        )
+        return gen.generateKey()
+    }
+
+    private fun encrypt(plain: String): String {
+        val cipher = Cipher.getInstance(TRANSFORM).apply { init(Cipher.ENCRYPT_MODE, key()) }
+        val out = cipher.iv + cipher.doFinal(plain.toByteArray())
+        return Base64.encodeToString(out, Base64.NO_WRAP)
+    }
+
+    private fun decrypt(encoded: String): String {
+        val data = Base64.decode(encoded, Base64.NO_WRAP)
+        val cipher = Cipher.getInstance(TRANSFORM).apply {
+            init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, data, 0, IV_LENGTH))
+        }
+        return String(cipher.doFinal(data, IV_LENGTH, data.size - IV_LENGTH))
+    }
+
+    companion object {
+        const val GOOGLE_WALLET = "com.google.android.apps.walletnfcrel"
+        private const val ALIAS = "contabot.token"
+        private const val TRANSFORM = "AES/GCM/NoPadding"
+        private const val IV_LENGTH = 12
+        private const val KEY_SERVER = "server"
+        private const val KEY_TOKEN = "token"
+        private const val KEY_ACCOUNT_ID = "default_account_id"
+        private const val KEY_ACCOUNT_NAME = "default_account_name"
+        private const val KEY_PACKAGES = "watched_packages"
+    }
+}

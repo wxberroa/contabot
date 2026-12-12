@@ -731,3 +731,13 @@ h1[tabindex="-1"]:focus { outline: none; }
     .chip-in { height: 40px; }
     .chip-in .in { min-height: 36px; height: 36px; }
 }
+
+/* ---- Vincular app móvil ---- */
+.pair { display: grid; grid-template-columns: auto 1fr; gap: 24px; align-items: start; margin-top: 8px; }
+.qr { width: 240px; max-width: 100%; padding: 12px; border-radius: 16px; background: #fff; box-shadow: 0 0 0 1px var(--line2); line-height: 0; }
+.qr svg { width: 100%; height: auto; display: block; }
+.pair-info { display: grid; gap: 12px; min-width: 0; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; align-items: baseline; }
+.kv dt { color: var(--t3); font-size: 12px; font-weight: 500; letter-spacing: .02em; }
+.kv dd { margin: 0; min-width: 0; word-break: break-all; }
+@media (max-width: 640px) { .pair { grid-template-columns: 1fr; } .qr { margin-inline: auto; } }

@@ -1,10 +1,13 @@
 @page "/perfil"
 @page "/seguridad"
+@using Contabot.Application.Mobile
 @using Contabot.Application.Security
 @using Contabot.Application.Users
 @using Contabot.Domain.Security
 @inject IApiTokenQueries Tokens
 @inject ICommandHandler<RevokeApiTokenCommand, ApiTokenId> Revoke
+@inject ICommandHandler<IssueApiTokenCommand, IssuedApiTokenResult> Issue
+@inject TimeProvider Clock
 @inject ICommandHandler<ChangeOwnPasswordCommand, string> ChangePassword
 @inject IDialogService DialogService
 @inject ISnackbar Snackbar
@@ -33,6 +36,7 @@
 <div class="tabs" role="tablist" aria-label="Secciones del perfil">
     <button type="button" role="tab" aria-selected="@(_tab == "cuenta")" class="@(_tab == "cuenta" ? "on" : null)" @onclick='() => Select("cuenta")'>Cuenta</button>
     <button type="button" role="tab" aria-selected="@(_tab == "tokens")" class="@(_tab == "tokens" ? "on" : null)" @onclick='() => Select("tokens")'>Tokens de API</button>
+    <button type="button" role="tab" aria-selected="@(_tab == "movil")" class="@(_tab == "movil" ? "on" : null)" @onclick='() => Select("movil")'>App móvil</button>
 </div>
 
 @if (_tab == "cuenta")
@@ -60,6 +64,45 @@
         </div>
         @if (_passError is not null) { <div class="note warn" role="alert">@_passError</div> }
         <div class="dlg-actions"><button class="btn" type="button" @onclick="SavePassword" disabled="@_saving">Guardar contraseña</button></div>
+    </section>
+}
+else if (_tab == "movil")
+{
+    <section class="box flat" aria-labelledby="h-mobile">
+        <h2 id="h-mobile">Conectar la app móvil</h2>
+        <p class="muted lead">
+            La app no está atada a ningún servidor: se conecta al tuyo. Ábrela, elige <b>Escanear QR</b> y apunta a este código,
+            o escribe la dirección y el token a mano. El dispositivo recibe un token propio, con los permisos de tu rol
+            (@AppRoles.Label(Session.Role).ToLowerInvariant()), que puedes revocar en <b>Tokens de API</b> cuando quieras.
+        </p>
+
+        @if (_pairing is null)
+        {
+            <div class="field">
+                <label for="dev-name">Nombre del dispositivo</label>
+                <input id="dev-name" class="in" type="text" maxlength="40" placeholder="Pixel de Ana" @bind="_deviceName" @bind:event="oninput" />
+            </div>
+            @if (_pairError is not null) { <div class="note warn" role="alert">@_pairError</div> }
+            <div class="dlg-actions"><button class="btn" type="button" @onclick="Pair" disabled="@_saving">Generar código de vinculación</button></div>
+        }
+        else
+        {
+            <div class="pair">
+                <QrCode Content="@_pairing.Link" Label="Código QR para vincular la app móvil" />
+                <div class="pair-info">
+                    <div class="note warn">Este código contiene una credencial y <strong>no se volverá a mostrar</strong>. Escanéalo ahora y no lo compartas.</div>
+                    <dl class="kv">
+                        <dt>Servidor</dt><dd class="mono">@_pairing.Server</dd>
+                        <dt>Token</dt><dd class="mono token-box">@_pairing.Token</dd>
+                    </dl>
+                    @if (_pairing.Server.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+                    {
+                        <div class="note">Esta dirección usa <b>http</b> (sin cifrar). Sirve en tu red local; para usarla fuera de casa publica Contabot con HTTPS.</div>
+                    }
+                    <div class="dlg-actions"><button class="btn" type="button" @onclick="() => _pairing = null">Hecho, ocultar código</button></div>
+                </div>
+            </div>
+        }
     </section>
 }
 else
@@ -131,12 +174,18 @@ else
     private string _current = string.Empty, _new = string.Empty, _repeat = string.Empty;
     private string? _passError;
     private bool _saving;
+    private string _deviceName = string.Empty;
+    private string? _pairError;
+    private PairingCode? _pairing;
+
+    private sealed record PairingCode(string Server, string Token, string Link);
 
     protected override async Task OnInitializedAsync()
     {
         await Session.LoadAsync();
         // /seguridad (el enlace de antes) abre directamente los tokens.
-        _tab = Tab == "tokens" || new Uri(Navigation.Uri).AbsolutePath == "/seguridad" ? "tokens" : "cuenta";
+        _tab = Tab == "movil" ? "movil"
+            : Tab == "tokens" || new Uri(Navigation.Uri).AbsolutePath == "/seguridad" ? "tokens" : "cuenta";
         if (_tab == "tokens") await LoadTokens();
     }
 
@@ -144,6 +193,22 @@ else
     {
         _tab = tab;
         if (tab == "tokens" && _tokens is null) await LoadTokens();
+    }
+
+    private async Task Pair()
+    {
+        _pairError = null;
+        _saving = true;
+        var server = MobilePairing.NormalizeServer(Navigation.BaseUri);
+        var result = await Issue.HandleAsync(new IssueApiTokenCommand(
+            MobilePairing.TokenName(_deviceName, DateOnly.FromDateTime(Clock.GetUtcNow().UtcDateTime)),
+            MobilePairing.ScopesFor(Session.Role), MobilePairing.LifetimeDays));
+        _saving = false;
+
+        if (result.IsFailure) { _pairError = result.Error!.Message; return; }
+        _pairing = new PairingCode(server, result.Value.PlainText, MobilePairing.BuildLink(server, result.Value.PlainText));
+        _deviceName = string.Empty;
+        _tokens = null; // el dispositivo nuevo aparece en «Tokens de API»
     }
 
     private async Task LoadTokens() => _tokens = await Tokens.ListMineAsync();

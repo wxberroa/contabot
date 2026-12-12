@@ -798,6 +798,50 @@ public sealed class FinanceFlowTests : IAsyncLifetime
         Assert.Equal(12m, payee.Total);
     }
 
+    [RequiresDatabaseFact]
+    public async Task Ingesta_resuelve_la_cuenta_por_los_ultimos_digitos_y_no_duplica_reintentos()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var open = sp.GetRequiredService<ICommandHandler<OpenAccountCommand, AccountId>>();
+        var ingest = sp.GetRequiredService<ICommandHandler<IngestPaymentCommand, RecordedTransaction>>();
+        var queries = sp.GetRequiredService<IFinanceQueries>();
+
+        var visa = (await open.HandleAsync(new OpenAccountCommand("Visa", AccountKind.CreditCard, "EUR", 0m, CreditLimit: 1000m, AccountNumber: "4321"))).Value;
+        await open.HandleAsync(new OpenAccountCommand("Corriente", AccountKind.Checking, "EUR", 500m, AccountNumber: "ES12 3456 7890 0000 1111"));
+        await open.HandleAsync(new OpenAccountCommand("Otra tarjeta", AccountKind.CreditCard, "EUR", 0m, CreditLimit: 500m, AccountNumber: "9999"));
+        await open.HandleAsync(new OpenAccountCommand("Mastercard", AccountKind.CreditCard, "EUR", 0m, CreditLimit: 500m, AccountNumber: "4999"));
+
+        IdempotencyKey Key(string k) => new("token-ingest", k);
+
+        // Por últimos 4 dígitos de la tarjeta; el comercio se crea al vuelo.
+        var first = await ingest.HandleAsync(new IngestPaymentCommand(Day, 4.5m, "Cafetería Sol", Key("notif-0001"), CardLast4: "4321", Currency: "eur"));
+        Assert.True(first.IsSuccess);
+        Assert.False(first.Value.Replayed);
+
+        // El mismo aviso reenviado no duplica el gasto.
+        var again = await ingest.HandleAsync(new IngestPaymentCommand(Day, 4.5m, "Cafetería Sol", Key("notif-0001"), CardLast4: "4321", Currency: "eur"));
+        Assert.True(again.Value.Replayed);
+        Assert.Equal(first.Value.Id, again.Value.Id);
+        var visaDto = (await queries.GetOwnAccountsAsync()).Single(a => a.Id == visa);
+        Assert.Equal(-4.5m, visaDto.SignedBalance);
+
+        // Una cuenta con IBAN también se encuentra por sus últimos dígitos (ignorando espacios).
+        Assert.True((await ingest.HandleAsync(new IngestPaymentCommand(Day, 10m, "Nómina extra", Key("notif-0002"), CardLast4: "1111", IsIncome: true))).IsSuccess);
+
+        // Sin coincidencia → no encontrada; con varias → conflicto, nunca se adivina.
+        Assert.Equal("not_found", (await ingest.HandleAsync(new IngestPaymentCommand(Day, 1m, "X", Key("notif-0003"), CardLast4: "0000"))).Error!.Code);
+        Assert.Equal("conflict", (await ingest.HandleAsync(new IngestPaymentCommand(Day, 1m, "X", Key("notif-0004"), CardLast4: "999"))).Error!.Code);
+
+        // Divisa distinta a la de la cuenta, importe no positivo y falta de cuenta: error de validación.
+        Assert.Equal("validation", (await ingest.HandleAsync(new IngestPaymentCommand(Day, 1m, "X", Key("notif-0005"), CardLast4: "4321", Currency: "USD"))).Error!.Code);
+        Assert.Equal("validation", (await ingest.HandleAsync(new IngestPaymentCommand(Day, 0m, "X", Key("notif-0006"), CardLast4: "4321"))).Error!.Code);
+        Assert.Equal("validation", (await ingest.HandleAsync(new IngestPaymentCommand(Day, 1m, "X", Key("notif-0007")))).Error!.Code);
+
+        // Con accountId explícito se resuelve aunque la tarjeta sea ambigua.
+        Assert.True((await ingest.HandleAsync(new IngestPaymentCommand(Day, 2m, "Kiosco", Key("notif-0008"), AccountId: visa))).IsSuccess);
+    }
+
     private sealed class CapturedEvents
     {
         public List<TransactionRecorded> Recorded { get; } = [];

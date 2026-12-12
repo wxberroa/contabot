@@ -32,6 +32,16 @@ internal sealed class AccountRepository(ContabotDbContext db) : IAccountReposito
                 a => a.Kind != AccountKind.Expense && a.Kind != AccountKind.Revenue && a.Name.ToLower() == lower, ct);
     }
 
+    public async Task<IReadOnlyList<Account>> FindOwnByLastDigitsAsync(string digits, CancellationToken ct = default)
+    {
+        // Pocas cuentas propias con número: se compara en memoria para ignorar espacios y guiones («ES12 3456 …»).
+        var own = await db.Accounts
+            .Where(a => a.IsActive && a.Kind != AccountKind.Expense && a.Kind != AccountKind.Revenue && a.AccountNumber != null)
+            .ToListAsync(ct);
+        return own.Where(a => new string(a.AccountNumber!.Where(char.IsAsciiLetterOrDigit).ToArray())
+            .EndsWith(digits, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+
     public void Add(Account account) => db.Accounts.Add(account);
 }
 

@@ -147,10 +147,12 @@ curl -H "Authorization: Bearer ctb_…" http://localhost:8080/api/v1/accounts
 
 | Endpoint | Permiso | Descripción |
 |---|---|---|
+| `GET /api/v1/server-info` | pública | `{"app":"contabot","apiVersion":1}`: permite a una app comprobar que una dirección es un Contabot antes de darle credenciales |
 | `GET /api/v1/accounts` | `accounts:read` | Cuentas y saldos (las deudas, en negativo) |
 | `GET /api/v1/categories` | `categories:read` | Categorías |
 | `GET /api/v1/transactions` | `transactions:read` | Movimientos (`from`, `to`, `accountId`, `categoryId`, `search`, `take`) |
 | `POST /api/v1/transactions` | `transactions:write` | Crea un movimiento (`expense`, `income` o `transfer`) |
+| `POST /api/v1/ingest` | `transactions:write` | Pago detectado en el móvil: importe + comercio + (`cardLast4` o `accountId`). **Exige `Idempotency-Key`** |
 
 Documentación completa (OpenAPI) en `/api/openapi.json`, con sesión iniciada.
 
@@ -162,6 +164,7 @@ curl -X POST http://localhost:8080/api/v1/transactions \
   -d '{"type":"expense","date":"2026-12-11","amount":12.5,"accountId":"<id>","payee":"Mercadona"}'
 ```
 
+- **Ingesta (`/ingest`)**: para notificaciones de Google Wallet/banco (app Android) y Atajos de iOS. El cliente envía `{"amount":4.5,"merchant":"Cafetería Sol","cardLast4":"4321","occurredAt":"2026-12-12T09:14:00+01:00"}`; el servidor busca entre tus cuentas activas la que **termina en** esos dígitos (en tarjetas guardas solo los últimos 4 en la cuenta). Sin coincidencia → `404`, varias → `409` (nunca adivina; el cliente puede reintentar con `accountId`); divisa distinta a la de la cuenta → `400`. `direction: "income"` registra devoluciones. Los errores incluyen `code` (`not_found`, `conflict`, `validation`…).
 - **Tokens**: formato `ctb_<id>_<secreto>`; el secreto (256 bits) se muestra **una sola vez** y en base de datos solo se guarda su hash SHA-256.
 - **Permisos mínimos**: cada token lleva solo los permisos que le des; escribir no implica leer. No hay borrado por API.
 - **Caducidad**: 90 días por defecto (30 d, 1 año o sin caducidad con aviso). Se revocan al instante desde la pantalla.
@@ -169,6 +172,38 @@ curl -X POST http://localhost:8080/api/v1/transactions \
 - **Aislamiento**: la cookie de sesión no sirve en la API y un token no abre la interfaz.
 - **Límites**: 60 peticiones/min por token y 120/min por IP, solo en `/api` (`429` al superarlos). Máximo 25 tokens activos por usuario.
 - **Errores**: `401` (sin credencial válida, siempre el mismo mensaje), `403` (falta permiso), `400` (datos inválidos), `404`, `409`.
+
+## App móvil sin servidor fijo
+
+La app móvil (lectura de notificaciones de pagos) **no está atada a ningún backend**: cada persona la conecta al suyo, como Home Assistant.
+
+1. En la app: «Conecta tu servidor» → escribe la dirección o **escanea el QR**.
+2. La app comprueba `GET /api/v1/server-info` (¿es un Contabot?) antes de enviar nada.
+3. En Contabot: **Mi perfil → App móvil → Generar código de vinculación**. Crea un token propio del dispositivo con los permisos de tu rol (un lector solo lee) y lo muestra una vez como QR (`contabot://connect?server=…&token=…`) y en texto. Aparece en *Tokens de API* y se revoca desde ahí.
+4. La app guarda el token cifrado en el dispositivo y permite «Cambiar de servidor» cuando quieras.
+
+### La app Android (`android/`)
+
+Kotlin nativo, sin Compose ni servicios de Google Play: AndroidX Core, WorkManager y ZXing (ver `CREDITS.md`). Qué hace:
+
+- **Conecta tu servidor**: escanea el QR, abre el enlace `contabot://connect…` o escribe dirección y token. Antes de guardar nada comprueba `server-info` y que el token funciona. El token se cifra con una clave del Android Keystore. «Cambiar de servidor» lo olvida.
+- **Lee notificaciones** (`NotificationListenerService`) **solo de las apps que elijas** (por defecto Google Wallet); el resto se ignora sin leerse.
+- **Interpreta el aviso** (importe, comercio, últimos 4 dígitos de la tarjeta, devoluciones) y lo envía a `POST /api/v1/ingest` con `Idempotency-Key`. Sin conexión queda en cola y reintenta con espera creciente; un aviso republicado por Android no duplica el pago.
+- **Lo que no entiende no se inventa**: un aviso sin importe o sin palabra de pago queda en «Sin interpretar»; uno que el servidor rechaza (tarjeta desconocida o ambigua) queda en «Revisar» con el motivo, y puedes reintentar o descartar.
+
+```bash
+cd android
+export JAVA_HOME=/opt/homebrew/opt/openjdk@17      # JDK 17
+./gradlew :app:testDebugUnitTest                   # pruebas del intérprete y del enlace de vinculación
+./gradlew :app:assembleDebug                       # app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+Tras instalar: **Conceder acceso** a notificaciones (si el APK no viene de una tienda, Android pide antes «Permitir ajustes restringidos» en Ajustes → Apps → Contabot → ⋮). Guarda en cada tarjeta sus **últimos 4 dígitos** para que los pagos se asocien solos. En iOS no hace falta app: Atajos (automatización «Transacción») + `POST /api/v1/ingest`.
+
+La app permite `http` (sin cifrar) porque cada persona tiene su servidor y algunos solo en casa; avisa al conectar. Para firmar una versión de publicación crea tu propio *keystore*; no se incluye ninguno en el repositorio.
+
+Los QR se generan en el servidor (QRCoder, SVG), sin servicios externos. Para usar la app fuera de casa necesitas llegar a Contabot por HTTPS (Cloudflare Tunnel, Tailscale, Caddy…): si va detrás de un proxy inverso, activa `Hosting__ForwardedHeaders=true` para que Contabot respete `X-Forwarded-*` (IP real para el límite de peticiones, `https` en los enlaces y cookies seguras). **Actívalo solo si Contabot es accesible únicamente a través del proxy**: si no, cualquiera podría falsear su IP.
 
 ## Migraciones
 
@@ -182,7 +217,7 @@ dotnet ef migrations add NombreCambio --context AppIdentityDbContext -p src/Cont
 ## Limitaciones conocidas / siguientes pasos
 
 - **Una sola instancia**: la idempotencia y la configuración inicial serializan con cerrojos en memoria. Para escalar a varias réplicas habría que moverlos a la base de datos (p. ej. *advisory locks*).
-- **Detrás de un proxy**, el límite por IP vería la IP del proxy: configura `ForwardedHeaders` antes de exponerlo así (pendiente).
+- **Detrás de un proxy**, activa `Hosting__ForwardedHeaders=true` (ver «App móvil sin servidor fijo»); por defecto está desactivado y el límite por IP vería la IP del proxy.
 - **Auditoría solo en logs** (emisión y revocación de tokens, escrituras por API). Un registro persistente consultable está pendiente.
 - **2FA (TOTP)**: pendiente, decidido para después de los tokens.
 - Las claves de idempotencia no se purgan todavía.

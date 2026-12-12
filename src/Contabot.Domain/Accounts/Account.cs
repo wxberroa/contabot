@@ -146,5 +146,7 @@ public interface IAccountRepository
     Task<Account?> FindAsync(string name, AccountKind kind, CancellationToken ct = default);
     /// <summary>Una cuenta tuya (activo o deuda) por nombre, sin distinguir mayúsculas.</summary>
     Task<Account?> FindOwnByNameAsync(string name, CancellationToken ct = default);
+    /// <summary>Cuentas tuyas activas cuyo número termina en esos dígitos (pensado para tarjetas: «…1234»).</summary>
+    Task<IReadOnlyList<Account>> FindOwnByLastDigitsAsync(string digits, CancellationToken ct = default);
     void Add(Account account);
 }

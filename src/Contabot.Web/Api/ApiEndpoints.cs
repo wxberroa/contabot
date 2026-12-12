@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Contabot.Application.Abstractions;
+using Contabot.Application.Mobile;
 using Contabot.Application.Queries;
 using Contabot.Application.Transactions;
 using Contabot.Domain.Accounts;
@@ -15,6 +16,11 @@ public static class ApiEndpoints
     public static IEndpointRouteBuilder MapContabotApi(this IEndpointRouteBuilder app)
     {
         var api = app.MapGroup("/api/v1").WithTags("Contabot API v1");
+
+        // Público a propósito: una app móvil comprueba aquí que la dirección es un Contabot antes de enviarle credenciales.
+        api.MapGet("/server-info", () => ServerInfo.Current)
+            .AllowAnonymous()
+            .WithSummary("Identifica este servidor como Contabot y su versión de API. No requiere autenticación ni expone datos.");
 
         api.MapGet("/accounts", async (IFinanceQueries queries, CancellationToken ct) =>
                 (await queries.GetOwnAccountsAsync(ct)).Select(ApiAccount.From))
@@ -66,6 +72,42 @@ public static class ApiEndpoints
             .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.TransactionsWrite))
             .WithSummary("Crea un movimiento. Envía la cabecera Idempotency-Key para poder reintentar sin duplicar.");
 
+        api.MapPost("/ingest", async (
+                    IngestPaymentRequest body,
+                    HttpContext http,
+                    TimeProvider clock,
+                    ICommandHandler<IngestPaymentCommand, RecordedTransaction> ingest,
+                    ILogger<ApiAudit> audit,
+                    CancellationToken ct) =>
+            {
+                var tokenId = http.User.FindFirstValue(ApiAuth.TokenIdClaim)!;
+                var key = http.Request.Headers[IdempotencyHeader].ToString();
+                // Obligatoria: la cola sin conexión del móvil reintenta, y un pago no puede contarse dos veces.
+                if (string.IsNullOrEmpty(key))
+                    return Problem(Error.Validation($"Esta ruta exige la cabecera {IdempotencyHeader} (p. ej. el id de la notificación)."));
+                if (body.Direction is not (null or "expense" or "income"))
+                    return Problem(Error.Validation("direction debe ser «expense» o «income»."));
+
+                var date = DateOnly.FromDateTime(body.OccurredAt?.DateTime ?? clock.GetUtcNow().UtcDateTime);
+                var result = await ingest.HandleAsync(new IngestPaymentCommand(
+                    date, body.Amount, body.Merchant ?? string.Empty, new IdempotencyKey(tokenId, key),
+                    body.CardLast4, body.AccountId is { } a ? new AccountId(a) : null, body.Currency, body.Direction == "income"), ct);
+
+                if (result.IsFailure) return Problem(result.Error!);
+
+                var recorded = result.Value;
+                audit.LogInformation("API ingesta: token {TokenId} movimiento {TransactionId} repetido={Replayed}",
+                    tokenId, recorded.Id.Value, recorded.Replayed);
+
+                var payload = new CreatedTransaction(recorded.Id.Value, recorded.Replayed);
+                if (!recorded.Replayed) return Results.Json(payload, statusCode: StatusCodes.Status201Created);
+
+                http.Response.Headers["Idempotent-Replayed"] = "true";
+                return Results.Ok(payload);
+            })
+            .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.TransactionsWrite))
+            .WithSummary("Registra un pago detectado en el móvil (notificación, Atajo). La cuenta se resuelve por accountId o por los últimos 4 dígitos de la tarjeta.");
+
         // Rutas desconocidas dentro de /api: 404 JSON (sin esto caerían en la interfaz y redirigirían al login).
         // Las rutas concretas tienen prioridad sobre este comodín.
         api.Map("/{**rest}", () => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "No encontrado"))
@@ -75,13 +117,18 @@ public static class ApiEndpoints
         return app;
     }
 
-    private static IResult Problem(Error error) => error.Code switch
+    // «code» (not_found, conflict, validation…) viaja en el cuerpo para que un cliente automático decida sin leer el texto.
+    private static IResult Problem(Error error)
     {
-        "not_found" => Results.Problem(error.Message, statusCode: StatusCodes.Status404NotFound, title: "No encontrado"),
-        "forbidden" => Results.Problem(error.Message, statusCode: StatusCodes.Status403Forbidden, title: "Sin permiso"),
-        "conflict" => Results.Problem(error.Message, statusCode: StatusCodes.Status409Conflict, title: "Conflicto"),
-        _ => Results.Problem(error.Message, statusCode: StatusCodes.Status400BadRequest, title: "Petición no válida"),
-    };
+        var extensions = new Dictionary<string, object?> { ["code"] = error.Code };
+        return error.Code switch
+        {
+            "not_found" => Results.Problem(error.Message, statusCode: StatusCodes.Status404NotFound, title: "No encontrado", extensions: extensions),
+            "forbidden" => Results.Problem(error.Message, statusCode: StatusCodes.Status403Forbidden, title: "Sin permiso", extensions: extensions),
+            "conflict" => Results.Problem(error.Message, statusCode: StatusCodes.Status409Conflict, title: "Conflicto", extensions: extensions),
+            _ => Results.Problem(error.Message, statusCode: StatusCodes.Status400BadRequest, title: "Petición no válida", extensions: extensions),
+        };
+    }
 }
 
 /// <summary>Categoría de log para las operaciones de escritura de la API.</summary>
