@@ -80,19 +80,48 @@ Las dependencias entre capas se **verifican con tests de arquitectura** (`Archit
 
 ## Puesta en marcha
 
-Requisitos: SDK de .NET 10 y Docker (o un PostgreSQL propio).
+Requisitos: Docker (y el SDK de .NET 10 para desarrollar).
 
 ```bash
 # Desarrollo: base de datos en Docker, app con dotnet run
 cp .env.example .env            # y cambia la contraseña
-docker compose up -d db
+docker compose -f docker-compose.dev.yml up -d db
 # La cadena de desarrollo usa la contraseña 'contabot_dev'. Alinea .env o usa user-secrets:
 dotnet user-secrets set "ConnectionStrings:Contabot" "Host=localhost;Database=contabot;Username=contabot;Password=<tu contraseña>" --project src/Contabot.Web
 dotnet run --project src/Contabot.Web
 
-# Todo en contenedores (necesita .env con POSTGRES_PASSWORD)
+# Despliegue: un solo contenedor
 docker compose up -d --build    # http://localhost:8080
 ```
+
+## Instalación en un servidor
+
+Cada versión publicada (`vX.Y.Z`) incluye todo lo necesario. En un servidor Debian/Ubuntu, un solo comando
+instala la última versión, y ejecutarlo otra vez (o `contabot-update`) la actualiza guardando antes una copia de la base de datos:
+
+```bash
+bash -c "$(curl -fsSL https://github.com/wxberroa/contabot/releases/latest/download/install.sh)"
+```
+
+En **Proxmox VE**, desde el host, crea un contenedor LXC con Contabot ya instalado (variables opcionales: `CTID`, `CORES`, `RAM`, `DISK`, `STORAGE`, `BRIDGE`):
+
+```bash
+bash -c "$(curl -fsSL https://github.com/wxberroa/contabot/releases/latest/download/proxmox-lxc.sh)"
+CTID=105 bash -c "$(curl -fsSL https://github.com/wxberroa/contabot/releases/latest/download/proxmox-lxc.sh)" update   # actualizar
+```
+
+Con **Docker**: `docker run -d -p 8080:8080 -v contabot:/data ghcr.io/wxberroa/contabot:latest`.
+El APK de Android está en la misma página de la release.
+
+## Publicar una versión
+
+```bash
+git tag v0.0.1 && git push origin v0.0.1
+```
+
+El workflow `release` ejecuta las pruebas y construye el APK firmado, la imagen Docker (amd64 y arm64), los paquetes Linux
+y crea la release de GitHub con todo adjunto. Para que las actualizaciones del APK conserven la firma, define en
+*Settings → Secrets → Actions*: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` y `ANDROID_KEY_ALIAS`.
 
 Al arrancar se aplican las migraciones y se crean categorías iniciales
 (desactívalo con `Database:MigrateOnStartup=false`).
@@ -112,7 +141,7 @@ Las pruebas de integración crean una base de datos temporal por ejecución y la
 
 1. **Compilar**: `dotnet build` en Release (las advertencias son errores).
 2. **Pruebas**: dominio, arquitectura e integración contra un PostgreSQL real (servicio del job). Guarda el `.trx` como artefacto.
-3. **Imagen Docker**: construye la imagen, la **arranca contra un PostgreSQL y comprueba** que responde y que sirve `blazor.web.js`,
+3. **Imagen Docker**: construye la imagen, la **arranca y comprueba** que responde y que sirve `blazor.web.js`,
    y solo entonces la publica en GitHub Container Registry con las etiquetas `dev` y `sha-<commit>`.
 
 ```bash

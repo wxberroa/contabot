@@ -68,7 +68,8 @@ La app no usa servicios de Google Play ni de terceros: solo habla con el servido
 | Componente | Licencia | Notas |
 |---|---|---|
 | .NET / ASP.NET Core / Blazor | MIT | <https://github.com/dotnet> |
-| PostgreSQL | PostgreSQL License | Imagen oficial `postgres` en Docker Compose |
+| PostgreSQL | PostgreSQL License | Imagen oficial `postgres` (base de la imagen y base de datos de desarrollo) |
+| gosu | Apache-2.0 | Arranque de procesos sin privilegios dentro de la imagen |
 | Material Design Icons (incluidos en MudBlazor) | Apache-2.0 | Iconos de `Icons.Material.*` |
 | GitHub Actions: `actions/checkout`, `setup-dotnet`, `cache`, `upload-artifact` | MIT | Pipeline de la rama `dev` (`.github/workflows/dev.yml`); solo se ejecutan en CI, no se distribuyen |
 | GitHub Actions de Docker: `setup-buildx-action`, `metadata-action`, `login-action`, `build-push-action` | Apache-2.0 | Construcción y publicación de la imagen en GitHub Container Registry |

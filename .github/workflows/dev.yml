@@ -3,7 +3,7 @@
 name: dev
 
 # Solo se ejecuta si cambia algo que afecta a la compilación, a las pruebas o a la imagen. Documentación (README, CREDITS,
-# assets/, notas de diseño…) y docker-compose.yml (uso local, no entra en la imagen) no lo lanzan.
+# assets/, notas de diseño…) y docker-compose*.yml (uso local, no entra en la imagen) no lo lanzan.
 # Para forzarlo sin tocar código: pestaña Actions → dev → «Run workflow».
 on:
   push:
@@ -127,7 +127,7 @@ jobs:
           if-no-files-found: warn
 
   # ── 3. Imagen Docker ───────────────────────────────────────────────────────────────────────
-  # Construye la imagen, la arranca contra un PostgreSQL y comprueba que responde; solo entonces la sube.
+  # Construye la imagen, la arranca y comprueba que responde; solo entonces la sube.
   # Etiquetas: «dev» (la última de la rama) y «sha-<commit>» (para volver a una versión concreta).
   docker:
     name: Imagen Docker
@@ -167,17 +167,7 @@ jobs:
       - name: Probar que arranca
         run: |
           set -euo pipefail
-          docker network create smoke
-          docker run -d --name db --network smoke \
-            -e POSTGRES_USER=contabot -e POSTGRES_PASSWORD=smoke -e POSTGRES_DB=contabot postgres:18
-          for i in $(seq 1 30); do
-            docker exec db pg_isready -U contabot -d contabot && break
-            sleep 2
-          done
-          docker run -d --name web --network smoke -p 8080:8080 \
-            -e "ConnectionStrings__Contabot=Host=db;Database=contabot;Username=contabot;Password=smoke" \
-            -e Hosting__HttpsRedirection=false \
-            contabot:smoke
+          docker run -d --name web -p 8080:8080 -e Hosting__HttpsRedirection=false contabot:smoke
 
           ok=0
           for i in $(seq 1 40); do

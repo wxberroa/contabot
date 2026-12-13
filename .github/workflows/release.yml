@@ -1,0 +1,223 @@
+# Lanzamiento: al subir una etiqueta vX.Y.Z se construyen y publican, sin intervención manual:
+#   · el APK de Android firmado,
+#   · la imagen Docker (amd64 + arm64) en GHCR,
+#   · los paquetes para Linux (x64 y arm64) y los scripts de instalación,
+# y se crea la release de GitHub con todo adjunto.
+#   git tag v0.0.1 && git push origin v0.0.1
+name: release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+jobs:
+  # ── Versión derivada de la etiqueta ────────────────────────────────────────────────────────
+  version:
+    name: Versión
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      code: ${{ steps.v.outputs.code }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - id: v
+        run: |
+          tag="${GITHUB_REF_NAME}"; version="${tag#v}"
+          core="${version%%-*}"
+          IFS=. read -r major minor patch <<< "$core"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "code=$((major * 10000 + minor * 100 + patch))" >> "$GITHUB_OUTPUT"
+          [[ "$version" == *-* ]] && echo "prerelease=true" >> "$GITHUB_OUTPUT" || echo "prerelease=false" >> "$GITHUB_OUTPUT"
+
+  # ── Pruebas (las de integración usan un PostgreSQL real) ───────────────────────────────────
+  test:
+    name: Pruebas
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: ctb
+          POSTGRES_PASSWORD: ctb_ci
+          POSTGRES_DB: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ctb" --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test -c Release
+        env:
+          CONTABOT_TEST_SERVER: Host=localhost;Port=5432;Username=ctb;Password=ctb_ci
+
+  # ── APK de Android ─────────────────────────────────────────────────────────────────────────
+  apk:
+    name: APK de Android
+    needs: [version, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Con los secretos configurados, las actualizaciones del APK conservan siempre la misma firma.
+      # Sin ellos se genera una clave temporal: el APK se instala, pero no actualiza versiones anteriores.
+      - name: Almacén de claves
+        working-directory: android
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            {
+              echo "CONTABOT_KEYSTORE_FILE=$RUNNER_TEMP/release.jks"
+              echo "CONTABOT_KEYSTORE_PASSWORD=$KS_PASS"
+              echo "CONTABOT_KEY_ALIAS=$KS_ALIAS"
+              echo "CONTABOT_KEY_PASSWORD=$KS_PASS"
+            } >> "$GITHUB_ENV"
+          else
+            echo "::warning::Sin secretos de firma: se usa una clave temporal."
+            keytool -genkeypair -v -keystore "$RUNNER_TEMP/release.jks" -alias contabot -keyalg RSA -keysize 4096 \
+              -validity 10000 -storepass temporal -keypass temporal -dname "CN=Contabot" >/dev/null
+            {
+              echo "CONTABOT_KEYSTORE_FILE=$RUNNER_TEMP/release.jks"
+              echo "CONTABOT_KEYSTORE_PASSWORD=temporal"
+              echo "CONTABOT_KEY_ALIAS=contabot"
+              echo "CONTABOT_KEY_PASSWORD=temporal"
+            } >> "$GITHUB_ENV"
+          fi
+
+      - name: Pruebas unitarias y APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest :app:assembleRelease \
+            -PappVersionName=${{ needs.version.outputs.version }} -PappVersionCode=${{ needs.version.outputs.code }}
+
+      - run: cp android/app/build/outputs/apk/release/app-release.apk contabot-${{ needs.version.outputs.version }}.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: contabot-*.apk
+
+  # ── Paquetes para servidores Linux (los usa install.sh / el LXC de Proxmox) ────────────────
+  linux:
+    name: Paquete Linux ${{ matrix.arch }}
+    needs: [version, test]
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        arch: [x64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: >
+          dotnet publish src/Contabot.Web/Contabot.Web.csproj -c Release -r linux-${{ matrix.arch }}
+          --self-contained -p:Version=${{ needs.version.outputs.version }} -o publish
+      - run: tar -czf contabot-linux-${{ matrix.arch }}.tar.gz -C publish .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.arch }}
+          path: contabot-linux-${{ matrix.arch }}.tar.gz
+
+  # ── Imagen Docker (amd64 + arm64) ──────────────────────────────────────────────────────────
+  docker:
+    name: Imagen Docker
+    needs: [version, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ needs.version.outputs.prerelease == 'false' }}
+            type=raw,value=latest,enable=${{ needs.version.outputs.prerelease == 'false' }}
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: VERSION=${{ needs.version.outputs.version }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # ── Release de GitHub con todo adjunto ─────────────────────────────────────────────────────
+  release:
+    name: Publicar release
+    needs: [version, apk, linux, docker]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Scripts de instalación y sumas de verificación
+        run: |
+          cp scripts/install.sh scripts/proxmox-lxc.sh dist/
+          cd dist && sha256sum contabot-linux-*.tar.gz *.apk > SHA256SUMS
+      - name: Crear release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+        run: |
+          repo_lc="${GITHUB_REPOSITORY,,}"
+          cat > notes.md <<NOTES
+          ## Contabot $VERSION
+
+          **Servidor Linux (Debian/Ubuntu)** — instala o actualiza a la última versión:
+          \`\`\`bash
+          bash -c "\$(curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/latest/download/install.sh)"
+          \`\`\`
+
+          **Proxmox VE** — crea un contenedor LXC con Contabot (ejecutar en el host de Proxmox):
+          \`\`\`bash
+          bash -c "\$(curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/latest/download/proxmox-lxc.sh)"
+          \`\`\`
+
+          **Docker**
+          \`\`\`bash
+          docker run -d -p 8080:8080 -v contabot:/data ghcr.io/$repo_lc:$VERSION
+          \`\`\`
+
+          **Android**: instala \`contabot-$VERSION.apk\` y vincúlalo desde *Mi perfil → App móvil*.
+          NOTES
+          flags=(); [ "$PRERELEASE" = true ] && flags+=(--prerelease)
+          gh release create "$GITHUB_REF_NAME" dist/* --title "Contabot $VERSION" --notes-file notes.md "${flags[@]}"
