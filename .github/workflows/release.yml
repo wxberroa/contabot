@@ -184,10 +184,19 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+      # Solo los artefactos propios: la construcción de Docker sube además un registro interno que no hace falta.
       - uses: actions/download-artifact@v4
         with:
+          name: apk
           path: dist
-          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-x64
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-arm64
+          path: dist
       - name: Scripts de instalación y sumas de verificación
         run: |
           cp scripts/install.sh scripts/proxmox-lxc.sh dist/
