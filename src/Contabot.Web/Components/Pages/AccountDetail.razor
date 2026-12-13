@@ -1,0 +1,179 @@
+@page "/cuentas/{Id:guid}"
+@implements IDisposable
+@inject IFinanceQueries Queries
+@inject IDialogService DialogService
+@inject TimeProvider Clock
+@inject AppEvents Events
+@inject UserSession Session
+
+<PageTitle>@(_account?.Name ?? "Cuenta") · Contabot</PageTitle>
+
+<div class="ph">
+    <a class="back" href="cuentas"><span class="flip"><Ico Name="arrow" Size="16" /></span> Cuentas</a>
+    <div class="tools">@if (_account is not null && Session.CanWrite) { <button class="btn ghost" type="button" @onclick="EditAccount"><Ico Name="edit" Size="16" /> Editar</button> }</div>
+</div>
+
+@if (!_loaded)
+{
+    <Skeleton />
+}
+else if (_account is null)
+{
+    <div class="empty edge">No se encontró la cuenta. <a class="link" href="cuentas">Volver a Cuentas</a></div>
+}
+else
+{
+    var a = _account;
+    var debt = Math.Max(0, -a.SignedBalance);
+    <div class="detail">
+        @if (a.Kind == AccountKind.CreditCard)
+        {
+            <CardVisual Account="a" Link="false" />
+        }
+        else
+        {
+            <div class="cell hero acct-hero">
+                <div class="lbl">@Fmt.Kind(a.Kind)@(a.InstitutionName is { } bank ? $" · {bank}" : null)</div>
+                <div class="val hero mono @(a.SignedBalance < 0 ? "neg" : null)">@Fmt.Money(a.SignedBalance, a.Currency)</div>
+                <span class="sub">@a.Name@(a.AccountNumber is { Length: > 0 } n ? $" · {Fmt.MaskedNumber(n)}" : null)</span>
+            </div>
+        }
+
+        <div class="facts">
+            @if (a.Kind == AccountKind.CreditCard)
+            {
+                var used = CardVisual.UsedPercent(a);
+                <div class="fact"><span class="lbl">Límite</span><span class="v mono">@(a.CreditLimit is { } l ? Fmt.Money(l, a.Currency) : "Sin configurar")</span></div>
+                <div class="fact"><span class="lbl">Disponible</span><span class="v mono pos-v">@(a.AvailableCredit is { } av ? Fmt.Money(av, a.Currency) : "—")</span></div>
+                <div class="fact"><span class="lbl">Deuda</span><span class="v mono @(debt > 0 ? "neg" : null)">@Fmt.Money(debt, a.Currency)</span></div>
+                <div class="fact">
+                    <span class="lbl">% de uso</span>
+                    <span class="v mono @(used > 80 ? "neg" : null)">@(used is { } u ? $"{u}%" : "—")</span>
+                    @if (used is { } p) { <span class="usage" role="img" aria-label="@p% del límite usado"><i style="width:@(p.ToString(System.Globalization.CultureInfo.InvariantCulture))%"></i></span> }
+                </div>
+                @if (a.StatementDay is { } cut)
+                {
+                    <div class="fact"><span class="lbl">Último corte</span><span class="v">@Date(CardCycle.LastStatement(cut, Today))</span><span class="sub">Cada día @cut</span></div>
+                    @if (a.GraceDays is { } grace)
+                    {
+                        var due = CardCycle.NextDueDate(cut, grace, Today);
+                        var days = due.DayNumber - Today.DayNumber;
+                        <div class="fact"><span class="lbl">Fecha límite de pago</span><span class="v">@Date(due)</span>
+                            <span class="sub @(debt > 0 && days <= 5 ? "bad" : null)">@(debt == 0 ? "Sin deuda pendiente" : days == 0 ? "Vence hoy" : days == 1 ? "Vence mañana" : $"Faltan {days} días")</span></div>
+                    }
+                }
+                else
+                {
+                    <div class="fact wide"><span class="lbl">Corte y fecha de pago</span><span class="sub">Sin configurar. Pulsa «Editar» para indicar el día de corte y los días para pagar.</span></div>
+                }
+            }
+            else if (a.Kind is AccountKind.Loan or AccountKind.Mortgage)
+            {
+                var paid = AccountRows.PaidPercent(a);
+                <div class="fact"><span class="lbl">Deuda actual</span><span class="v mono neg">@Fmt.Money(debt, a.Currency)</span></div>
+                <div class="fact"><span class="lbl">Cuota mensual</span><span class="v mono">@(a.MonthlyPayment is { } fee ? Fmt.Money(fee, a.Currency) : "—")</span></div>
+                <div class="fact"><span class="lbl">Plazo</span><span class="v">@(a.TermMonths is { } m ? $"{m} cuotas" : "—")</span></div>
+                <div class="fact"><span class="lbl">Interés anual</span><span class="v mono">@(a.AnnualRate is { } r ? $"{r:0.##} %" : "—")</span></div>
+                @if (paid is { } pp)
+                {
+                    <div class="fact wide"><span class="lbl">Pagado</span><span class="v mono">@pp% <span class="sub inline">@Fmt.Money(Math.Abs(a.OpeningBalance) - debt, a.Currency) de @Fmt.Money(Math.Abs(a.OpeningBalance), a.Currency)</span></span>
+                        <span class="usage paid-bar" role="img" aria-label="@pp% pagado"><i style="width:@(pp.ToString(System.Globalization.CultureInfo.InvariantCulture))%"></i></span></div>
+                }
+            }
+            else
+            {
+                <div class="fact"><span class="lbl">Entradas</span><span class="v mono pos-v">@Fmt.Money(_in, a.Currency)</span></div>
+                <div class="fact"><span class="lbl">Salidas</span><span class="v mono">@Fmt.Money(_out, a.Currency)</span></div>
+                @if (a.OpeningDate is { } opened)
+                {
+                    <div class="fact"><span class="lbl">Abierta</span><span class="v">@Date(opened)</span></div>
+                }
+                @if (a.InstitutionName is { } inst)
+                {
+                    <div class="fact"><span class="lbl">Entidad</span><span class="v">@inst</span></div>
+                }
+            }
+        </div>
+    </div>
+
+    <div class="ph sub-h"><h2>Historial</h2></div>
+    <div class="chips" role="group" aria-label="Filtrar historial">
+        <button type="button" class="chip @(_filter == Hist.All ? "on" : null)" aria-pressed="@(_filter == Hist.All)" @onclick="() => _filter = Hist.All">Todo</button>
+        <button type="button" class="chip @(_filter == Hist.Out ? "on" : null)" aria-pressed="@(_filter == Hist.Out)" @onclick="() => _filter = Hist.Out">@OutLabel</button>
+        <button type="button" class="chip @(_filter == Hist.In ? "on" : null)" aria-pressed="@(_filter == Hist.In)" @onclick="() => _filter = Hist.In">@InLabel</button>
+    </div>
+    var shown = Shown;
+    @if (shown.Count == 0 && _filter != Hist.All)
+    {
+        <div class="empty edge">Sin @(_filter == Hist.Out ? OutLabel.ToLowerInvariant() : InLabel.ToLowerInvariant()) todavía.</div>
+    }
+    else if (shown.Count == 0 && a.OpeningDate is null)
+    {
+        <div class="empty edge">Sin movimientos todavía.</div>
+    }
+    else
+    {
+        <div class="tbl ro"><TransactionRows Items="shown" ShowDays="true" Opening="@(_filter == Hist.All && a.OpeningDate is { } od && a.OpeningBalance != 0 ? new TransactionRows.OpeningLine(od, a.Name, a.OpeningBalance, a.Currency) : null)" /></div>
+    }
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private enum Hist { All, Out, In }
+
+    private AccountDto? _account;
+    private IReadOnlyList<TransactionDto> _all = [];
+    private bool _loaded;
+    private Hist _filter = Hist.All;
+    private decimal _in, _out;
+
+    private DateOnly Today => DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
+
+    private bool IsOut(TransactionDto t) => t.SourceAccountId.Value == Id;
+
+    // Tarjeta: consumos (salidas de la tarjeta) y pagos (entradas). Otras cuentas: salidas y entradas.
+    private string OutLabel => _account?.Kind == AccountKind.CreditCard ? "Consumos" : "Salidas";
+    private string InLabel => _account?.Kind == AccountKind.CreditCard ? "Pagos" : "Entradas";
+
+    private IReadOnlyList<TransactionDto> Shown => _filter switch
+    {
+        Hist.Out => _all.Where(IsOut).ToList(),
+        Hist.In => _all.Where(t => !IsOut(t)).ToList(),
+        _ => _all,
+    };
+
+    private static string Date(DateOnly d) => d.ToString("d MMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("es-ES"));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Events.DataChanged -= OnDataChanged;
+        Events.DataChanged += OnDataChanged;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        _account = (await Queries.GetOwnAccountsAsync()).FirstOrDefault(a => a.Id.Value == Id);
+        if (_account is not null)
+        {
+            _all = await Queries.GetTransactionsAsync(new TransactionFilter(AccountId: _account.Id, Take: 500));
+            _in = _all.Where(t => !IsOut(t)).Sum(t => t.Amount);
+            _out = _all.Where(IsOut).Sum(t => t.Amount);
+        }
+        _loaded = true;
+    }
+
+    private async Task EditAccount()
+    {
+        if (_account is null) return;
+        var parameters = new DialogParameters<EditAccountDialog> { { x => x.Account, _account } };
+        var dialog = await DialogService.ShowAsync<EditAccountDialog>("Editar cuenta", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
+        if (await dialog.Result is { Canceled: false }) Events.NotifyDataChanged();
+    }
+
+    private void OnDataChanged() => _ = InvokeAsync(async () => { await Load(); StateHasChanged(); });
+
+    public void Dispose() => Events.DataChanged -= OnDataChanged;
+}

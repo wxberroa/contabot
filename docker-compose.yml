@@ -1,13 +1,37 @@
+# Despliegue de Contabot. Todas las variables son opcionales: se pueden definir en .env (o en el stack de Portainer)
+# y, si no se definen, se usan los valores por defecto que aparecen tras ":-".
 services:
   contabot:
-    build: .
+    image: ghcr.io/wxberroa/contabot:${CONTABOT_VERSION:-latest}
+    # Para construir la imagen en local en lugar de descargarla: docker compose up -d --build
+    #build: .
     restart: unless-stopped
     environment:
-      Hosting__HttpsRedirection: "false"
+      # ── Red y proxy ────────────────────────────────────────────────────────────────────
+      ASPNETCORE_URLS: ${ASPNETCORE_URLS:-http://+:8080}                  # dirección y puerto internos
+      AllowedHosts: ${ALLOWED_HOSTS:-*}                                    # dominios aceptados (separados por ;)
+      Hosting__HttpsRedirection: ${HTTPS_REDIRECTION:-false}               # true solo si la app sirve HTTPS directamente
+      Hosting__ForwardedHeaders: ${FORWARDED_HEADERS:-false}               # true solo detrás de un proxy inverso (Traefik, Nginx, Cloudflare…)
+
+      # ── Base de datos ──────────────────────────────────────────────────────────────────
+      # Vacío = base de datos incluida en el contenedor (datos en /data). Con valor = base externa, por ejemplo:
+      #   Host=db;Port=5432;Database=contabot;Username=contabot;Password=…
+      ConnectionStrings__Contabot: ${CONNECTION_STRING:-}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}                            # contraseña de la base incluida (si se omite, se genera una)
+      Database__MigrateOnStartup: ${MIGRATE_ON_STARTUP:-true}              # aplicar migraciones al arrancar
+
+      # ── Sesiones ───────────────────────────────────────────────────────────────────────
+      DataProtection__KeysPath: ${DATA_PROTECTION_KEYS_PATH:-/data/keys}   # claves de cookies (persisten en el volumen)
+
+      # ── Registros y zona horaria ───────────────────────────────────────────────────────
+      Logging__LogLevel__Default: ${LOG_LEVEL:-Information}                # Trace, Debug, Information, Warning, Error
+      Logging__LogLevel__Microsoft.AspNetCore: ${LOG_LEVEL_ASPNETCORE:-Warning}
+      Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command: ${LOG_LEVEL_SQL:-Warning}   # Information muestra cada consulta SQL
+      TZ: ${TZ:-UTC}                                                       # p. ej. America/Santo_Domingo
     volumes:
-      - contabot-app-data:/data
+      - ${DATA_DIR:-contabot-app-data}:/data     # base de datos, claves y contraseña; DATA_DIR=./datos para usar una carpeta
     ports:
-      - "8080:8080"
+      - "${PORT:-8080}:8080"
 
 volumes:
   contabot-app-data:

@@ -18,13 +18,26 @@
 }
 else
 {
+    var active = _accounts.Where(a => a.IsActive).ToList();
+    var cards = active.Where(a => a.Kind == AccountKind.CreditCard).ToList();
+    @if (cards.Count > 0)
+    {
+        <section class="wallet-sec" aria-labelledby="h-cards">
+            <div class="pane-h pad"><span class="lbl" id="h-cards">Tarjetas</span></div>
+            <div class="wallet" role="list" aria-label="Tarjetas de crédito">
+                @foreach (var c in cards) { <div role="listitem" class="wallet-i"><CardVisual Account="c" /></div> }
+            </div>
+        </section>
+    }
     <div class="pane">
-        <AccountList Title="Activos" Detailed="true" OnEdit="EditAccount"
-                     Accounts="_accounts.Where(a => a.Group == AccountGroup.Asset).ToList()"
+        <AccountRows Title="Ahorro y cuentas" Accounts="active.Where(a => a.Group == AccountGroup.Asset).ToList()"
                      Empty="Aún no tienes cuentas. Crea tu cuenta corriente para empezar." />
-        <AccountList Title="Deudas" Detailed="true" OnEdit="EditAccount"
-                     Accounts="_accounts.Where(a => a.Group == AccountGroup.Liability).ToList()"
-                     Empty="Sin tarjetas de crédito ni préstamos." />
+        <AccountRows Title="Préstamos" Accounts="active.Where(a => a.Kind is AccountKind.Loan or AccountKind.Mortgage).ToList()"
+                     Empty="Sin préstamos." />
+        @if (_accounts.Any(a => !a.IsActive))
+        {
+            <AccountRows Title="Cerradas" Accounts="_accounts.Where(a => !a.IsActive).ToList()" />
+        }
     </div>
 }
 
@@ -40,14 +53,6 @@ else
     private async Task Load() => _accounts = await Queries.GetOwnAccountsAsync();
 
     private void OnDataChanged() => _ = InvokeAsync(async () => { await Load(); StateHasChanged(); });
-
-    private async Task EditAccount(AccountDto account)
-    {
-        var parameters = new DialogParameters<EditAccountDialog> { { x => x.Account, account } };
-        var dialog = await DialogService.ShowAsync<EditAccountDialog>("Editar cuenta", parameters,
-            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
-        if (await dialog.Result is { Canceled: false }) Events.NotifyDataChanged();
-    }
 
     private async Task OpenNew()
     {

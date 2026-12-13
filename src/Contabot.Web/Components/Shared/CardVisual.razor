@@ -1,0 +1,44 @@
+@* Tarjeta de crédito simulada: entidad, deuda, nombre, últimos 4 dígitos y uso del límite. Lleva al detalle de la tarjeta. *@
+@{
+    var debt = Math.Max(0, -Account.SignedBalance);
+    var used = Used;
+    var label = $"{Account.Name}: debes {Fmt.Money(debt, Account.Currency)}" + (used is { } pu ? $", {pu}% del límite usado" : string.Empty);
+}
+<a class="cc v@(Variant) @(Account.IsActive ? null : "off")" href="@(Link ? $"cuentas/{Account.Id.Value}" : null)" aria-label="@label">
+    <span class="cc-top">
+        <span class="cc-bank">@(Account.InstitutionName ?? "Tarjeta de crédito")</span>
+        <Ico Name="card" Size="22" />
+    </span>
+    <span class="cc-mid">
+        <span class="cc-lbl">Deuda</span>
+        <span class="cc-amt mono">@Fmt.Money(debt, Account.Currency)</span>
+    </span>
+    <span class="cc-bot">
+        <span class="cc-name">@Account.Name</span>
+        @if (Account.AccountNumber is { Length: > 0 } number)
+        {
+            <span class="cc-num mono">•••• @number</span>
+        }
+    </span>
+    @if (used is { } pct)
+    {
+        <span class="cc-use" aria-hidden="true"><i style="width:@(pct.ToString(System.Globalization.CultureInfo.InvariantCulture))%"></i></span>
+    }
+</a>
+
+@code {
+    [Parameter, EditorRequired] public AccountDto Account { get; set; } = default!;
+    /// <summary>Si es falso (página de detalle) la tarjeta no es un enlace.</summary>
+    [Parameter] public bool Link { get; set; } = true;
+
+    /// <summary>Porcentaje del límite usado; null si la tarjeta no tiene límite configurado.</summary>
+    public static int? UsedPercent(AccountDto a) =>
+        a.CreditLimit is { } limit && limit > 0
+            ? (int)Math.Clamp(Math.Round(Math.Max(0, -a.SignedBalance) / limit * 100), 0, 100)
+            : null;
+
+    private int? Used => UsedPercent(Account);
+
+    // Cinco degradados sobrios, uno por tarjeta (estable: sale del identificador).
+    private int Variant => Account.Id.Value.ToByteArray()[15] % 5;
+}

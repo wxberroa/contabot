@@ -8,8 +8,9 @@ DATA=/data
 PGDATA="$DATA/postgres"   # (la imagen base define su propio PGDATA: se sobrescribe)
 SECRET="$DATA/.contabot-password"
 export PGDATA
-mkdir -p "$DATA/keys"
-chown -R app "$DATA/keys"
+KEYS="${DataProtection__KeysPath:-$DATA/keys}"
+mkdir -p "$KEYS"
+chown -R app "$KEYS"
 
 
 # Con una base externa (ConnectionStrings__Contabot) no se arranca la interna.
