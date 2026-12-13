@@ -1,0 +1,77 @@
+@* Lista de cuentas al estilo de una app bancaria: icono, nombre, entidad y saldo; cada fila lleva al detalle. *@
+<div class="grp">
+    <span>@Title</span>
+    <span class="mono @(Totals.Count > 0 && Totals.All(t => t.Total < 0) ? "neg" : null)">@(Totals.Count == 0 ? Fmt.Money(0, Currency) : string.Join(" · ", Totals.Select(t => Fmt.Money(t.Total, t.Currency))))</span>
+</div>
+
+@if (Accounts.Count == 0)
+{
+    <div class="empty">@Empty</div>
+}
+else
+{
+    <div class="accts">
+        @foreach (var a in Accounts)
+        {
+            var paid = PaidPercent(a);
+            <a class="acct @(a.Group == AccountGroup.Liability ? "debt" : null) @(a.IsActive ? null : "off")" href="cuentas/@a.Id.Value">
+                <span class="ico" aria-hidden="true"><Ico Name="@IconFor(a.Kind)" Size="20" /></span>
+                <span class="who">
+                    <span class="nm">@a.Name @if (!a.IsActive) {<span class="pill">cerrada</span>}</span>
+                    <span class="sub">@Subtitle(a)</span>
+                </span>
+                <span class="amt mono @(a.SignedBalance < 0 ? "neg" : null)">@Fmt.Money(a.SignedBalance, a.Currency)</span>
+                @if (paid is { } pct)
+                {
+                    <span class="paid" role="img" aria-label="@pct% pagado"><i style="width:@(pct.ToString(System.Globalization.CultureInfo.InvariantCulture))%"></i></span>
+                }
+            </a>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public IReadOnlyList<AccountDto> Accounts { get; set; } = [];
+    [Parameter] public string Empty { get; set; } = string.Empty;
+    /// <summary>Moneda del subtotal cuando el grupo está vacío.</summary>
+    [Parameter] public string Currency { get; set; } = "EUR";
+
+    // Un subtotal por divisa: sin tipo de cambio no se pueden sumar monedas distintas.
+    private List<(string Currency, decimal Total)> Totals => Accounts.Where(a => a.IsActive)
+        .GroupBy(a => a.Currency).OrderBy(g => g.Key)
+        .Select(g => (g.Key, g.Sum(a => a.SignedBalance))).ToList();
+
+    public static string IconFor(AccountKind kind) => kind switch
+    {
+        AccountKind.Savings => "piggy",
+        AccountKind.Cash => "coins",
+        AccountKind.Investment => "chart",
+        AccountKind.Loan or AccountKind.Mortgage => "file",
+        AccountKind.CreditCard => "card",
+        _ => "wallet",
+    };
+
+    /// <summary>Cuánto del préstamo está pagado: (inicial − deuda actual) / inicial. Solo préstamos con saldo inicial.</summary>
+    public static int? PaidPercent(AccountDto a)
+    {
+        var initial = Math.Abs(a.OpeningBalance); // en una deuda el saldo inicial llega con signo negativo
+        return a.Kind is AccountKind.Loan or AccountKind.Mortgage && initial > 0
+            ? (int)Math.Clamp(Math.Round((initial - Math.Max(0, -a.SignedBalance)) / initial * 100), 0, 100)
+            : null;
+    }
+
+    private static string Subtitle(AccountDto a)
+    {
+        var parts = new List<string>();
+        if (a.InstitutionName is { } bank) parts.Add(bank);
+        parts.Add(Fmt.Kind(a.Kind));
+        if (a.AccountNumber is { Length: > 0 } n) parts.Add(Fmt.MaskedNumber(n));
+        if (a.Kind is AccountKind.Loan or AccountKind.Mortgage)
+        {
+            if (a.MonthlyPayment is { } fee) parts.Add($"cuota {Fmt.Money(fee, a.Currency)}");
+            if (PaidPercent(a) is { } pct) parts.Add($"{pct}% pagado");
+        }
+        return string.Join(" · ", parts);
+    }
+}

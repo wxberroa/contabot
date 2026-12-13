@@ -67,6 +67,18 @@ else
         </div>
     </section>
 
+    var mine = _accounts.Where(a => a.Currency == s.Currency && a.IsActive).ToList();
+    var cards = mine.Where(a => a.Kind == AccountKind.CreditCard).ToList();
+    @if (cards.Count > 0)
+    {
+        <section class="wallet-sec" aria-labelledby="h-cards">
+            <div class="pane-h pad"><span class="lbl" id="h-cards">Tarjetas</span><a href="cuentas">Ver todas</a></div>
+            <div class="wallet" role="list" aria-label="Tarjetas de crédito">
+                @foreach (var c in cards) { <div role="listitem" class="wallet-i"><CardVisual Account="c" /></div> }
+            </div>
+        </section>
+    }
+
     <div class="cols">
         <section class="pane" aria-labelledby="h-acc">
             <div class="pane-h"><span class="lbl" id="h-acc">Cuentas</span><a href="cuentas">Ver todas</a></div>
@@ -78,10 +90,10 @@ else
             }
             else
             {
-                <AccountList Title="Activos" Currency="@s.Currency" Empty="Sin cuentas de ahorro todavía."
-                             Accounts="_accounts.Where(a => a.Currency == s.Currency && a.Group == AccountGroup.Asset && a.IsActive).ToList()" />
-                <AccountList Title="Deudas" Currency="@s.Currency" Empty="Sin tarjetas ni préstamos."
-                             Accounts="_accounts.Where(a => a.Currency == s.Currency && a.Group == AccountGroup.Liability && a.IsActive).ToList()" />
+                <AccountRows Title="Ahorro y cuentas" Currency="@s.Currency" Empty="Sin cuentas de ahorro todavía."
+                             Accounts="mine.Where(a => a.Group == AccountGroup.Asset).ToList()" />
+                <AccountRows Title="Préstamos" Currency="@s.Currency" Empty="Sin préstamos."
+                             Accounts="mine.Where(a => a.Kind is AccountKind.Loan or AccountKind.Mortgage).ToList()" />
             }
         </section>
 

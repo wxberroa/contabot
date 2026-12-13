@@ -1,15 +1,28 @@
 package app.contabot.android
 
 import android.app.Activity
+import android.annotation.SuppressLint
 import android.app.AlertDialog
+import android.app.DownloadManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Environment
+import android.net.http.SslError
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.URLUtil
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -21,9 +34,19 @@ import com.google.zxing.integration.android.IntentIntegrator
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
+    private companion object { const val REQ_FILE = 4711 }
+
     private lateinit var store: SecureStore
     private lateinit var ui: Ui
     private lateinit var scroll: ScrollView
+    private lateinit var content: FrameLayout
+    private lateinit var tabBar: LinearLayout
+    private lateinit var tabWeb: TextView
+    private lateinit var tabSettings: TextView
+    private var web: WebView? = null
+    private var webServer: String? = null
+    private var showSettings = false
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
     private val io = Executors.newSingleThreadExecutor()
 
     // Estado de la pantalla «Conecta tu servidor».
@@ -43,9 +66,23 @@ class MainActivity : Activity() {
         }
 
         scroll = ScrollView(this).apply { setBackgroundColor(Palette.bg); isFillViewport = true }
-        setContentView(scroll)
-        ViewCompat.setOnApplyWindowInsetsListener(scroll) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+        content = FrameLayout(this).apply { addView(scroll, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT) }
+        tabWeb = tab("Contabot") { selectTab(false) }
+        tabSettings = tab("Notificaciones") { selectTab(true) }
+        tabBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; setBackgroundColor(Palette.card); visibility = View.GONE
+            addView(tabWeb, LinearLayout.LayoutParams(0, ui.dp(48), 1f))
+            addView(tabSettings, LinearLayout.LayoutParams(0, ui.dp(48), 1f))
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setBackgroundColor(Palette.bg)
+            addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            addView(tabBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        setContentView(root)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            // El teclado (ime) también empuja el contenido hacia arriba.
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }
@@ -66,12 +103,14 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        CookieManager.getInstance().flush()
         PaymentQueue.get(this).onChange = null
         super.onPause()
     }
 
     override fun onDestroy() {
         io.shutdown()
+        web?.destroy()
         super.onDestroy()
     }
 
@@ -88,9 +127,124 @@ class MainActivity : Activity() {
     // Conectar
 
     private fun render() {
+        if (!store.isConnected) {
+            clearWeb(); tabBar.visibility = View.GONE
+            scroll.visibility = View.VISIBLE
+            renderConnect()
+            return
+        }
+        tabBar.visibility = View.VISIBLE
+        ensureWeb(store.server!!)
         val y = scroll.scrollY
-        if (store.isConnected) renderHome() else renderConnect()
+        renderHome()
         scroll.post { scroll.scrollTo(0, y) } // al refrescarse no salta al principio
+        applyTab()
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Contabot (la web / PWA) dentro de la app
+
+    private fun tab(label: String, onClick: () -> Unit) = TextView(this).apply {
+        text = label; textSize = 14f; gravity = android.view.Gravity.CENTER
+        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        setOnClickListener { onClick() }
+    }
+
+    private fun selectTab(settings: Boolean) { showSettings = settings; applyTab() }
+
+    private fun applyTab() {
+        web?.visibility = if (showSettings) View.GONE else View.VISIBLE
+        scroll.visibility = if (showSettings) View.VISIBLE else View.GONE
+        tabWeb.setTextColor(if (showSettings) Palette.faint else Palette.accent)
+        // Un punto avisa si falta el permiso de notificaciones o hay pagos por revisar.
+        val attention = !listenerEnabled() || PaymentQueue.get(this).all().any { it.state == PaymentState.REVIEW }
+        tabSettings.text = if (attention) "Notificaciones ●" else "Notificaciones"
+        tabSettings.setTextColor(if (!showSettings) (if (attention) Palette.warn else Palette.faint) else Palette.accent)
+    }
+
+    @SuppressLint("SetJavaScriptEnabled") // es la web de Contabot, el servidor del propio usuario
+    private fun ensureWeb(server: String) {
+        if (web != null && webServer == server) return
+        clearWeb()
+        webServer = server
+        // Solo en compilaciones de depuración: permite inspeccionar la web desde el ordenador.
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) WebView.setWebContentsDebuggingEnabled(true)
+        web = WebView(this).apply {
+            setBackgroundColor(Palette.bg)
+            // Sin barras de desplazamiento nativas: la web ya cuida su propio scroll (y la barra horizontal sobraba).
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            CookieManager.getInstance().setAcceptCookie(true)
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    val uri = request.url
+                    if (uri.scheme == "data" || sameOrigin(uri, server)) return false
+                    try { startActivity(Intent(Intent.ACTION_VIEW, uri)) } catch (_: Exception) {}
+                    return true
+                }
+                override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                    if (request.isForMainFrame) showLoadError(view, server)
+                }
+                // Certificados no válidos: no se continúa (la conexión no sería segura).
+                override fun onReceivedSslError(view: WebView, handler: android.webkit.SslErrorHandler, error: SslError) {
+                    handler.cancel()
+                }
+            }
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                    fileCallback?.onReceiveValue(null)
+                    fileCallback = callback
+                    return try { startActivityForResult(params.createIntent(), REQ_FILE); true }
+                    catch (_: Exception) { fileCallback = null; false }
+                }
+            }
+            setDownloadListener { url, _, disposition, mime, _ ->
+                try {
+                    val name = URLUtil.guessFileName(url, disposition, mime)
+                    val request = DownloadManager.Request(Uri.parse(url))
+                        .addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url) ?: "")
+                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
+                    (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+                    toast("Descargando $name…")
+                } catch (_: Exception) { toast("No se pudo descargar el archivo.") }
+            }
+            loadUrl(server)
+        }
+        content.addView(web, 0, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
+    private fun sameOrigin(uri: Uri, server: String): Boolean {
+        val s = Uri.parse(server)
+        return uri.scheme == s.scheme && uri.host == s.host && uri.port == s.port
+    }
+
+    private fun showLoadError(view: WebView, server: String) {
+        val html = """<html><body style="background:#0B0E12;color:#E7E9EC;font-family:sans-serif;padding:32px;text-align:center">
+            <h2>No se pudo conectar</h2><p style="color:#A0A8B1">No hay respuesta de<br>${Pairing.displayName(server)}</p>
+            <p style="color:#A0A8B1">Comprueba que el servidor está encendido y que estás en su red (o con la VPN activa).</p>
+            <p><a href="$server" style="color:#5EEAD4;font-size:18px">Reintentar</a></p></body></html>"""
+        view.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+    }
+
+    private fun clearWeb() {
+        web?.let { content.removeView(it); it.destroy() }
+        web = null; webServer = null; showSettings = false
+        if (!store.isConnected) { CookieManager.getInstance().removeAllCookies(null); CookieManager.getInstance().flush() }
+    }
+
+    @Deprecated("Atrás: primero dentro de la web, luego sale")
+    override fun onBackPressed() {
+        when {
+            store.isConnected && showSettings -> selectTab(false)
+            store.isConnected && web?.canGoBack() == true -> web?.goBack()
+            else -> @Suppress("DEPRECATION") super.onBackPressed()
+        }
     }
 
     private fun show(content: View) {
@@ -129,6 +283,11 @@ class MainActivity : Activity() {
 
     @Deprecated("Resultado del escáner de ZXing")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == REQ_FILE) {
+            fileCallback?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
+            fileCallback = null
+            return
+        }
         val result = IntentIntegrator.parseActivityResult(requestCode, resultCode, data)
         if (result?.contents == null) return super.onActivityResult(requestCode, resultCode, data)
         val link = Pairing.parseLink(result.contents)
@@ -185,8 +344,8 @@ class MainActivity : Activity() {
         val items = queue.all()
         val col = column(padding = 24, gap = 14)
 
-        col.add(space(8), title("Contabot"), row(8).apply {
-            add(body(Pairing.displayName(server), Palette.accent, 14f))
+        col.add(space(8), title("Notificaciones"), row(8).apply {
+            add(body("Pagos del móvil → " + Pairing.displayName(server), Palette.accent, 14f))
         })
 
         // Estado: lo imprescindible para que funcione.
@@ -222,9 +381,18 @@ class MainActivity : Activity() {
 
         col.add(space(8))
         if (queue.pending().isNotEmpty()) col.add(secondary("Enviar pendientes ahora") { SyncWorker.enqueue(this@MainActivity); toast("Enviando…") })
+        col.add(secondary("Abrir Contabot en el navegador") { openWeb(server) })
         col.add(secondary("Cambiar de servidor", danger = true) { confirmDisconnect() })
-        col.add(body("Contabot Android 0.1 · Código abierto", Palette.faint, 12f).apply { gravity = android.view.Gravity.CENTER })
+        col.add(body("Contabot Android ${packageManager.getPackageInfo(packageName, 0).versionName} · Código abierto", Palette.faint, 12f).apply { gravity = android.view.Gravity.CENTER })
         show(col)
+    }
+
+    private fun openWeb(server: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(server)))
+        } catch (e: Exception) {
+            toast("No hay ningún navegador para abrir $server")
+        }
     }
 
     private fun paymentCard(p: QueuedPayment): View = with(ui) {
