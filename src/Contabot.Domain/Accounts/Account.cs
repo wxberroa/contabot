@@ -22,6 +22,19 @@ public sealed class Account : AggregateRoot<AccountId>
     public AccountKind Kind { get; private set; }
     public Currency Currency { get; private set; }
     public Money OpeningBalance { get; private set; } = Money.Zero(Currency.Eur);
+
+    /// <summary>
+    /// Fecha a la que corresponde <see cref="OpeningBalance"/>: los movimientos empiezan a contar desde ella y no puede
+    /// haberlos anteriores. <c>null</c> = sin fecha (cuentas anteriores a esta función, comercios y fuentes de ingreso).
+    /// </summary>
+    public DateOnly? OpeningDate { get; private set; }
+
+    /// <summary>
+    /// Número de cuenta, IBAN o de préstamo. En tarjetas de crédito SOLO los últimos 4 dígitos: no se guarda el número
+    /// completo (con él y el resto de datos de la tarjeta se podría pagar con ella).
+    /// </summary>
+    public string? AccountNumber { get; private set; }
+    public const int MaxAccountNumberLength = 34; // longitud máxima de un IBAN
     public bool IsActive { get; private set; } = true;
 
     /// <summary>Banco o emisor de la cuenta, tarjeta o préstamo (opcional).</summary>
@@ -35,7 +48,7 @@ public sealed class Account : AggregateRoot<AccountId>
     private Account() { }
 
     public static Account Open(string name, AccountKind kind, Currency currency, Money? openingBalance = null,
-        FinancialInstitutionId? institutionId = null)
+        FinancialInstitutionId? institutionId = null, DateOnly? openingDate = null, string? accountNumber = null)
     {
         var opening = openingBalance ?? Money.Zero(currency);
         if (opening.IsNegative)
@@ -51,8 +64,10 @@ public sealed class Account : AggregateRoot<AccountId>
             Kind = kind,
             Currency = currency,
             OpeningBalance = opening,
+            OpeningDate = openingDate,
         };
         if (institutionId is not null) account.AssignInstitution(institutionId);
+        account.ChangeAccountNumber(accountNumber);
         account.Rename(name);
         account.Raise(new AccountOpened(account.Id, account.Name, kind));
         return account;
@@ -80,6 +95,32 @@ public sealed class Account : AggregateRoot<AccountId>
         InstitutionId = institutionId;
     }
 
+    /// <summary>
+    /// Cambia la fecha del saldo inicial. <paramref name="earliestMovement"/> es la fecha del movimiento más antiguo de la
+    /// cuenta (si lo hay): la apertura no puede quedar después de él.
+    /// </summary>
+    public void ChangeOpeningDate(DateOnly? date, DateOnly? earliestMovement = null)
+    {
+        if (Group == AccountGroup.External) throw new DomainException("Las cuentas externas no tienen fecha de apertura.");
+        if (date is { } d && earliestMovement is { } first && d > first)
+            throw new DomainException($"La cuenta tiene movimientos desde el {first:dd/MM/yyyy}: la fecha de apertura no puede ser posterior.");
+        OpeningDate = date;
+    }
+
+    public void ChangeAccountNumber(string? number)
+    {
+        var clean = string.Join(' ', (number ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        if (clean.Length == 0) { AccountNumber = null; return; }
+
+        if (Group == AccountGroup.External) throw new DomainException("Los comercios y las fuentes de ingreso no tienen número de cuenta.");
+        if (clean.Length > MaxAccountNumberLength) throw new DomainException($"El número admite como máximo {MaxAccountNumberLength} caracteres.");
+        if (!clean.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is ' ' or '-'))
+            throw new DomainException("El número solo admite letras, dígitos, espacios y guiones.");
+        if (Kind == AccountKind.CreditCard && !(clean.Length == 4 && clean.All(char.IsAsciiDigit)))
+            throw new DomainException("En una tarjeta guarda solo los últimos 4 dígitos (no el número completo).");
+        AccountNumber = clean;
+    }
+
     public void Activate() => IsActive = true;
     public void Deactivate() => IsActive = false;
 
@@ -103,5 +144,9 @@ public interface IAccountRepository
 {
     Task<Account?> GetAsync(AccountId id, CancellationToken ct = default);
     Task<Account?> FindAsync(string name, AccountKind kind, CancellationToken ct = default);
+    /// <summary>Una cuenta tuya (activo o deuda) por nombre, sin distinguir mayúsculas.</summary>
+    Task<Account?> FindOwnByNameAsync(string name, CancellationToken ct = default);
+    /// <summary>Cuentas tuyas activas cuyo número termina en esos dígitos (pensado para tarjetas: «…1234»).</summary>
+    Task<IReadOnlyList<Account>> FindOwnByLastDigitsAsync(string digits, CancellationToken ct = default);
     void Add(Account account);
 }

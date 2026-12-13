@@ -27,11 +27,31 @@ Las licencias se comprobaron en los metadatos oficiales de cada paquete (NuGet) 
 | Npgsql (transitiva) | 10.0.4 | PostgreSQL License | <https://github.com/npgsql/npgsql> |
 | Microsoft.EntityFrameworkCore y .Relational | 10.0.16 | MIT | <https://learn.microsoft.com/ef/core/> · Microsoft |
 | Microsoft.AspNetCore.Identity.EntityFrameworkCore | 10.0.16 | MIT | <https://github.com/dotnet/aspnetcore> · Microsoft (usuarios y contraseñas con hash) |
+| QRCoder | 1.9.0 | MIT | <https://github.com/codebude/QRCoder> · Raffael Herrmann y colaboradores (QR en SVG para vincular la app móvil, generado en el servidor) |
 | Microsoft.AspNetCore.OpenApi | 10.0.16 | MIT | <https://github.com/dotnet/aspnetcore> · Microsoft (documento OpenAPI de la API) |
 | Microsoft.OpenApi (transitiva) | 2.13.x | MIT | <https://github.com/microsoft/OpenAPI.NET> · Microsoft |
 | Microsoft.EntityFrameworkCore.Design (solo desarrollo) | 10.0.16 | MIT | Microsoft |
 | Microsoft.Extensions.DependencyInjection.Abstractions | 10.0.16 | MIT | Microsoft |
 | Microsoft.Extensions.Logging.Abstractions | 10.0.16 | MIT | Microsoft |
+
+## App Android (`android/`)
+
+| Paquete | Versión | Licencia | Origen |
+|---|---|---|---|
+| Kotlin (compilador y biblioteca estándar) | 2.2.0 | Apache-2.0 | <https://kotlinlang.org/> · JetBrains |
+| AndroidX Core KTX | 1.16.0 | Apache-2.0 | <https://developer.android.com/jetpack/androidx> · Google |
+| AndroidX WorkManager (`work-runtime-ktx`) | 2.10.0 | Apache-2.0 | <https://developer.android.com/jetpack/androidx/releases/work> · Google (cola de envío con reintentos) |
+| ZXing Android Embedded | 4.3.0 | Apache-2.0 | <https://github.com/journeyapps/zxing-android-embedded> · JourneyApps (escáner de QR) |
+| ZXing core (transitiva) | 3.4.1 | Apache-2.0 | <https://github.com/zxing/zxing> · ZXing authors |
+| JUnit (solo pruebas) | 4.13.2 | EPL-1.0 | <https://junit.org/junit4/> |
+
+La app no usa servicios de Google Play ni de terceros: solo habla con el servidor que el usuario indica.
+
+## Tipografía
+
+| Recurso | Licencia | Origen |
+|---|---|---|
+| Inter (variable, subconjunto latino, `wwwroot/fonts/inter-latin-wght.woff2`) | SIL Open Font License 1.1 | <https://rsms.me/inter/> · Rasmus Andersson. Archivo tomado del paquete `@fontsource-variable/inter`. Se sirve desde la propia aplicación (sin CDN). |
 
 ## Dependencias de pruebas (no se distribuyen)
 
@@ -48,7 +68,8 @@ Las licencias se comprobaron en los metadatos oficiales de cada paquete (NuGet) 
 | Componente | Licencia | Notas |
 |---|---|---|
 | .NET / ASP.NET Core / Blazor | MIT | <https://github.com/dotnet> |
-| PostgreSQL | PostgreSQL License | Imagen oficial `postgres` en Docker Compose |
+| PostgreSQL | PostgreSQL License | Imagen oficial `postgres` (base de la imagen y base de datos de desarrollo) |
+| gosu | Apache-2.0 | Arranque de procesos sin privilegios dentro de la imagen |
 | Material Design Icons (incluidos en MudBlazor) | Apache-2.0 | Iconos de `Icons.Material.*` |
 | GitHub Actions: `actions/checkout`, `setup-dotnet`, `cache`, `upload-artifact` | MIT | Pipeline de la rama `dev` (`.github/workflows/dev.yml`); solo se ejecutan en CI, no se distribuyen |
 | GitHub Actions de Docker: `setup-buildx-action`, `metadata-action`, `login-action`, `build-push-action` | Apache-2.0 | Construcción y publicación de la imagen en GitHub Container Registry |

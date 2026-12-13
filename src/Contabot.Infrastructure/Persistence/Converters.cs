@@ -1,5 +1,7 @@
 using Contabot.Domain.Accounts;
+using Contabot.Domain.Budgets;
 using Contabot.Domain.Categories;
+using Contabot.Domain.Recurring;
 using Contabot.Domain.Institutions;
 using Contabot.Domain.Receipts;
 using Contabot.Domain.SharedKernel;
@@ -14,3 +16,5 @@ internal sealed class TransactionIdConverter() : ValueConverter<TransactionId, G
 internal sealed class CurrencyConverter() : ValueConverter<Currency, string>(c => c.Code, v => Currency.Of(v));
 internal sealed class ReceiptIdConverter() : ValueConverter<ReceiptId, Guid>(id => id.Value, v => new ReceiptId(v));
 internal sealed class FinancialInstitutionIdConverter() : ValueConverter<FinancialInstitutionId, Guid>(id => id.Value, v => new FinancialInstitutionId(v));
+internal sealed class RecurringTransactionIdConverter() : ValueConverter<RecurringTransactionId, Guid>(id => id.Value, v => new RecurringTransactionId(v));
+internal sealed class BudgetIdConverter() : ValueConverter<BudgetId, Guid>(id => id.Value, v => new BudgetId(v));

@@ -5,8 +5,11 @@ using Contabot.Domain.SharedKernel;
 
 namespace Contabot.Application.Currencies;
 
+[RequiresRole(AppRole.Admin)]
 public sealed record SetCurrencyEnabledCommand(string Code, bool Enabled);
+[RequiresRole(AppRole.Admin)]
 public sealed record SetDefaultCurrencyCommand(string Code);
+[RequiresRole(AppRole.Admin)]
 public sealed record AddCurrencyCommand(string Code, string Name, string Symbol, string Country, int DecimalPlaces = 2);
 
 /// <summary>Los tres comandos devuelven el código ISO de la moneda afectada.</summary>

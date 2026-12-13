@@ -1,10 +1,12 @@
 using Contabot.Application.Abstractions;
 using Contabot.Domain;
 using Contabot.Domain.Accounts;
+using Contabot.Domain.Budgets;
 using Contabot.Domain.Categories;
 using Contabot.Domain.Currencies;
 using Contabot.Domain.Institutions;
 using Contabot.Domain.Receipts;
+using Contabot.Domain.Recurring;
 using Contabot.Domain.SharedKernel;
 using Contabot.Domain.Transactions;
 using Microsoft.EntityFrameworkCore;
@@ -25,6 +27,9 @@ public sealed class ContabotDbContext(
     public DbSet<CurrencyDefinition> Currencies => Set<CurrencyDefinition>();
     public DbSet<Receipt> Receipts => Set<Receipt>();
     public DbSet<FinancialInstitution> Institutions => Set<FinancialInstitution>();
+    public DbSet<RecurringTransaction> RecurringTransactions => Set<RecurringTransaction>();
+    public DbSet<Budget> Budgets => Set<Budget>();
+    internal DbSet<AppSetting> Settings => Set<AppSetting>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(ContabotDbContext).Assembly);
@@ -36,6 +41,8 @@ public sealed class ContabotDbContext(
         builder.Properties<TransactionId>().HaveConversion<TransactionIdConverter>();
         builder.Properties<ReceiptId>().HaveConversion<ReceiptIdConverter>();
         builder.Properties<FinancialInstitutionId>().HaveConversion<FinancialInstitutionIdConverter>();
+        builder.Properties<RecurringTransactionId>().HaveConversion<RecurringTransactionIdConverter>();
+        builder.Properties<BudgetId>().HaveConversion<BudgetIdConverter>();
         builder.Properties<Currency>().HaveConversion<CurrencyConverter>().HaveMaxLength(3);
     }
 

@@ -17,5 +17,6 @@ public sealed record ApiTokenDto(
 
 public interface IApiTokenQueries
 {
-    Task<IReadOnlyList<ApiTokenDto>> ListAsync(string ownerId, CancellationToken ct = default);
+    /// <summary>Los tokens de quien tiene la sesión abierta. No existe forma de pedir los de otra persona.</summary>
+    Task<IReadOnlyList<ApiTokenDto>> ListMineAsync(CancellationToken ct = default);
 }

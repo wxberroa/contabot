@@ -39,5 +39,37 @@ window.contabot = (() => {
         handler = null;
     }
 
-    return { isDark, toggleTheme, registerShortcuts, unregisterShortcuts };
+    const locale = () => navigator.language || '';
+
+    return { isDark, toggleTheme, registerShortcuts, unregisterShortcuts, locale };
+})();
+
+// Pantallas de acceso (HTML estático, sin circuito): mostrar/ocultar contraseña y medidor de longitud.
+// Se engancha por delegación, así funciona aunque el formulario se vuelva a pintar.
+(() => {
+    document.addEventListener('click', e => {
+        const button = e.target.closest('[data-toggle-password]');
+        if (!button) return;
+        const input = document.getElementById(button.dataset.togglePassword);
+        if (!input) return;
+        const show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        button.setAttribute('aria-pressed', String(show));
+        button.setAttribute('aria-label', show ? 'Ocultar contraseña' : 'Mostrar contraseña');
+        button.dataset.shown = String(show);
+    });
+
+    // Nivel por longitud (la política exige 10): una frase larga vale más que símbolos raros.
+    document.addEventListener('input', e => {
+        const input = e.target.closest('[data-strength]');
+        if (!input) return;
+        const meter = document.getElementById(input.dataset.strength);
+        if (!meter) return;
+        const n = input.value.length;
+        const level = n === 0 ? 0 : n < 10 ? 1 : n < 14 ? 2 : n < 18 ? 3 : 4;
+        meter.dataset.level = String(level);
+        const text = ['', 'Muy corta', 'Aceptable', 'Buena', 'Excelente'][level];
+        const label = meter.querySelector('b');
+        if (label) label.textContent = text;
+    });
 })();

@@ -1,8 +1,10 @@
 using Contabot.Domain.Accounts;
+using Contabot.Domain.Budgets;
 using Contabot.Domain.Categories;
 using Contabot.Domain.Currencies;
 using Contabot.Domain.Institutions;
 using Contabot.Domain.Receipts;
+using Contabot.Domain.Recurring;
 using Contabot.Domain.SharedKernel;
 using Contabot.Domain.Transactions;
 using Contabot.Infrastructure.Persistence;
@@ -20,6 +22,26 @@ internal sealed class AccountRepository(ContabotDbContext db) : IAccountReposito
         db.Accounts.Local.FirstOrDefault(a => a.Kind == kind && a.Name == name)
         ?? await db.Accounts.FirstOrDefaultAsync(a => a.Kind == kind && a.Name == name, ct);
 
+    public async Task<Account?> FindOwnByNameAsync(string name, CancellationToken ct = default)
+    {
+        var clean = (name ?? string.Empty).Trim();
+        var lower = clean.ToLower();
+        bool IsOwn(Account a) => a.Kind != AccountKind.Expense && a.Kind != AccountKind.Revenue;
+        return db.Accounts.Local.FirstOrDefault(a => IsOwn(a) && string.Equals(a.Name, clean, StringComparison.OrdinalIgnoreCase))
+            ?? await db.Accounts.FirstOrDefaultAsync(
+                a => a.Kind != AccountKind.Expense && a.Kind != AccountKind.Revenue && a.Name.ToLower() == lower, ct);
+    }
+
+    public async Task<IReadOnlyList<Account>> FindOwnByLastDigitsAsync(string digits, CancellationToken ct = default)
+    {
+        // Pocas cuentas propias con número: se compara en memoria para ignorar espacios y guiones («ES12 3456 …»).
+        var own = await db.Accounts
+            .Where(a => a.IsActive && a.Kind != AccountKind.Expense && a.Kind != AccountKind.Revenue && a.AccountNumber != null)
+            .ToListAsync(ct);
+        return own.Where(a => new string(a.AccountNumber!.Where(char.IsAsciiLetterOrDigit).ToArray())
+            .EndsWith(digits, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+
     public void Add(Account account) => db.Accounts.Add(account);
 }
 
@@ -31,6 +53,14 @@ internal sealed class CategoryRepository(ContabotDbContext db) : ICategoryReposi
     public Task<bool> ExistsAsync(string name, CancellationToken ct = default) =>
         db.Categories.AnyAsync(c => c.Name == name, ct);
 
+    public async Task<Category?> FindByNameAsync(string name, CancellationToken ct = default)
+    {
+        var clean = (name ?? string.Empty).Trim();
+        var lower = clean.ToLower();
+        return db.Categories.Local.FirstOrDefault(c => string.Equals(c.Name, clean, StringComparison.OrdinalIgnoreCase))
+            ?? await db.Categories.FirstOrDefaultAsync(c => c.Name.ToLower() == lower, ct);
+    }
+
     public void Add(Category category) => db.Categories.Add(category);
 }
 
@@ -39,8 +69,19 @@ internal sealed class TransactionRepository(ContabotDbContext db) : ITransaction
     public Task<Transaction?> GetAsync(TransactionId id, CancellationToken ct = default) =>
         db.Transactions.FirstOrDefaultAsync(t => t.Id == id, ct);
 
+    public async Task<IReadOnlyList<TransactionKey>> ListKeysAsync(DateOnly from, DateOnly to, CancellationToken ct = default) =>
+        await db.Transactions.AsNoTracking().Where(t => t.Date >= from && t.Date <= to)
+            .Select(t => new TransactionKey(t.Date, t.Amount.Amount, t.SourceAccountId, t.DestinationAccountId, t.Description))
+            .ToListAsync(ct);
+
     public void Add(Transaction transaction) => db.Transactions.Add(transaction);
     public void Remove(Transaction transaction) => db.Transactions.Remove(transaction);
+
+    public async Task<DateOnly?> EarliestDateAsync(AccountId accountId, CancellationToken ct = default)
+    {
+        var dates = db.Transactions.AsNoTracking().Where(t => t.SourceAccountId == accountId || t.DestinationAccountId == accountId);
+        return await dates.AnyAsync(ct) ? await dates.MinAsync(t => t.Date, ct) : null;
+    }
 }
 
 internal sealed class CurrencyRepository(ContabotDbContext db) : ICurrencyRepository
@@ -88,4 +129,28 @@ internal sealed class FinancialInstitutionRepository(ContabotDbContext db) : IFi
 
     public void Add(FinancialInstitution institution) => db.Institutions.Add(institution);
     public void Remove(FinancialInstitution institution) => db.Institutions.Remove(institution);
+}
+
+internal sealed class RecurringTransactionRepository(ContabotDbContext db) : IRecurringTransactionRepository
+{
+    public Task<RecurringTransaction?> GetAsync(RecurringTransactionId id, CancellationToken ct = default) =>
+        db.RecurringTransactions.FirstOrDefaultAsync(r => r.Id == id, ct);
+
+    public async Task<IReadOnlyList<RecurringTransaction>> ListDueAsync(DateOnly today, CancellationToken ct = default) =>
+        await db.RecurringTransactions.Where(r => r.IsActive && r.NextDue <= today).OrderBy(r => r.NextDue).ToListAsync(ct);
+
+    public void Add(RecurringTransaction item) => db.RecurringTransactions.Add(item);
+    public void Remove(RecurringTransaction item) => db.RecurringTransactions.Remove(item);
+}
+
+internal sealed class BudgetRepository(ContabotDbContext db) : IBudgetRepository
+{
+    public Task<Budget?> GetAsync(BudgetId id, CancellationToken ct = default) =>
+        db.Budgets.FirstOrDefaultAsync(b => b.Id == id, ct);
+
+    public Task<Budget?> FindAsync(CategoryId categoryId, Currency currency, CancellationToken ct = default) =>
+        db.Budgets.FirstOrDefaultAsync(b => b.CategoryId == categoryId && b.Limit.Currency == currency, ct);
+
+    public void Add(Budget budget) => db.Budgets.Add(budget);
+    public void Remove(Budget budget) => db.Budgets.Remove(budget);
 }

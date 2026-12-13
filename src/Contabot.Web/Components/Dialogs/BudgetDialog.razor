@@ -1,0 +1,69 @@
+@using Contabot.Application.Budgets
+@inject ICommandHandler<SetBudgetCommand, BudgetId> Set
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <div class="field">
+            <label for="b-cat">Categoría</label>
+            <select id="b-cat" class="in" @bind="_category" disabled="@(Line is not null)">
+                @foreach (var c in Categories)
+                {
+                    <option value="@c.Id.Value">@c.Name</option>
+                }
+            </select>
+        </div>
+        <div class="field">
+            <label for="b-limit">Límite al mes (@Fmt.Symbol(Currency))</label>
+            <input id="b-limit" class="in mono" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" autofocus
+                   @bind="_limitText" @bind:event="oninput" @onkeydown="OnKey" />
+        </div>
+        <div class="note">El límite se repite cada mes. Solo cuentan los gastos de esa categoría en @Currency.</div>
+    </DialogContent>
+    <DialogActions>
+        <div class="dlg-actions">
+            <button class="btn ghost" type="button" @onclick="() => Dialog.Cancel()">Cancelar</button>
+            <button class="btn" type="button" @onclick="Save" disabled="@_saving">Guardar</button>
+        </div>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public string Currency { get; set; } = "EUR";
+    /// <summary>Categorías elegibles (al editar, solo la propia).</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<CategoryDto> Categories { get; set; } = [];
+    /// <summary>Si se indica, se cambia su límite (o se presupuesta la categoría que aún no lo tenía).</summary>
+    [Parameter] public BudgetLine? Line { get; set; }
+
+    private Guid? _category;
+    private string? _limitText;
+    private bool _saving;
+
+    protected override void OnInitialized()
+    {
+        _category = Line?.CategoryId.Value ?? Categories.FirstOrDefault()?.Id.Value;
+        if (Line is { Limit: > 0 } l)
+            _limitText = l.Limit.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("es-ES"));
+    }
+
+    private async Task OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await Save();
+    }
+
+    private async Task Save()
+    {
+        if (_saving) return;
+        if (_category is not { } category) { Snackbar.Add("Elige una categoría.", Severity.Warning); return; }
+        if (!Fmt.TryParseAmount(_limitText, out var limit) || limit <= 0) { Snackbar.Add("Indica un límite mayor que cero.", Severity.Warning); return; }
+
+        _saving = true;
+        var result = await Set.HandleAsync(new SetBudgetCommand(new CategoryId(category), limit, Currency));
+        _saving = false;
+
+        if (result.IsFailure) { Snackbar.Add(result.Error!.Message, Severity.Error); return; }
+        Snackbar.Add("Presupuesto guardado.", Severity.Success);
+        Dialog.Close(DialogResult.Ok(true));
+    }
+}

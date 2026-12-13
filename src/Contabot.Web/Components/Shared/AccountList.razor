@@ -1,4 +1,5 @@
 @* Cuentas agrupadas (Activos / Deudas). Compacta en el Resumen; detallada en Cuentas. *@
+@inject TimeProvider Clock
 <div class="grp">
     <span>@Title</span>
     <span class="mono @(Totals.All(t => t.Total < 0) && Totals.Count > 0 ? "neg" : null)">@(Totals.Count == 0 ? Fmt.Money(0, Currency) : string.Join(" · ", Totals.Select(t => Fmt.Money(t.Total, t.Currency))))</span>
@@ -19,16 +20,19 @@ else
                 @if (Detailed)
                 {
                     <span class="sub">
-                        @if (OnAssign.HasDelegate)
-                        {
-                            <button class="link" type="button" aria-label="Cambiar la entidad de @a.Name" @onclick="() => OnAssign.InvokeAsync(a)">@(a.InstitutionName ?? "Asignar entidad")</button>
-                            <text> · </text>
-                        }
-                        else if (a.InstitutionName is { } bank)
+                        @if (a.InstitutionName is { } bank)
                         {
                             <text>@bank · </text>
                         }
+                        @if (a.AccountNumber is { } number)
+                        {
+                            <text><span class="mono">@Fmt.MaskedNumber(number)</span> · </text>
+                        }
                         @Detail(a)
+                        @if (OnEdit.HasDelegate)
+                        {
+                            <text> · </text><button class="link" type="button" aria-label="Editar @a.Name" @onclick="() => OnEdit.InvokeAsync(a)">Editar</button>
+                        }
                     </span>
                 }
             </div>
@@ -46,8 +50,8 @@ else
     [Parameter, EditorRequired] public IReadOnlyList<AccountDto> Accounts { get; set; } = [];
     [Parameter] public string Empty { get; set; } = string.Empty;
     [Parameter] public bool Detailed { get; set; }
-    /// <summary>Si se indica, el nombre de la entidad (o «Asignar entidad») es un botón que la cambia.</summary>
-    [Parameter] public EventCallback<AccountDto> OnAssign { get; set; }
+    /// <summary>Si se indica, cada cuenta muestra «Editar».</summary>
+    [Parameter] public EventCallback<AccountDto> OnEdit { get; set; }
     /// <summary>Moneda del subtotal cuando el grupo está vacío.</summary>
     [Parameter] public string Currency { get; set; } = "EUR";
 
@@ -71,10 +75,23 @@ else
             b.AddMarkupContent(0, "<span class=\"pill\">cerrada</span>");
     };
 
-    private static string Detail(AccountDto a) => a.Kind switch
+    /// <summary>«· corte día 15 · pagar antes del 04/02»; la fecha límite solo si hay deuda que pagar.</summary>
+    private string CycleText(AccountDto a)
+    {
+        if (a.StatementDay is not { } cut) return string.Empty;
+        var text = $" · corte día {cut}";
+        if (a.GraceDays is { } grace && a.SignedBalance < 0 && a.IsActive)
+        {
+            var today = DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
+            text += $" · pagar antes del {CardCycle.NextDueDate(cut, grace, today):dd/MM}";
+        }
+        return text;
+    }
+
+    private string Detail(AccountDto a) => a.Kind switch
     {
         AccountKind.CreditCard when a.CreditLimit is { } limit =>
-            $"{Fmt.Kind(a.Kind)} · disponible {Fmt.Money(a.AvailableCredit ?? 0, a.Currency)} de {Fmt.Money(limit, a.Currency)}",
+            $"{Fmt.Kind(a.Kind)} · disponible {Fmt.Money(a.AvailableCredit ?? 0, a.Currency)} de {Fmt.Money(limit, a.Currency)}{CycleText(a)}",
         AccountKind.Loan or AccountKind.Mortgage when a.MonthlyPayment is { } fee =>
             $"{Fmt.Kind(a.Kind)} · cuota {Fmt.Money(fee, a.Currency)}",
         _ => Fmt.Kind(a.Kind),

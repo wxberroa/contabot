@@ -4,6 +4,7 @@
 @inject IInstitutionQueries InstitutionQueries
 @inject ISnackbar Snackbar
 @inject NavigationManager Navigation
+@inject TimeProvider Clock
 
 <MudDialog>
     <DialogContent>
@@ -42,6 +43,24 @@
 
             <InstitutionPicker Choice="_institution" Items="_institutions" Prefix="a" />
 
+            @if (Fmt.NumberLabel(_kind) is { } numberLabel)
+            {
+                <div class="field">
+                    <label for="a-num">@numberLabel</label>
+                    <input id="a-num" class="in mono" type="text" autocomplete="off" maxlength="@(_kind == AccountKind.CreditCard ? 4 : Account.MaxAccountNumberLength)"
+                           inputmode="@(_kind == AccountKind.CreditCard ? "numeric" : "text")" placeholder="Opcional" @bind="_number" @bind:event="oninput" />
+                    @if (_kind == AccountKind.CreditCard)
+                    {
+                        <span class="sub hint">Solo los 4 últimos dígitos: no guardamos el número completo de la tarjeta.</span>
+                    }
+                </div>
+            }
+            <div class="field">
+                <label for="a-date">Saldo a fecha</label>
+                <input id="a-date" class="in" type="date" max="@Today.ToString("yyyy-MM-dd")" @bind="_openingDate" />
+                <span class="sub hint">Los movimientos empiezan a contar desde este día; no podrás registrar otros anteriores.</span>
+            </div>
+
             <div class="ask">
                 <label class="q" for="a-open">@Question</label>
                 <div class="amount">
@@ -51,7 +70,7 @@
                 </div>
                 @if (_missingBalance)
                 {
-                    <div class="note warn" role="alert">Indica cuánto @(IsDebt ? "debes" : "hay") hoy. Si de verdad es cero, escribe 0.</div>
+                    <div class="note warn" role="alert">Indica el importe. Si de verdad es cero, escribe 0.</div>
                 }
                 else
                 {
@@ -63,7 +82,11 @@
             {
                 <div class="field"><label for="a-lim">Límite</label><input id="a-lim" class="in" type="text" inputmode="decimal" autocomplete="off" @bind="_limitText" @bind:event="oninput" /></div>
                 <div class="field"><label for="a-st">Día de corte</label><input id="a-st" class="in" type="number" min="1" max="31" @bind="_statementDay" @bind:event="oninput" /></div>
-                <div class="field"><label for="a-pay">Día de pago</label><input id="a-pay" class="in" type="number" min="1" max="31" @bind="_paymentDay" @bind:event="oninput" /></div>
+                <div class="field">
+                    <label for="a-grace">Días para pagar</label>
+                    <input id="a-grace" class="in" type="number" min="1" max="@CreditCardTerms.MaxGraceDays" @bind="_graceDays" @bind:event="oninput" />
+                    <span class="sub hint">Los días que te da el banco desde el corte hasta la fecha límite de pago. Cada banco fija los suyos (suelen ser 20-25): míralo en tu estado de cuenta o contrato.</span>
+                </div>
             }
             else if (_kind is AccountKind.Loan or AccountKind.Mortgage)
             {
@@ -84,6 +107,10 @@
 @code {
     [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
 
+    /// <summary>Para los atajos de la bienvenida («Cuenta corriente», «Efectivo»…): tipo y nombre ya puestos.</summary>
+    [Parameter] public AccountKind? InitialKind { get; set; }
+    [Parameter] public string? InitialName { get; set; }
+
     private string _name = string.Empty;
     private string _currency = "EUR";
     private IReadOnlyList<CurrencyDto> _currencies = [];
@@ -91,9 +118,11 @@
     private AccountKind _kind = AccountKind.Checking;
     private string? _openingText, _limitText, _feeText, _rateText;
     private int _statementDay = 1;
-    private int _paymentDay = 5;
+    private int _graceDays = CreditCardTerms.TypicalGraceDays;
     private int? _termMonths;
     private bool _saving;
+    private DateOnly _openingDate;
+    private string? _number;
     private readonly InstitutionPicker.InstitutionChoice _institution = new();
 
     // Vacío = sin valor (válido); texto que no es un número = error.
@@ -106,8 +135,14 @@
         return true;
     }
 
+    private DateOnly Today => DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
+    private bool IsToday => _openingDate == Today;
+
     protected override async Task OnInitializedAsync()
     {
+        _openingDate = Today;
+        if (InitialKind is { } kind) _kind = kind;
+        if (InitialName is { } name) _name = name;
         // Solo las monedas activas del catálogo; la predeterminada va preseleccionada.
         _currencies = (await CurrencyQueries.ListAsync()).Where(c => c.IsEnabled).ToList();
         _currency = (_currencies.FirstOrDefault(c => c.IsDefault) ?? _currencies.FirstOrDefault())?.Code ?? "EUR";
@@ -123,15 +158,23 @@
     private bool _missingBalance;
 
     // La pregunta cambia con el tipo de cuenta: "saldo inicial" no significa nada para una tarjeta o un préstamo.
-    private string Question => _kind switch
+    // Si el saldo es de otro día, la pregunta lo dice en pasado: «¿Cuánto debías en la tarjeta el 01/12/2026?».
+    private string Question
     {
-        AccountKind.Checking => "¿Cuánto dinero hay hoy en la cuenta?",
-        AccountKind.Savings => "¿Cuánto tienes ahorrado hoy?",
-        AccountKind.Cash => "¿Cuánto efectivo tienes?",
-        AccountKind.Investment => "¿Cuánto vale hoy la inversión?",
-        AccountKind.CreditCard => "¿Cuánto debes hoy en la tarjeta?",
-        _ => "¿Cuánto te falta por pagar?",
-    };
+        get
+        {
+            var d = _openingDate.ToString("dd/MM/yyyy");
+            return _kind switch
+            {
+                AccountKind.Checking => IsToday ? "¿Cuánto dinero hay hoy en la cuenta?" : $"¿Cuánto dinero había en la cuenta el {d}?",
+                AccountKind.Savings => IsToday ? "¿Cuánto tienes ahorrado hoy?" : $"¿Cuánto tenías ahorrado el {d}?",
+                AccountKind.Cash => IsToday ? "¿Cuánto efectivo tienes?" : $"¿Cuánto efectivo tenías el {d}?",
+                AccountKind.Investment => IsToday ? "¿Cuánto vale hoy la inversión?" : $"¿Cuánto valía la inversión el {d}?",
+                AccountKind.CreditCard => IsToday ? "¿Cuánto debes hoy en la tarjeta?" : $"¿Cuánto debías en la tarjeta el {d}?",
+                _ => IsToday ? "¿Cuánto te falta por pagar?" : $"¿Cuánto te faltaba por pagar el {d}?",
+            };
+        }
+    }
 
     private string Hint => _kind switch
     {
@@ -163,8 +206,9 @@
 
         _saving = true;
         var result = await Open.HandleAsync(new OpenAccountCommand(
-            _name, _kind, _currency, opening ?? 0m, limit, _statementDay, _paymentDay, fee, _termMonths, rate,
-            _institution.ExistingId, _institution.NameToCreate));
+            _name, _kind, _currency, opening ?? 0m, limit, _statementDay, _graceDays, fee, _termMonths, rate,
+            _institution.ExistingId, _institution.NameToCreate, _openingDate,
+            Fmt.NumberLabel(_kind) is null ? null : _number));
         _saving = false;
 
         if (result.IsFailure)

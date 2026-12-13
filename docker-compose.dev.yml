@@ -1,0 +1,16 @@
+# Solo para desarrollo (dotnet run / dotnet test): PostgreSQL expuesto únicamente en localhost.
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: contabot
+      POSTGRES_USER: contabot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
+    volumes:
+      - contabot-data:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:5432:5432"
+
+volumes:
+  contabot-data:

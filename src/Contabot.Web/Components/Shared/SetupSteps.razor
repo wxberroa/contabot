@@ -1,0 +1,22 @@
+@* Pasos de la configuración inicial. Actual: 1 Acceso · 2 Moneda · 3 Cuentas · 4 Listo. *@
+<ol class="steps" aria-label="Progreso de la configuración">
+    @for (var i = 0; i < Labels.Length; i++)
+    {
+        var n = i + 1;
+        var state = n < Current ? "done" : n == Current ? "now" : null;
+        <li class="@state" aria-current="@(n == Current ? "step" : null)">
+            <span class="dot">@if (n < Current) { <Ico Name="check" Size="13" /> } else { @n }</span>
+            <span class="lbl-s">@Labels[i]</span>
+        </li>
+        @if (n < Labels.Length)
+        {
+            <li class="bar-s @(n < Current ? "done" : null)" aria-hidden="true"></li>
+        }
+    }
+</ol>
+
+@code {
+    private static readonly string[] Labels = ["Acceso", "Moneda", "Cuentas", "Listo"];
+
+    [Parameter] public int Current { get; set; } = 1;
+}

@@ -1,0 +1,13 @@
+@* Cambio porcentual frente al periodo anterior. «UpIsGood»: en ingresos subir es bueno; en gastos, malo. *@
+@if (Change is { } c)
+{
+    var pct = (int)Math.Round(c * 100);
+    var flat = pct == 0;
+    <span class="delta @(flat ? null : (pct > 0) == UpIsGood ? "good" : "bad")" title="@Hint">@(flat ? "Sin cambios" : (pct > 0 ? "+" : "−") + Math.Abs(pct) + "\u00A0%")</span>
+}
+
+@code {
+    [Parameter] public decimal? Change { get; set; }
+    [Parameter] public bool UpIsGood { get; set; } = true;
+    [Parameter] public string Hint { get; set; } = "Frente al periodo anterior";
+}

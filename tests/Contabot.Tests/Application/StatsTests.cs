@@ -1,0 +1,134 @@
+using Contabot.Application.Queries;
+using Contabot.Domain.Accounts;
+using Contabot.Domain.Transactions;
+
+namespace Contabot.Tests.Stats;
+
+public sealed class StatsTests
+{
+    private static readonly DateOnly Today = new(2026, 12, 12);
+    private static readonly AccountId Bank = AccountId.New();
+    private static readonly AccountId Card = AccountId.New();
+    private static readonly AccountId Shop = AccountId.New();
+    private static readonly AccountId Boss = AccountId.New();
+
+    private static readonly StatAccount[] Accounts =
+    [
+        new(Bank, 1000m, new DateOnly(2026, 8, 1)),
+        new(Card, -200m, new DateOnly(2026, 8, 1)), // deuda: ya viene en negativo
+    ];
+
+    private static StatTransaction Spend(string date, decimal amount, string payee = "Super", string category = "Comida", AccountId? from = null) =>
+        new(DateOnly.Parse(date), amount, TransactionType.Expense, from ?? Bank, Shop, payee, category);
+
+    private static StatTransaction Earn(string date, decimal amount) =>
+        new(DateOnly.Parse(date), amount, TransactionType.Income, Boss, Bank, "Nómina", "Nómina");
+
+    private static StatsReport Run(IReadOnlyList<StatTransaction> tx, int months = 3, decimal? threshold = null) =>
+        StatsCalculator.Build(new StatsRequest(Today, months, null, threshold), "EUR", ["EUR"], tx, Accounts);
+
+    [Fact]
+    public void Sin_movimientos_el_informe_esta_vacio_pero_calcula_el_patrimonio()
+    {
+        var report = Run([]);
+        Assert.False(report.HasData);
+        Assert.Equal(800m, report.NetWorth); // 1000 − 200 de la tarjeta
+    }
+
+    [Fact]
+    public void Las_medias_usan_solo_meses_completos_y_el_mes_en_curso_se_marca()
+    {
+        var report = Run([
+            Earn("2026-09-28", 2000m), Spend("2026-09-10", 1000m),
+            Earn("2026-10-28", 2000m), Spend("2026-10-10", 1200m),
+            Earn("2026-11-28", 2000m), Spend("2026-11-10", 800m),
+            Spend("2026-12-05", 50m), // mes a medias: no debe bajar la media
+        ]);
+
+        Assert.Equal(4, report.Series.Count);
+        Assert.True(report.Series[^1].InProgress);
+        Assert.Equal(1000m, report.AvgExpenses);
+        Assert.Equal(2000m, report.AvgIncome);
+        Assert.Equal(0.5m, report.SavingsRate);
+        Assert.False(report.Provisional);
+    }
+
+    [Fact]
+    public void Las_transferencias_no_son_ingreso_ni_gasto()
+    {
+        var report = Run([
+            Earn("2026-11-02", 1000m), Spend("2026-11-03", 100m),
+            new(new DateOnly(2026, 11, 20), 300m, TransactionType.Transfer, Bank, Card, "Tarjeta", "Pago"),
+        ]);
+
+        Assert.Equal(100m, report.AvgExpenses);
+        Assert.Equal(1000m, report.AvgIncome);
+        // Pagar la tarjeta mueve dinero entre cuentas propias: el patrimonio no cambia por eso.
+        Assert.Equal(800m + 1000m - 100m, report.NetWorth);
+    }
+
+    [Fact]
+    public void Con_solo_el_mes_en_curso_las_medias_son_provisionales()
+    {
+        var report = Run([Earn("2026-12-01", 1500m), Spend("2026-12-03", 300m)]);
+        Assert.True(report.Provisional);
+        Assert.Equal(300m, report.AvgExpenses);
+        Assert.Null(report.ExpensesChangePercent); // sin periodo anterior no hay cambio que comparar
+    }
+
+    [Fact]
+    public void El_cambio_se_compara_con_el_periodo_anterior_de_igual_duracion()
+    {
+        var report = Run([
+            Spend("2026-07-10", 100m), Spend("2026-08-10", 100m), Spend("2026-09-10", 100m),   // anterior: 100/mes
+            Spend("2026-09-12", 100m), Spend("2026-10-10", 200m), Spend("2026-11-10", 200m),    // actual: ~167/mes
+            Spend("2026-10-15", 50m, "Cine", "Ocio"),
+        ], months: 3);
+
+        var food = report.Categories.Single(c => c.Name == "Comida");
+        Assert.NotNull(food.ChangePercent);
+        Assert.True(food.ChangePercent > 0);
+        Assert.Equal(1m, report.Categories.Sum(c => c.Share), 3);
+    }
+
+    [Fact]
+    public void Los_microgastos_se_agrupan_por_comercio_y_proyectan_el_ano()
+    {
+        var tx = new List<StatTransaction> { Earn("2026-11-01", 3000m), Spend("2026-11-02", 900m, "Alquiler", "Vivienda") };
+        for (var i = 1; i <= 20; i++) tx.Add(Spend($"2026-11-{i:00}", 3m, "Cafetería", "Ocio"));
+        tx.Add(Spend("2026-11-05", 4m, "Kiosco", "Ocio")); // una sola vez: cuenta en el total pero no es un hábito
+
+        var report = Run(tx, threshold: 5m);
+        var micro = report.Micro;
+
+        Assert.False(micro.ThresholdIsAuto);
+        Assert.Equal(21, micro.Count);
+        Assert.Equal(64m, micro.Total);
+        var cafe = Assert.Single(micro.Payees);
+        Assert.Equal(("Cafetería", 20, 60m), (cafe.Name, cafe.Count, cafe.Total));
+        Assert.True(micro.AnnualProjection > 64m * 6); // ritmo de ~64 por 30 días → ~780 al año
+        Assert.Equal(22, micro.ExpenseCount);
+        Assert.Equal(7, micro.Weekdays.Count);
+        Assert.Equal(21, micro.Weekdays.Sum(w => w.Count));
+    }
+
+    [Fact]
+    public void El_umbral_automatico_se_adapta_a_la_moneda()
+    {
+        Assert.Equal(20m, StatsCalculator.AutoThreshold(1500m));
+        Assert.Equal(50_000m, StatsCalculator.AutoThreshold(3_000_000m));
+        Assert.Equal(5m, StatsCalculator.AutoThreshold(0m));
+    }
+
+    [Fact]
+    public void Las_lecturas_avisan_si_se_gasta_mas_de_lo_que_se_ingresa()
+    {
+        var report = Run([Earn("2026-11-01", 1000m), Spend("2026-11-02", 1400m)]);
+        var insights = StatsInsights.Build(report, m => m.ToString("0"));
+
+        var first = insights.First();
+        Assert.Equal(InsightKind.Watch, first.Kind);
+        Assert.Contains("más de lo que ingresas", first.Title);
+        Assert.Contains("400", first.Detail);
+    }
+}

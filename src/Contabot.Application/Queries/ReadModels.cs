@@ -18,12 +18,15 @@ public sealed record AccountDto(
     decimal? CreditLimit,
     decimal? AvailableCredit,
     int? StatementDay,
-    int? PaymentDay,
+    int? GraceDays,
     decimal? MonthlyPayment,
     int? TermMonths,
     decimal? AnnualRate,
     FinancialInstitutionId? InstitutionId = null,
-    string? InstitutionName = null);
+    string? InstitutionName = null,
+    DateOnly? OpeningDate = null,
+    decimal OpeningBalance = 0m,
+    string? AccountNumber = null);
 
 public sealed record CategoryDto(CategoryId Id, string Name, string? Color);
 

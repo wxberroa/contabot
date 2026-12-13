@@ -1,0 +1,16 @@
+@using Contabot.Application.Import
+
+<div class="errs">
+    <div class="lbl">@Title</div>
+    <ul>
+        @foreach (var e in Errors)
+        {
+            <li><span class="mono">Fila @e.Line</span> · @e.Message</li>
+        }
+    </ul>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public IReadOnlyList<ImportError> Errors { get; set; } = [];
+}

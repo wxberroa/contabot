@@ -1,0 +1,38 @@
+@inherits LayoutComponentBase
+@inject NavigationManager Navigation
+@inject IOnboarding Onboarding
+@inject OnboardingGate Gate
+
+@* Marco de la bienvenida: sin menú lateral, para que nada distraiga de los dos pasos. Lleva los proveedores de MudBlazor porque el asistente abre el diálogo de nueva cuenta. *@
+<MudThemeProvider IsDarkMode="_dark" Theme="AppTheme.Instance" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<div class="ob-shell">
+    <header class="ob-top">
+        <span class="brand"><span class="brand-mark"><Ico Name="logo" Size="18" /></span> Contabot</span>
+        <button class="btn text" type="button" @onclick="Skip">Omitir configuración</button>
+    </header>
+    <main class="ob-body">@Body</main>
+</div>
+
+@code {
+    private bool _dark = true;
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _dark = await JS.InvokeAsync<bool>("contabot.isDark");
+        StateHasChanged();
+    }
+
+    // Omitir también cuenta como terminada: no se vuelve a pedir. Todo se puede hacer luego desde Monedas y Cuentas.
+    private async Task Skip()
+    {
+        await Onboarding.CompleteAsync();
+        Gate.MarkCompleted();
+        Navigation.NavigateTo("/");
+    }
+}

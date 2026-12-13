@@ -1,0 +1,210 @@
+@page "/importar"
+@using System.Text
+@using Contabot.Application.Import
+@inject IFinanceQueries Queries
+@inject ICommandHandler<PreviewImportCommand, ImportPreview> Preview
+@inject ICommandHandler<ImportTransactionsCommand, ImportResult> Importer
+@inject ISnackbar Snackbar
+@inject AppEvents Events
+
+<PageTitle>Importar · Contabot</PageTitle>
+
+<div class="ph">
+    <h1>Importar</h1>
+    <div class="tools"><a class="btn text" href="movimientos">Movimientos</a></div>
+</div>
+<p class="intro">
+    Trae tus movimientos desde un archivo CSV. Repetir la importación no duplica nada: se omiten los movimientos que ya existen
+    (misma fecha, importe, cuentas y descripción).
+</p>
+
+<div class="pane">
+    <div class="seg" role="group" aria-label="Formato del archivo">
+        <button type="button" class="@(_format == ImportFormat.Firefly ? "on" : null)" @onclick="() => SetFormat(ImportFormat.Firefly)">Firefly III</button>
+        <button type="button" class="@(_format == ImportFormat.Generic ? "on" : null)" @onclick="() => SetFormat(ImportFormat.Generic)">CSV de un banco u hoja de cálculo</button>
+    </div>
+
+    @if (_format == ImportFormat.Firefly)
+    {
+        <div class="note gap">
+            En Firefly III: <b>Opciones → Exportar datos</b> y elige CSV. Las cuentas tuyas que no existan aquí se crean como
+            cuenta corriente (con el saldo inicial que traiga el archivo): revisa su tipo después en Cuentas.
+        </div>
+    }
+    else
+    {
+        <div class="note gap">
+            Columnas reconocidas: <b>fecha</b> e <b>importe</b> (obligatorias; negativo = gasto, positivo = ingreso),
+            y opcionalmente <b>descripción</b>, <b>comercio</b> y <b>categoría</b>. Admite coma, punto y coma o tabulador.
+        </div>
+        <div class="field">
+            <label for="i-acc">Cuenta</label>
+            <select id="i-acc" class="in" @bind="_account" @bind:after="Reset">
+                <option value="">Elegir cuenta…</option>
+                @foreach (var a in _accounts)
+                {
+                    <option value="@a.Id.Value">@a.Name · @Fmt.Kind(a.Kind) · @a.Currency</option>
+                }
+            </select>
+        </div>
+    }
+
+    <div class="field top">
+        <span class="flbl" id="i-file">Archivo</span>
+        <div class="rcpt-box">
+            <label class="btn ghost pick" aria-label="Elegir el archivo CSV">
+                <Ico Name="upload" Size="16" /> @(_busy ? "Leyendo…" : _fileName ?? "Elegir archivo CSV")
+                <InputFile @key="_generation" OnChange="OnPicked" accept=".csv,.txt,text/csv,text/plain" disabled="@_busy" />
+            </label>
+            @if (_fileName is not null)
+            {
+                <span class="hint">@_fileName · @Fmt.Size(_csv?.Length ?? 0)</span>
+            }
+        </div>
+    </div>
+
+    <div class="dlg-actions">
+        <button class="btn" type="button" @onclick="Analyze" disabled="@(_busy || _csv is null)">Analizar</button>
+    </div>
+</div>
+
+@if (_preview is { } p)
+{
+    <section class="strip" aria-label="Resumen del archivo">
+        <div class="cell hero"><div class="lbl">Movimientos</div><div class="val hero mono">@p.Rows</div>
+            @if (p.From is { } from && p.To is { } to) { <span class="sub">del @from.ToString("dd/MM/yyyy") al @to.ToString("dd/MM/yyyy")</span> }</div>
+        <div class="cell"><div class="lbl">Gastos</div><div class="val mono">@p.Expenses</div></div>
+        <div class="cell"><div class="lbl">Ingresos</div><div class="val mono">@p.Incomes</div></div>
+        <div class="cell last"><div class="lbl">Transferencias</div><div class="val mono">@p.Transfers</div></div>
+    </section>
+
+    <div class="pane">
+        @if (p.NewAccounts.Count > 0)
+        {
+            <div class="note gap">Se crearán estas cuentas: <b>@string.Join(", ", p.NewAccounts)</b>.</div>
+        }
+        @if (p.ExistingAccounts.Count > 0)
+        {
+            <div class="note gap">Se usarán tus cuentas: @string.Join(", ", p.ExistingAccounts).</div>
+        }
+        @if (p.Skipped > 0)
+        {
+            <div class="note gap">@p.Skipped @(p.Skipped == 1 ? "fila de conciliación se omite" : "filas de conciliación se omiten").</div>
+        }
+        @if (p.Errors.Count > 0)
+        {
+            <ErrorList Title="Filas que no se pueden leer (se omitirán)" Errors="p.Errors" />
+        }
+        <div class="dlg-actions">
+            <button class="btn" type="button" @onclick="Run" disabled="@(_busy || p.Rows == 0)">Importar @p.Rows @(p.Rows == 1 ? "movimiento" : "movimientos")</button>
+        </div>
+    </div>
+}
+
+@if (_result is { } r)
+{
+    <div class="pane" role="status">
+        <div class="note gap">
+            <b>@r.Imported @(r.Imported == 1 ? "movimiento importado" : "movimientos importados")</b>.
+            @if (r.Duplicates > 0) { <text> @r.Duplicates ya existían y se omitieron.</text> }
+            @if (r.CreatedAccounts.Count > 0) { <text> Cuentas creadas: @string.Join(", ", r.CreatedAccounts) (revisa su tipo en <a class="link" href="cuentas">Cuentas</a>).</text> }
+            @if (r.CreatedCategories > 0) { <text> Categorías nuevas: @r.CreatedCategories.</text> }
+        </div>
+        @if (r.Errors.Count > 0)
+        {
+            <ErrorList Title="Filas que no se importaron" Errors="r.Errors" />
+        }
+    </div>
+}
+
+@code {
+    private const long MaxBytes = 5 * 1024 * 1024;
+
+    private ImportFormat _format = ImportFormat.Firefly;
+    private IReadOnlyList<AccountDto> _accounts = [];
+    private Guid? _account;
+    private string? _csv;
+    private string? _fileName;
+    private ImportPreview? _preview;
+    private ImportResult? _result;
+    private bool _busy;
+    private int _generation;
+
+    protected override async Task OnInitializedAsync() =>
+        _accounts = (await Queries.GetOwnAccountsAsync()).Where(a => a.IsActive).ToList();
+
+    private void SetFormat(ImportFormat format)
+    {
+        _format = format;
+        Reset();
+    }
+
+    private void Reset()
+    {
+        _preview = null;
+        _result = null;
+    }
+
+    private async Task OnPicked(InputFileChangeEventArgs e)
+    {
+        _busy = true;
+        Reset();
+        try
+        {
+            await using var stream = e.File.OpenReadStream(MaxBytes);
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer);
+            _csv = Decode(buffer.ToArray());
+            _fileName = e.File.Name;
+        }
+        catch (IOException)
+        {
+            Snackbar.Add($"El archivo es demasiado grande (máximo {Fmt.Size((int)MaxBytes)}).", Severity.Error);
+            _csv = _fileName = null;
+        }
+        finally
+        {
+            _busy = false;
+            _generation++; // input nuevo: así se puede volver a elegir el mismo archivo
+        }
+    }
+
+    /// <summary>UTF-8 si lo es; los CSV de algunos bancos vienen en Windows-1252.</summary>
+    private static string Decode(byte[] bytes)
+    {
+        try { return new UTF8Encoding(false, true).GetString(bytes); }
+        catch (DecoderFallbackException)
+        {
+            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+            return Encoding.GetEncoding(1252).GetString(bytes);
+        }
+    }
+
+    private AccountId? Selected => _format == ImportFormat.Generic && _account is { } a ? new AccountId(a) : null;
+
+    private async Task Analyze()
+    {
+        if (_csv is null || _busy) return;
+        _busy = true;
+        _result = null;
+        var result = await Preview.HandleAsync(new PreviewImportCommand(_csv, _format, Selected));
+        _busy = false;
+
+        if (result.IsFailure) { _preview = null; Snackbar.Add(result.Error!.Message, Severity.Error); return; }
+        _preview = result.Value;
+    }
+
+    private async Task Run()
+    {
+        if (_csv is null || _busy) return;
+        _busy = true;
+        var result = await Importer.HandleAsync(new ImportTransactionsCommand(_csv, _format, Selected));
+        _busy = false;
+
+        if (result.IsFailure) { Snackbar.Add(result.Error!.Message, Severity.Error); return; }
+        _result = result.Value;
+        _preview = null;
+        Events.NotifyDataChanged();
+        Snackbar.Add($"{_result.Imported} movimientos importados.", Severity.Success);
+    }
+}

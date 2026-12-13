@@ -1,0 +1,111 @@
+@page "/usuarios"
+@using Contabot.Application.Users
+@inject IUserDirectory Directory
+@inject ICommandHandler<DeleteUserCommand, string> Delete
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject UserSession Session
+
+<PageTitle>Usuarios · Contabot</PageTitle>
+
+<div class="ph">
+    <h1>Usuarios</h1>
+    @if (Session.IsAdmin)
+    {
+        <div class="tools"><button class="btn" type="button" @onclick="NewUser"><Ico Name="plus" Size="16" /> Nuevo usuario</button></div>
+    }
+</div>
+
+@if (!Session.IsAdmin)
+{
+    <div class="note edge">Solo un administrador puede gestionar usuarios.</div>
+}
+else if (_users is null)
+{
+    <Skeleton />
+}
+else
+{
+    <p class="intro">Quien vive contigo puede usar Contabot con su propio acceso. Aquí decides qué puede hacer cada persona; no hay registro abierto.</p>
+
+    <section class="tbl" aria-label="Usuarios">
+        <div class="th us"><span>Persona</span><span>Correo</span><span>Rol</span><span></span></div>
+        @foreach (var u in _users)
+        {
+            var user = u;
+            var me = user.Id == Session.UserId;
+            <div class="td us">
+                <div class="who-cell">
+                    <span class="avatar">@Initial(user)</span>
+                    <span class="nm">@user.DisplayName @if (me) { <span class="pill you">tú</span> }</span>
+                </div>
+                <span class="c-x muted">@user.Email</span>
+                <span><span class="pill @(user.Role == AppRole.Admin ? "role-admin" : null)">@AppRoles.Label(user.Role)</span></span>
+                <div class="acts">
+                    <button class="btn btn-sm ghost" type="button" @onclick="() => ChangeRole(user)">Rol</button>
+                    <button class="btn btn-sm ghost" type="button" @onclick="() => ResetPassword(user)">Contraseña</button>
+                    @if (!me)
+                    {
+                        <button class="btn btn-sm text danger" type="button" @onclick="() => Remove(user)">Eliminar</button>
+                    }
+                </div>
+            </div>
+        }
+    </section>
+
+    <div class="box">
+        <h2>Qué puede hacer cada rol</h2>
+        <div class="roles">
+            @foreach (var role in Enum.GetValues<AppRole>().OrderByDescending(r => r))
+            {
+                <div class="role-opt info"><span><b>@AppRoles.Label(role)</b><span>@AppRoles.Description(role)</span></span></div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<UserDto>? _users;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.LoadAsync();
+        if (Session.IsAdmin) _users = await Directory.ListAsync();
+    }
+
+    private static string Initial(UserDto u) => u.DisplayName.Length > 0 ? u.DisplayName[..1].ToUpperInvariant() : "?";
+
+    private async Task Reload() => _users = await Directory.ListAsync();
+
+    private async Task NewUser()
+    {
+        var dialog = await DialogService.ShowAsync<UserDialog>("Nuevo usuario", new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseOnEscapeKey = true });
+        if (await dialog.Result is { Canceled: false }) await Reload();
+    }
+
+    private async Task ChangeRole(UserDto user)
+    {
+        var parameters = new DialogParameters<RoleDialog> { { x => x.User, user } };
+        var dialog = await DialogService.ShowAsync<RoleDialog>("Cambiar rol", parameters, new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseOnEscapeKey = true });
+        if (await dialog.Result is { Canceled: false }) await Reload();
+    }
+
+    private async Task ResetPassword(UserDto user)
+    {
+        var parameters = new DialogParameters<PasswordDialog> { { x => x.User, user } };
+        await (await DialogService.ShowAsync<PasswordDialog>("Cambiar contraseña", parameters, new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseOnEscapeKey = true })).Result;
+    }
+
+    private async Task Remove(UserDto user)
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync("Eliminar usuario",
+            $"¿Eliminar a «{user.DisplayName}»? Perderá el acceso de inmediato. Los movimientos y cuentas del hogar no se borran.",
+            yesText: "Eliminar", cancelText: "Cancelar");
+        if (confirmed != true) return;
+
+        var result = await Delete.HandleAsync(new DeleteUserCommand(user.Id));
+        if (result.IsFailure) { Snackbar.Add(result.Error!.Message, Severity.Error); return; }
+        Snackbar.Add("Usuario eliminado.", Severity.Success);
+        await Reload();
+    }
+}

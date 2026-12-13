@@ -8,8 +8,10 @@
 
 <PageTitle>Configuración inicial · Contabot</PageTitle>
 
-<h1 class="auth-title">Crea tu acceso</h1>
-<p class="auth-hint">Esta pantalla solo aparece una vez. Después, nadie más podrá registrarse desde fuera.</p>
+<SetupSteps Current="1" />
+
+<h1 class="auth-title">Bienvenido a Contabot</h1>
+<p class="auth-hint">Crea tu acceso de administrador. Después elegirás tu moneda y añadirás tus primeras cuentas: son dos minutos.</p>
 
 <EditForm Model="Input!" FormName="setup" OnValidSubmit="Create" method="post" class="auth-form">
     <DataAnnotationsValidator />
@@ -19,20 +21,30 @@
         <div class="auth-error" role="alert">@_error</div>
     }
 
+    <label for="name">¿Cómo te llamamos?</label>
+    <InputText id="name" @bind-Value="Input!.DisplayName" autocomplete="name" placeholder="Tu nombre" maxlength="60" autofocus />
+    <ValidationMessage For="() => Input!.DisplayName" class="auth-field-error" />
+
     <label for="email">Correo</label>
-    <InputText id="email" @bind-Value="Input!.Email" type="email" autocomplete="username" autofocus />
+    <InputText id="email" @bind-Value="Input!.Email" type="email" autocomplete="username" placeholder="tu@correo.com" />
     <ValidationMessage For="() => Input!.Email" class="auth-field-error" />
 
-    <label for="password">Contraseña <small>(mínimo 10 caracteres)</small></label>
-    <InputText id="password" @bind-Value="Input!.Password" type="password" autocomplete="new-password" />
+    <label for="password">Contraseña <small>· mínimo 10 caracteres; una frase larga vale más que símbolos raros</small></label>
+    <PasswordField Id="password" Strength Length="@Input!.Password.Length">
+        <InputText id="password" @bind-Value="Input!.Password" type="password" autocomplete="new-password" data-strength="password-meter" />
+    </PasswordField>
     <ValidationMessage For="() => Input!.Password" class="auth-field-error" />
 
     <label for="confirm">Repite la contraseña</label>
-    <InputText id="confirm" @bind-Value="Input!.Confirm" type="password" autocomplete="new-password" />
+    <PasswordField Id="confirm">
+        <InputText id="confirm" @bind-Value="Input!.Confirm" type="password" autocomplete="new-password" />
+    </PasswordField>
     <ValidationMessage For="() => Input!.Confirm" class="auth-field-error" />
 
-    <button type="submit" class="auth-button">Crear y entrar</button>
+    <button type="submit" class="auth-button">Continuar <Ico Name="arrow" Size="18" /></button>
 </EditForm>
+
+<p class="auth-fine">Esta pantalla solo aparece una vez. Después, otras personas se añaden desde Usuarios, sin registro abierto.</p>
 
 @code {
     [SupplyParameterFromForm] private SetupInput? Input { get; set; }
@@ -48,7 +60,7 @@
 
     private async Task Create()
     {
-        var result = await UserSetup.CreateFirstUserAsync(Input!.Email, Input.Password);
+        var result = await UserSetup.CreateFirstUserAsync(Input!.DisplayName, Input.Email, Input.Password);
         if (result.IsFailure)
         {
             _error = result.Error!.Message;
@@ -56,11 +68,15 @@
         }
 
         await SignInManager.PasswordSignInAsync(Input.Email.Trim(), Input.Password, isPersistent: true, lockoutOnFailure: false);
-        Navigation.NavigateTo("/", forceLoad: true);
+        Navigation.NavigateTo("/bienvenida", forceLoad: true);
     }
 
     private sealed class SetupInput
     {
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Dinos cómo llamarte.")]
+        [System.ComponentModel.DataAnnotations.StringLength(60, ErrorMessage = "Máximo 60 caracteres.")]
+        public string DisplayName { get; set; } = string.Empty;
+
         [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Indica tu correo.")]
         [System.ComponentModel.DataAnnotations.EmailAddress(ErrorMessage = "El correo no es válido.")]
         public string Email { get; set; } = string.Empty;

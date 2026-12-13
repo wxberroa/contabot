@@ -92,7 +92,26 @@ builder.Services.AddRateLimiter(o =>
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1) })
             : RateLimitPartition.GetNoLimiter("no-token")));
 });
+if (builder.Configuration.GetValue("Hosting:ForwardedHeaders", false))
+    builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(o =>
+    {
+        o.ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor
+            | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto
+            | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedHost;
+        // El proxy suele vivir en otra red de Docker: se confía en cualquier origen, por eso solo con la opción activa
+        // y con Contabot accesible únicamente a través del proxy.
+        o.KnownIPNetworks.Clear();
+        o.KnownProxies.Clear();
+    });
 builder.Services.AddScoped<AppEvents>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<SystemActorFlag>();
+builder.Services.AddScoped<ICurrentActor, CurrentActor>();
+builder.Services.AddScoped<UserSession>();
+builder.Services.AddSingleton<OnboardingGate>();
+// Tras cambiar el rol de alguien o su contraseña, su sesión se invalida en como mucho un minuto.
+builder.Services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.FromMinutes(1));
+builder.Services.AddHostedService<RecurringWorker>();
 
 var app = builder.Build();
 
@@ -103,11 +122,20 @@ if (builder.Configuration.GetValue("Database:MigrateOnStartup", true))
     await db.Database.MigrateAsync();
     await DbSeeder.SeedAsync(db);
     await scope.ServiceProvider.GetRequiredService<AppIdentityDbContext>().Database.MigrateAsync();
+    await IdentitySeeder.SeedAsync(scope.ServiceProvider);
+    await OnboardingSeeder.SeedAsync(scope.ServiceProvider,
+        usersExist: !await scope.ServiceProvider.GetRequiredService<IUserSetup>().IsSetupRequiredAsync());
 }
 
 // Símbolos y decimales de las monedas para toda la interfaz.
 await using (var scope = app.Services.CreateAsyncScope())
     Fmt.Load(await scope.ServiceProvider.GetRequiredService<ICurrencyQueries>().ListAsync());
+
+// Detrás de un proxy inverso con HTTPS (Cloudflare Tunnel, Caddy, Traefik, nginx…) hay que confiar en sus cabeceras
+// X-Forwarded-*; si no, Contabot cree que habla en http://interno y genera enlaces/QR y cookies equivocados.
+// Solo se activa por configuración: confiar en esas cabeceras sin proxy delante permitiría falsearlas.
+if (builder.Configuration.GetValue("Hosting:ForwardedHeaders", false))
+    app.UseForwardedHeaders();
 
 if (!app.Environment.IsDevelopment())
 {
@@ -123,6 +151,7 @@ if (builder.Configuration.GetValue("Hosting:HttpsRedirection", true))
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<OnboardingRedirectMiddleware>();
 app.UseAntiforgery();
 
 app.MapStaticAssets().AllowAnonymous();

@@ -1,0 +1,160 @@
+@* Corregir una cuenta: nombre, entidad, número, saldo inicial (y su fecha) y las condiciones de tarjeta/préstamo. *@
+@using Contabot.Application.Accounts
+@inject ICommandHandler<EditAccountCommand, AccountId> Edit
+@inject ICommandHandler<SetAccountActiveCommand, AccountId> SetActive
+@inject IInstitutionQueries InstitutionQueries
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject TimeProvider Clock
+
+<MudDialog>
+    <DialogContent>
+        <div class="rcpt-head"><span>@Account.Name</span><span class="sub inline">@Fmt.Kind(Account.Kind) · @Account.Currency</span></div>
+
+        <div class="field">
+            <label for="x-name">Nombre</label>
+            <input id="x-name" class="in" type="text" maxlength="80" @bind="_name" @bind:event="oninput" />
+        </div>
+        <InstitutionPicker Choice="_institution" Items="_institutions" Prefix="x" />
+        @if (Fmt.NumberLabel(Account.Kind) is { } numberLabel)
+        {
+            <div class="field">
+                <label for="x-num">@numberLabel</label>
+                <input id="x-num" class="in mono" type="text" autocomplete="off" maxlength="@(Account.Kind == AccountKind.CreditCard ? 4 : Domain.Accounts.Account.MaxAccountNumberLength)"
+                       inputmode="@(Account.Kind == AccountKind.CreditCard ? "numeric" : "text")" placeholder="Opcional" @bind="_number" @bind:event="oninput" />
+            </div>
+        }
+
+        <div class="field">
+            <label for="x-open">@(IsDebt ? "Deuda inicial" : "Saldo inicial")</label>
+            <input id="x-open" class="in" type="text" inputmode="decimal" autocomplete="off" @bind="_openingText" @bind:event="oninput" />
+        </div>
+        <div class="field">
+            <label for="x-date">A fecha de</label>
+            <input id="x-date" class="in" type="date" max="@Today.ToString("yyyy-MM-dd")" @bind="_openingDate" />
+            <span class="sub hint">Es el punto de partida: los movimientos suman o restan desde este día. Si cambias el saldo, el actual se recalcula.</span>
+        </div>
+
+        @if (Account.Kind == AccountKind.CreditCard)
+        {
+            <div class="field"><label for="x-lim">Límite</label><input id="x-lim" class="in" type="text" inputmode="decimal" autocomplete="off" @bind="_limitText" @bind:event="oninput" /></div>
+            <div class="field"><label for="x-st">Día de corte</label><input id="x-st" class="in" type="number" min="1" max="31" @bind="_statementDay" @bind:event="oninput" /></div>
+            <div class="field">
+                <label for="x-grace">Días para pagar</label>
+                <input id="x-grace" class="in" type="number" min="1" max="@CreditCardTerms.MaxGraceDays" @bind="_graceDays" @bind:event="oninput" />
+                <span class="sub hint">Días que da el banco desde el corte hasta la fecha límite de pago (suelen ser 20-25).</span>
+            </div>
+        }
+        else if (Account.Kind is AccountKind.Loan or AccountKind.Mortgage)
+        {
+            <div class="field"><label for="x-fee">Cuota mensual</label><input id="x-fee" class="in" type="text" inputmode="decimal" autocomplete="off" @bind="_feeText" @bind:event="oninput" /></div>
+            <div class="field"><label for="x-term">Plazo (meses)</label><input id="x-term" class="in" type="number" min="1" @bind="_termMonths" @bind:event="oninput" /></div>
+            <div class="field"><label for="x-rate">Interés anual %</label><input id="x-rate" class="in" type="text" inputmode="decimal" autocomplete="off" @bind="_rateText" @bind:event="oninput" /></div>
+        }
+
+        <div class="note">
+            @if (Account.IsActive)
+            {
+                <span>Si ya no la usas, ciérrala: deja de salir en el Resumen y al registrar movimientos. El historial se conserva.</span>
+                <div><button class="btn btn-sm text danger" type="button" @onclick="() => Toggle(false)">Cerrar cuenta</button></div>
+            }
+            else
+            {
+                <span>Esta cuenta está cerrada: no sale en el Resumen ni en los formularios.</span>
+                <div><button class="btn btn-sm text" type="button" @onclick="() => Toggle(true)">Reabrir cuenta</button></div>
+            }
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <div class="dlg-actions">
+            <button class="btn ghost" type="button" @onclick="() => Dialog.Cancel()">Cancelar</button>
+            <button class="btn" type="button" @onclick="Save" disabled="@_saving">Guardar</button>
+        </div>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public AccountDto Account { get; set; } = default!;
+
+    private static readonly System.Globalization.CultureInfo Es = System.Globalization.CultureInfo.GetCultureInfo("es-ES");
+
+    private readonly InstitutionPicker.InstitutionChoice _institution = new();
+    private IReadOnlyList<InstitutionDto> _institutions = [];
+    private string _name = string.Empty;
+    private string? _number, _openingText, _limitText, _feeText, _rateText;
+    private DateOnly? _openingDate;
+    private int _statementDay = 1, _graceDays = CreditCardTerms.TypicalGraceDays;
+    private int? _termMonths;
+    private bool _saving;
+
+    private bool IsDebt => Account.Group == AccountGroup.Liability;
+    private DateOnly Today => DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _name = Account.Name;
+        _institution.Id = Account.InstitutionId?.Value;
+        _number = Account.AccountNumber;
+        _openingText = Math.Abs(Account.OpeningBalance).ToString("0.00", Es); // las deudas se escriben en positivo, como al crearlas
+        _openingDate = Account.OpeningDate;
+        _limitText = Account.CreditLimit?.ToString("0.##", Es);
+        _statementDay = Account.StatementDay ?? 1;
+        _graceDays = Account.GraceDays ?? CreditCardTerms.TypicalGraceDays;
+        _feeText = Account.MonthlyPayment?.ToString("0.##", Es);
+        _termMonths = Account.TermMonths;
+        _rateText = Account.AnnualRate?.ToString("0.####", Es);
+        _institutions = await InstitutionQueries.ListAsync(); // una consulta cada vez: ver InstitutionPicker
+    }
+
+    private static bool TryOptional(string? text, out decimal? value)
+    {
+        value = null;
+        if (string.IsNullOrWhiteSpace(text)) return true;
+        if (!Fmt.TryParseAmount(text, out var parsed)) return false;
+        value = parsed;
+        return true;
+    }
+
+    private async Task Save()
+    {
+        if (string.IsNullOrWhiteSpace(_openingText) || !TryOptional(_openingText, out var opening) || opening is null
+            || !TryOptional(_limitText, out var limit) || !TryOptional(_feeText, out var fee) || !TryOptional(_rateText, out var rate))
+        {
+            Snackbar.Add("Revisa los importes: usa solo números, por ejemplo 1250,50.", Severity.Warning);
+            return;
+        }
+        if (_institution.IsNew && _institution.NameToCreate is null)
+        {
+            Snackbar.Add("Escribe el nombre de la nueva entidad o elige «Sin entidad».", Severity.Warning);
+            return;
+        }
+
+        _saving = true;
+        var result = await Edit.HandleAsync(new EditAccountCommand(
+            Account.Id, _name, opening.Value, _openingDate, Fmt.NumberLabel(Account.Kind) is null ? null : _number,
+            limit, _statementDay, _graceDays, fee, _termMonths, rate,
+            _institution.ExistingId, _institution.NameToCreate));
+        _saving = false;
+
+        if (result.IsFailure) { Snackbar.Add(result.Error!.Message, Severity.Error); return; }
+        Snackbar.Add("Cuenta actualizada.", Severity.Success);
+        Dialog.Close(DialogResult.Ok(true));
+    }
+
+    private async Task Toggle(bool active)
+    {
+        if (!active)
+        {
+            var confirmed = await DialogService.ShowMessageBoxAsync("Cerrar cuenta",
+                $"¿Cerrar «{Account.Name}»? Dejará de salir en el Resumen y no podrás elegirla en nuevos movimientos.",
+                yesText: "Cerrar", cancelText: "Cancelar");
+            if (confirmed != true) return;
+        }
+
+        var result = await SetActive.HandleAsync(new SetAccountActiveCommand(Account.Id, active));
+        if (result.IsFailure) { Snackbar.Add(result.Error!.Message, Severity.Error); return; }
+        Snackbar.Add(active ? "Cuenta reabierta." : "Cuenta cerrada.", Severity.Success);
+        Dialog.Close(DialogResult.Ok(true));
+    }
+}

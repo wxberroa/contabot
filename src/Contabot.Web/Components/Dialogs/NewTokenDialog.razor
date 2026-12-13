@@ -3,6 +3,7 @@
 @inject ICommandHandler<IssueApiTokenCommand, IssuedApiTokenResult> Issue
 @inject IDialogService DialogService
 @inject ISnackbar Snackbar
+@inject UserSession Session
 
 <MudDialog>
     <DialogContent>
@@ -15,7 +16,10 @@
                 <label for="t-preset">Perfil</label>
                 <select id="t-preset" class="in" value="@_preset" @onchange="OnPreset">
                     <option value="read">Solo lectura</option>
-                    <option value="auto">Automatización (lee y crea)</option>
+                    @if (Allowed.Contains(ApiScope.TransactionsWrite))
+                    {
+                        <option value="auto">Automatización (lee y crea)</option>
+                    }
                     <option value="custom">Personalizado</option>
                 </select>
             </div>
@@ -25,9 +29,10 @@
                     @foreach (var scope in Enum.GetValues<ApiScope>())
                     {
                         var current = scope;
-                        <label class="check">
-                            <input type="checkbox" checked="@_scopes.Contains(current)" @onchange="e => Toggle(current, e.Value is true)" />
-                            <span>@ApiScopeNames.Describe(current)<span class="sub mono">@ApiScopeNames.Of(current)</span></span>
+                        var allowed = Allowed.Contains(current);
+                        <label class="check @(allowed ? null : "off")">
+                            <input type="checkbox" checked="@_scopes.Contains(current)" disabled="@(!allowed)" @onchange="e => Toggle(current, e.Value is true)" />
+                            <span>@ApiScopeNames.Describe(current)<span class="sub mono">@ApiScopeNames.Of(current)@(allowed ? null : " · no disponible con tu rol")</span></span>
                         </label>
                     }
                 </div>
@@ -58,13 +63,14 @@
 
 @code {
     [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
-    [Parameter, EditorRequired] public string OwnerId { get; set; } = string.Empty;
 
     private string _name = string.Empty;
     private string _preset = "read";
     private int? _days = 90;
     private bool _saving;
     private readonly HashSet<ApiScope> _scopes = [ApiScope.AccountsRead, ApiScope.CategoriesRead, ApiScope.TransactionsRead];
+
+    private IReadOnlyList<ApiScope> Allowed => ApiScopePolicy.AllowedFor(Session.Role);
 
     private void OnPreset(ChangeEventArgs e) => ApplyPreset(e.Value?.ToString() ?? "custom");
 
@@ -77,12 +83,12 @@
 
         _scopes.Clear();
         _scopes.UnionWith([ApiScope.AccountsRead, ApiScope.CategoriesRead, ApiScope.TransactionsRead]);
-        if (preset == "auto") _scopes.Add(ApiScope.TransactionsWrite);
+        if (preset == "auto" && Allowed.Contains(ApiScope.TransactionsWrite)) _scopes.Add(ApiScope.TransactionsWrite);
     }
 
     private void Toggle(ApiScope scope, bool on)
     {
-        if (on) _scopes.Add(scope); else _scopes.Remove(scope);
+        if (on && Allowed.Contains(scope)) _scopes.Add(scope); else _scopes.Remove(scope);
         _preset = "custom";
     }
 
@@ -90,7 +96,7 @@
     {
         _saving = true;
         var result = await Issue.HandleAsync(new IssueApiTokenCommand(
-            OwnerId, _name, _scopes.Select(ApiScopeNames.Of).ToList(), _days));
+            _name, _scopes.Select(ApiScopeNames.Of).ToList(), _days));
         _saving = false;
 
         if (result.IsFailure)

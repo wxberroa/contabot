@@ -1,4 +1,5 @@
 using Contabot.Domain.Accounts;
+using Contabot.Domain.Categories;
 using Contabot.Domain.SharedKernel;
 using Contabot.Domain.Transactions;
 using static Contabot.Tests.Domain.TestData;
@@ -57,5 +58,61 @@ public class TransactionTests
 
         tx.ClearDomainEvents();
         Assert.Empty(tx.DomainEvents);
+    }
+
+    [Fact]
+    public void No_se_admiten_movimientos_anteriores_a_la_apertura_de_una_cuenta_propia()
+    {
+        var opened = new DateOnly(2026, 12, 10);
+        var account = Account.Open("Corriente", AccountKind.Checking, Currency.Eur, Eur(100m), openingDate: opened);
+
+        var ex = Assert.Throws<DomainException>(() => Transaction.Record(opened.AddDays(-1), "x", Eur(5m), account, _shop));
+        Assert.Contains("10/12/2026", ex.Message);
+        Assert.Throws<DomainException>(() => Transaction.Record(opened.AddDays(-1), "x", Eur(5m), _salary, account));
+        Assert.Throws<DomainException>(() => Transaction.Record(opened.AddDays(-1), "x", Eur(5m), _a, account)); // transferencia: cuenta nueva como destino
+
+        // El mismo día de apertura y posteriores sí; los comercios y fuentes (sin fecha) no restringen nada.
+        Assert.NotNull(Transaction.Record(opened, "x", Eur(5m), account, _shop));
+        Assert.NotNull(Transaction.Record(opened.AddDays(3), "x", Eur(5m), account, _shop));
+    }
+
+    [Fact]
+    public void Sin_fecha_de_apertura_no_hay_restriccion()
+    {
+        Assert.Null(_a.OpeningDate);
+        Assert.NotNull(Transaction.Record(new DateOnly(2000, 1, 1), "x", Eur(5m), _a, _shop));
+    }
+
+    [Fact]
+    public void Corregir_un_movimiento_respeta_las_mismas_reglas_que_crearlo()
+    {
+        var expense = Transaction.Record(Day, "Compra", Eur(20m), _a, _shop);
+        var otherShop = External("Otra tienda", AccountKind.Expense);
+        var groceries = CategoryId.New();
+
+        expense.Amend(Day.AddDays(2), Eur(35.5m), "Ferretería", groceries, _b, otherShop);
+
+        Assert.Equal(Day.AddDays(2), expense.Date);
+        Assert.Equal(35.5m, expense.Amount.Amount);
+        Assert.Equal("Ferretería", expense.Description);
+        Assert.Equal(groceries, expense.CategoryId);
+        Assert.Equal(_b.Id, expense.SourceAccountId);
+        Assert.Equal(otherShop.Id, expense.DestinationAccountId);
+        Assert.Equal(TransactionType.Expense, expense.Type);
+
+        Assert.Throws<DomainException>(() => expense.Amend(Day, Eur(0m), null, null, _a, _shop));          // importe
+        Assert.Throws<DomainException>(() => expense.Amend(Day, Eur(5m), null, null, _a, _a));              // mismas cuentas
+        Assert.Throws<DomainException>(() => expense.Amend(Day, Eur(5m), null, null, _a, _b));              // cambiaría el tipo
+        Assert.Throws<DomainException>(() => expense.Amend(Day, Money.Of(5m, Currency.Of("USD")), null, null, _a, _shop)); // moneda
+    }
+
+    [Fact]
+    public void Corregir_la_fecha_no_puede_dejar_el_movimiento_antes_de_la_apertura()
+    {
+        var account = Account.Open("Corriente", AccountKind.Checking, Currency.Eur, Eur(100m), openingDate: new DateOnly(2026, 12, 10));
+        var expense = Transaction.Record(new DateOnly(2026, 12, 12), "x", Eur(5m), account, _shop);
+
+        Assert.Throws<DomainException>(() => expense.Amend(new DateOnly(2026, 12, 9), Eur(5m), "x", null, account, _shop));
+        Assert.Equal(new DateOnly(2026, 12, 12), expense.Date);
     }
 }

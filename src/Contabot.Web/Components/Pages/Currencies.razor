@@ -6,12 +6,13 @@
 @inject IDialogService DialogService
 @inject ISnackbar Snackbar
 @inject AppEvents Events
+@inject UserSession Session
 
 <PageTitle>Monedas · Contabot</PageTitle>
 
 <div class="ph">
     <h1>Monedas</h1>
-    <div class="tools"><button class="btn" type="button" @onclick="OpenNew"><Ico Name="plus" Size="16" /> Nueva moneda</button></div>
+    <div class="tools">@if (Session.IsAdmin) { <button class="btn" type="button" @onclick="OpenNew"><Ico Name="plus" Size="16" /> Nueva moneda</button> }</div>
 </div>
 <p class="intro">
     Catálogo de divisas (ISO 4217). Solo las activas se ofrecen al abrir una cuenta. La predeterminada es la del patrimonio

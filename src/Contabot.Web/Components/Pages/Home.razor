@@ -4,11 +4,13 @@
 @inject TimeProvider Clock
 @inject AppEvents Events
 @inject IDialogService DialogService
+@inject UserSession Session
 
 <PageTitle>Resumen · Contabot</PageTitle>
 
 <div class="ph">
     <h1>Resumen <span class="sub inline">@MonthLabel</span></h1>
+    <div class="tools"><a class="btn text" href="estadisticas">Estadísticas</a><a class="btn text" href="presupuestos">Presupuestos</a><a class="btn text" href="recurrentes">Recurrentes</a><a class="btn text" href="importar">Importar</a></div>
 </div>
 
 @if (_summary is null)
@@ -71,7 +73,7 @@ else
             @if (_accounts.Count == 0)
             {
                 <div class="empty">Aún no tienes cuentas. Crea tu cuenta corriente para empezar.
-                    <div><button class="btn" type="button" @onclick="OpenAccount"><Ico Name="plus" Size="16" /> Nueva cuenta</button></div>
+                    @if (Session.CanWrite) { <div><button class="btn" type="button" @onclick="OpenAccount"><Ico Name="plus" Size="16" /> Nueva cuenta</button></div> }
                 </div>
             }
             else

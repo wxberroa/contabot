@@ -36,5 +36,7 @@ public interface ICategoryRepository
 {
     Task<Category?> GetAsync(CategoryId id, CancellationToken ct = default);
     Task<bool> ExistsAsync(string name, CancellationToken ct = default);
+    /// <summary>Por nombre, sin distinguir mayúsculas.</summary>
+    Task<Category?> FindByNameAsync(string name, CancellationToken ct = default);
     void Add(Category category);
 }

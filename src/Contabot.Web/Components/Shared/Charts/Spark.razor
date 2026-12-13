@@ -1,0 +1,20 @@
+@* Mini-tendencia sin ejes: solo la forma (el último punto, marcado, es el periodo más reciente). *@
+@{
+    var min = Values.DefaultIfEmpty(0).Min();
+    var max = Values.DefaultIfEmpty(0).Max();
+    var span = max - min == 0 ? 1 : max - min;
+    double X(int i) => 3 + (Width - 6.0) * (Values.Count <= 1 ? 0.5 : (double)i / (Values.Count - 1));
+    double Y(decimal v) => 3 + (Height - 6.0) * (1 - (double)((v - min) / span));
+    var points = string.Join(" ", Values.Select((v, i) => $"{ChartMath.F(X(i))},{ChartMath.F(Y(v))}"));
+}
+<svg class="spark" width="@Width" height="@Height" viewBox="0 0 @Width @Height" role="img" aria-label="@Label">
+    @if (Values.Count > 1) { <polyline points="@points" /> }
+    @if (Values.Count > 0) { <circle cx="@ChartMath.F(X(Values.Count - 1))" cy="@ChartMath.F(Y(Values[^1]))" r="3" /> }
+</svg>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<decimal> Values { get; set; } = [];
+    [Parameter] public int Width { get; set; } = 84;
+    [Parameter] public int Height { get; set; } = 24;
+    [Parameter] public string Label { get; set; } = "Tendencia";
+}

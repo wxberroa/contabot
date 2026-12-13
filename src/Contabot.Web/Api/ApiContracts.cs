@@ -39,3 +39,15 @@ public sealed record CreateTransactionRequest(
     string? Description = null, string? Payee = null, Guid? TargetAccountId = null, Guid? CategoryId = null);
 
 public sealed record CreatedTransaction(Guid Id, [property: JsonPropertyName("replayed")] bool Replayed);
+
+/// <summary>
+/// Un pago detectado en el móvil. <c>amount</c> siempre en positivo. La cuenta se indica con <c>accountId</c> o, si solo
+/// se conoce la tarjeta, con <c>cardLast4</c> (el servidor busca entre tus cuentas activas).
+/// </summary>
+/// <param name="Merchant">Comercio tal como llega en la notificación.</param>
+/// <param name="OccurredAt">Cuándo ocurrió, con la zona horaria del dispositivo; sin valor, hoy.</param>
+/// <param name="Currency">Opcional: si se indica, debe coincidir con la divisa de la cuenta.</param>
+/// <param name="Direction">expense (por defecto) o income (devoluciones, cobros).</param>
+public sealed record IngestPaymentRequest(
+    decimal Amount, string Merchant, string? CardLast4 = null, Guid? AccountId = null,
+    DateTimeOffset? OccurredAt = null, string? Currency = null, string? Direction = null);

@@ -1,0 +1,292 @@
+@page "/estadisticas"
+@implements IDisposable
+@inject IStatsQueries Queries
+@inject TimeProvider Clock
+@inject AppEvents Events
+
+<PageTitle>Estadísticas · Contabot</PageTitle>
+
+<div class="ph">
+    <h1>Estadísticas <span class="sub inline">@Subtitle</span></h1>
+</div>
+
+<div class="chips" role="group" aria-label="Periodo">
+    <span class="chips-lbl">Periodo</span>
+    @foreach (var m in new[] { 3, 6, 12 })
+    {
+        var months = m;
+        <button type="button" class="chip @(months == _months ? "on" : null)" aria-pressed="@(months == _months)" @onclick="() => SelectMonths(months)">@months meses</button>
+    }
+    @if (_report is { CurrenciesInUse.Count: > 1 } multi)
+    {
+        <span class="chips-lbl st-gap">Ver en</span>
+        @foreach (var code in multi.CurrenciesInUse)
+        {
+            var c = code;
+            <button type="button" class="chip @(c == multi.Currency ? "on" : null)" aria-pressed="@(c == multi.Currency)" @onclick="() => SelectCurrency(c)">@Fmt.Symbol(c) · @c</button>
+        }
+    }
+</div>
+
+@if (_report is null)
+{
+    <Skeleton />
+}
+else if (!_report.HasData)
+{
+    <div class="empty edge st-empty">
+        <Ico Name="chart" Size="28" />
+        <p>Aún no hay gastos ni ingresos que analizar en @_report.Currency.</p>
+        <p class="sub">Registra tus movimientos o importa un archivo y aquí verás tendencias, hacia dónde se va tu dinero y tus microgastos.</p>
+        <div><a class="btn" href="movimientos"><Ico Name="swap" Size="16" /> Ver movimientos</a> <a class="btn text" href="importar">Importar</a></div>
+    </div>
+}
+else
+{
+    var r = _report;
+    var cur = r.Currency;
+    var saved = r.AvgIncome - r.AvgExpenses;
+    var labels = r.Series.Select(s => ChartMath.MonthLabel(s.Month)).ToList();
+    var longs = r.Series.Select(s => ChartMath.MonthLong(s.Month)).ToList();
+    var last = r.Series[^1].InProgress;
+    Func<decimal, string> money = v => Fmt.Money(v, cur);
+    // Un mes sin terminar aún no tiene sus ingresos (la nómina puede caer el 27): su «ahorro» sería engañoso.
+    var netSeries = r.Series.Where(s => !s.InProgress).ToList() is { Count: > 0 } done ? done : r.Series;
+
+    @if (r.Provisional)
+    {
+        <div class="note edge gap">Solo hay datos del mes en curso: las medias son de este mes y cambiarán según lo termines. Con un mes completo ya se compara contra el periodo anterior.</div>
+    }
+
+    <section class="strip" aria-label="Indicadores del periodo">
+        <div class="cell hero">
+            <div class="lbl">@(saved >= 0 ? "Ahorras al mes" : "Te faltan al mes")</div>
+            <div class="val hero mono">@(saved > 0 ? "+" : null)@Fmt.Money(saved, cur)</div>
+            @if (r.SavingsRate is { } rate)
+            {
+                <span class="sub">@Math.Round(rate * 100, 0).ToString("0")&nbsp;% de lo que ingresas</span>
+                <div class="meter" role="img" aria-label="Parte de los ingresos que se ahorra">
+                    <i style="flex:@Flex(Math.Max(0, rate));background:var(--acc)"></i>
+                    <i style="flex:@Flex(Math.Max(0, 1 - rate));background:rgba(255,255,255,.22)"></i>
+                </div>
+            }
+            else { <span class="sub">Sin ingresos en el periodo</span> }
+        </div>
+        <div class="cell">
+            <div class="lbl">Ingreso medio</div>
+            <div class="val mono">@Fmt.Money(r.AvgIncome, cur)</div>
+            <span class="sub">al mes <Delta Change="r.IncomeChangePercent" UpIsGood="true" /></span>
+        </div>
+        <div class="cell">
+            <div class="lbl">Gasto medio</div>
+            <div class="val mono">@Fmt.Money(r.AvgExpenses, cur)</div>
+            <span class="sub">al mes <Delta Change="r.ExpensesChangePercent" UpIsGood="false" /></span>
+        </div>
+        <div class="cell last">
+            <div class="lbl">Patrimonio neto</div>
+            <div class="val mono @(r.NetWorth < 0 ? "neg" : null)">@Fmt.Money(r.NetWorth, cur)</div>
+            <span class="sub"><span class="mono @(r.NetWorthChange < 0 ? "neg" : "pos")">@(r.NetWorthChange > 0 ? "+" : null)@Fmt.Money(r.NetWorthChange, cur)</span> en el periodo</span>
+        </div>
+    </section>
+
+    @if (_insights.Count > 0)
+    {
+        <section class="pane st-pane" aria-labelledby="h-ins">
+            <div class="pane-h"><span class="lbl" id="h-ins">Lo que dicen tus números</span></div>
+            <div class="insights">
+                @foreach (var i in _insights)
+                {
+                    <article class="insight @i.Kind.ToString().ToLowerInvariant()">
+                        <span class="ic" aria-hidden="true">@(i.Kind == InsightKind.Good ? "✓" : i.Kind == InsightKind.Watch ? "!" : "i")</span>
+                        <div><h3>@i.Title</h3><p>@i.Detail</p></div>
+                    </article>
+                }
+            </div>
+        </section>
+    }
+
+    <section class="pane st-pane" aria-labelledby="h-flow">
+        <div class="pane-h"><span class="lbl" id="h-flow">Ingresos y gastos por mes</span><a href="movimientos">Ver movimientos</a></div>
+        <ColumnChart Title="Ingresos y gastos por mes" Labels="labels" LongLabels="longs" Format="money" LastInProgress="last"
+                     Series="@(new ChartSeries[] { new("Ingresos", r.Series.Select(s => s.Income).ToList(), "s-inc"), new("Gastos", r.Series.Select(s => s.Expenses).ToList(), "s-exp") })" />
+    </section>
+
+    <div class="cols st-cols">
+        <section class="pane" aria-labelledby="h-net">
+            <div class="pane-h"><span class="lbl" id="h-net">Ahorro neto por mes</span><span class="sub">@(netSeries.Count < r.Series.Count ? "meses completos" : "ingresos − gastos")</span></div>
+            <ColumnChart Title="Ahorro neto por mes" Labels="@netSeries.Select(s => ChartMath.MonthLabel(s.Month)).ToList()" LongLabels="@netSeries.Select(s => ChartMath.MonthLong(s.Month)).ToList()"
+                         Format="money" LastInProgress="@(netSeries.Count == r.Series.Count && last)" NegativeCss="s-exp"
+                         Series="@(new ChartSeries[] { new("Ahorro", netSeries.Select(s => s.Net).ToList(), "s-inc") })" />
+        </section>
+        <section class="pane" aria-labelledby="h-nw">
+            <div class="pane-h"><span class="lbl" id="h-nw">Patrimonio neto</span><span class="sub">al cierre de cada mes</span></div>
+            <LineChart Title="Patrimonio neto al cierre de cada mes" Name="Patrimonio" Labels="labels" LongLabels="longs" Format="money" Values="r.Series.Select(s => s.NetWorth).ToList()" />
+        </section>
+    </div>
+
+    <section class="pane st-pane" aria-labelledby="h-cat">
+        <div class="pane-h"><span class="lbl" id="h-cat">Dónde se va tu dinero</span><span class="sub">media mensual y cambio frente al periodo anterior</span></div>
+        @if (r.Categories.Count == 0)
+        {
+            <div class="empty">Aún no hay gastos en este periodo.</div>
+        }
+        else
+        {
+            var top = r.Categories.Max(c => c.Share);
+            <div class="catlist">
+                @foreach (var c in r.Categories)
+                {
+                    <div class="catrow">
+                        <span class="nm">@c.Name</span>
+                        <span class="mb" role="img" aria-label="@Pct(c.Share) del gasto"><i style="width:@Width(c.Share, top)%"></i></span>
+                        <span class="mono av">@Fmt.Money(c.AveragePerMonth, cur)<span class="sub">@Pct(c.Share) del gasto</span></span>
+                        <span class="dl"><Delta Change="c.ChangePercent" UpIsGood="false" /></span>
+                        <span class="sp"><Spark Values="c.Monthly" Label="@($"Tendencia mensual de {c.Name}")" /></span>
+                    </div>
+                }
+            </div>
+        }
+    </section>
+
+    var mi = r.Micro;
+    <div class="ph sub-h st-micro-h">
+        <div>
+            <h2>Microgastos <span class="sub inline">compras pequeñas que se repiten</span></h2>
+        </div>
+    </div>
+    <div class="chips" role="group" aria-label="Qué se considera microgasto">
+        <span class="chips-lbl">Hasta</span>
+        <button type="button" class="chip @(_threshold is null ? "on" : null)" aria-pressed="@(_threshold is null)" @onclick="() => SelectThreshold(null)">
+            Automático@(mi.ThresholdIsAuto ? " · " + Fmt.Money(mi.Threshold, cur) : null)
+        </button>
+        <label class="chip-in @(_threshold is not null ? "on" : null)">
+            <input class="in" type="number" inputmode="decimal" min="1" step="1" placeholder="Otro importe"
+                   aria-label="Importe máximo de un microgasto" value="@_thresholdText" @onchange="OnThreshold" />
+            <span>@Fmt.Symbol(cur)</span>
+        </label>
+    </div>
+
+    @if (mi.Count == 0)
+    {
+        <div class="empty edge">No hay compras de @Fmt.Money(mi.Threshold, cur) o menos en este periodo.</div>
+    }
+    else
+    {
+        <section class="strip micro-strip" aria-label="Resumen de microgastos">
+            <div class="cell">
+                <div class="lbl">Suman al mes</div>
+                <div class="val mono">@Fmt.Money(mi.MonthlyRate, cur)</div>
+                <span class="sub">@mi.Count compras de @Fmt.Money(mi.Threshold, cur) o menos</span>
+            </div>
+            <div class="cell">
+                <div class="lbl">A este ritmo, al año</div>
+                <div class="val mono neg">@Fmt.Money(mi.AnnualProjection, cur)</div>
+                <span class="sub">si nada cambia</span>
+            </div>
+            <div class="cell">
+                <div class="lbl">Peso en tus gastos</div>
+                <div class="val mono">@Pct(mi.ShareOfSpending)</div>
+                <span class="sub">del dinero, en el @Pct(mi.ShareOfMovements) de las compras</span>
+            </div>
+        </section>
+
+        <div class="cols st-cols">
+            <section class="pane" aria-labelledby="h-payee">
+                <div class="pane-h"><span class="lbl" id="h-payee">Los que más suman</span><span class="sub">comercios con 2 o más compras</span></div>
+                @if (mi.Payees.Count == 0)
+                {
+                    <div class="empty">Ningún comercio se repite todavía: son compras sueltas.</div>
+                }
+                else
+                {
+                    <div class="catlist">
+                        @foreach (var p in mi.Payees)
+                        {
+                            <div class="catrow payee">
+                                <span class="nm">@p.Name<span class="sub">@p.Category</span></span>
+                                <span class="mono av">@Fmt.Money(p.Total, cur)<span class="sub">@p.Count × @Fmt.Money(p.Average, cur)</span></span>
+                                <span class="dl mono yr"><span class="sub">al año</span>@Fmt.Money(p.AnnualProjection, cur)</span>
+                            </div>
+                        }
+                    </div>
+                }
+            </section>
+            <section class="pane" aria-labelledby="h-wd">
+                <div class="pane-h"><span class="lbl" id="h-wd">¿Qué días se te escapan?</span><span class="sub">microgastos por día de la semana</span></div>
+                <ColumnChart Title="Microgastos por día de la semana" Labels="WeekdayLabels" LongLabels="WeekdayLong" Format="money"
+                             Series="@(new ChartSeries[] { new("Microgastos", mi.Weekdays.Select(w => w.Total).ToList(), "s-exp") })" />
+                @if (mi.Categories.Count > 0)
+                {
+                    <div class="pane-h st-sub"><span class="lbl">Por categoría</span></div>
+                    <div class="chipcloud">
+                        @foreach (var c in mi.Categories)
+                        {
+                            <span class="tag">@c.Name <b class="mono">@Fmt.Money(c.Total, cur)</b><i>@c.Count</i></span>
+                        }
+                    </div>
+                }
+            </section>
+        </div>
+
+        <section class="pane st-pane" aria-labelledby="h-mm">
+            <div class="pane-h"><span class="lbl" id="h-mm">Microgastos por mes</span></div>
+            <ColumnChart Title="Microgastos por mes" Labels="labels" LongLabels="longs" Format="money" LastInProgress="last"
+                         Series="@(new ChartSeries[] { new("Microgastos", mi.MonthlyTotals, "s-exp") })" />
+        </section>
+    }
+}
+
+@code {
+    private static readonly string[] WeekdayLabels = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+    private static readonly string[] WeekdayLong = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+
+    private StatsReport? _report;
+    private IReadOnlyList<Insight> _insights = [];
+    private int _months = 6;
+    private string? _currency;
+    private decimal? _threshold;
+    private string? _thresholdText;
+
+    private string Subtitle => _report is { HasData: true } r && r.Series.Count > 0
+        ? $"{ChartMath.MonthLong(r.Series[0].Month)} – {ChartMath.MonthLong(r.Series[^1].Month)}" : string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Events.DataChanged += OnDataChanged;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        var today = DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
+        var report = await Queries.GetAsync(new StatsRequest(today, _months, _currency, _threshold));
+        _report = report;
+        _currency = report.Currency;
+        _insights = StatsInsights.Build(report, v => Fmt.Money(v, report.Currency));
+    }
+
+    private void OnDataChanged() => _ = InvokeAsync(async () => { await Load(); StateHasChanged(); });
+
+    private async Task SelectMonths(int months) { _months = months; await Load(); }
+    private async Task SelectCurrency(string code) { _currency = code; await Load(); }
+
+    private async Task SelectThreshold(decimal? value)
+    {
+        _threshold = value;
+        _thresholdText = value?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        await Load();
+    }
+
+    private async Task OnThreshold(ChangeEventArgs e)
+    {
+        var ok = decimal.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var v);
+        await SelectThreshold(ok && v > 0 ? v : null);
+    }
+
+    private static string Pct(decimal fraction) => $"{Math.Round(fraction * 100, 0):0}\u00A0%";
+    private static string Flex(decimal v) => ((double)v).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+    private static string Width(decimal value, decimal max) =>
+        (max <= 0 ? 0 : Math.Clamp((double)(value / max) * 100, 2, 100)).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+
+    public void Dispose() => Events.DataChanged -= OnDataChanged;
+}

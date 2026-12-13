@@ -7,6 +7,7 @@ public sealed record Error(string Code, string Message)
     public static Error NotFound(string message) => new("not_found", message);
     public static Error Conflict(string message) => new("conflict", message);
     public static Error Unauthorized() => new("unauthorized", "Credenciales no válidas.");
+    public static Error Forbidden(string message) => new("forbidden", message);
 }
 
 /// <summary>Resultado explícito: evita usar excepciones como flujo de control en la capa de aplicación.</summary>
