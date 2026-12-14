@@ -70,18 +70,23 @@ internal sealed class NotificationChannelConfiguration
     }
 }
 
-/// <summary>Preferencias y registro de recordatorios sobre la tabla de ajustes sueltos.</summary>
+/// <summary>Preferencias y registro de avisos sobre la tabla de ajustes sueltos.</summary>
 internal sealed class NotificationPreferences(ContabotDbContext db) : Application.Notifications.INotificationPreferences
 {
-    private const string Key = "notify.paymentReminders";
+    private static string KeyOf(Application.Notifications.NotificationType type) => $"notify.{type}";
 
-    public async Task<bool> PaymentRemindersEnabledAsync(CancellationToken ct = default) =>
-        await db.Settings.AsNoTracking().Where(s => s.Key == Key).Select(s => s.Value).FirstOrDefaultAsync(ct) != "0";
-
-    public async Task SetPaymentRemindersEnabledAsync(bool enabled, CancellationToken ct = default)
+    public async Task<bool> IsEnabledAsync(Application.Notifications.NotificationType type, CancellationToken ct = default)
     {
-        var setting = await db.Settings.FirstOrDefaultAsync(s => s.Key == Key, ct);
-        if (setting is null) db.Settings.Add(new AppSetting { Key = Key, Value = enabled ? "1" : "0" });
+        var key = KeyOf(type);
+        var value = await db.Settings.AsNoTracking().Where(s => s.Key == key).Select(s => s.Value).FirstOrDefaultAsync(ct);
+        return value is null ? Application.Notifications.NotificationTypes.DefaultEnabled(type) : value == "1";
+    }
+
+    public async Task SetEnabledAsync(Application.Notifications.NotificationType type, bool enabled, CancellationToken ct = default)
+    {
+        var key = KeyOf(type);
+        var setting = await db.Settings.FirstOrDefaultAsync(s => s.Key == key, ct);
+        if (setting is null) db.Settings.Add(new AppSetting { Key = key, Value = enabled ? "1" : "0" });
         else setting.Value = enabled ? "1" : "0";
         await db.SaveChangesAsync(ct);
     }
@@ -94,13 +99,14 @@ internal sealed class ReminderLog(ContabotDbContext db) : Application.Notificati
     public async Task<IReadOnlySet<string>> SentAsync(IReadOnlyCollection<string> keys, CancellationToken ct = default) =>
         (await db.Settings.AsNoTracking().Where(s => keys.Contains(s.Key)).Select(s => s.Key).ToListAsync(ct)).ToHashSet();
 
-    public async Task MarkSentAsync(IReadOnlyCollection<string> keys, DateOnly today, CancellationToken ct = default)
+    public async Task MarkSentAsync(IReadOnlyCollection<Application.Notifications.ReminderMark> marks, DateOnly today, CancellationToken ct = default)
     {
-        foreach (var key in keys) db.Settings.Add(new AppSetting { Key = key, Value = today.ToString("yyyy-MM-dd") });
+        foreach (var mark in marks)
+            db.Settings.Add(new AppSetting { Key = mark.Key, Value = mark.KeepUntil.ToString("yyyy-MM-dd") });
 
-        // Los avisos de hace más de una semana ya no sirven para evitar repeticiones.
-        var oldest = today.AddDays(-7).ToString("yyyy-MM-dd");
-        var stale = await db.Settings.Where(s => s.Key.StartsWith(Prefix) && string.Compare(s.Value, oldest) < 0).ToListAsync(ct);
+        // El valor es la fecha hasta la que hay que recordar el aviso; pasada, ya no hace falta.
+        var now = today.ToString("yyyy-MM-dd");
+        var stale = await db.Settings.Where(s => s.Key.StartsWith(Prefix) && string.Compare(s.Value, now) < 0).ToListAsync(ct);
         db.Settings.RemoveRange(stale);
         await db.SaveChangesAsync(ct);
     }

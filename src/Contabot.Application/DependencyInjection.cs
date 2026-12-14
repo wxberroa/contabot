@@ -25,6 +25,7 @@ public static class DependencyInjection
         }
 
         services.AddScoped<Notifications.INotifier, Notifications.Notifier>();
+        services.AddScoped<Notifications.PaymentSchedule>();
         return services;
     }
 

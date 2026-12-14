@@ -6,7 +6,7 @@
 @inject ICommandHandler<DeleteChannelCommand, NotificationChannelId> Delete
 @inject ICommandHandler<SetChannelEnabledCommand, NotificationChannelId> SetEnabled
 @inject ICommandHandler<SendTestNotificationCommand, NotificationChannelId> SendTest
-@inject ICommandHandler<SetPaymentRemindersCommand, bool> SetReminders
+@inject ICommandHandler<SetNotificationEnabledCommand, bool> SetPreference
 @inject IDialogService DialogService
 @inject ISnackbar Snackbar
 @inject UserSession Session
@@ -38,14 +38,18 @@ else
 
     <section class="box" aria-labelledby="h-avisos">
         <h2 id="h-avisos">Avisos</h2>
-        <label class="chk">
-            <input type="checkbox" checked="@_reminders" @onchange="ToggleReminders" />
-            <span>
-                <b>Recordatorio de día de pago</b>
-                <span class="muted">Para tus recurrentes y suscripciones (gastos y pagos): 5, 3 y 1 días antes, y el propio día, desde las @PaymentReminderRules.SendFromHour:00.</span>
-            </span>
-        </label>
-        @if (_reminders && !_channels.Any(c => c.IsEnabled))
+        @foreach (var type in Enum.GetValues<NotificationType>())
+        {
+            var t = type;
+            <label class="chk">
+                <input type="checkbox" checked="@_enabled[t]" @onchange="e => Toggle(t, e)" />
+                <span>
+                    <b>@NotificationLabels.Name(t)</b>
+                    <span class="muted">@NotificationLabels.Description(t)</span>
+                </span>
+            </label>
+        }
+        @if (_enabled.Values.Any(v => v) && !_channels.Any(c => c.IsEnabled))
         {
             <p class="sub bad">No hay ningún canal activo: añade uno para recibir los avisos.</p>
         }
@@ -87,7 +91,7 @@ else
 
 @code {
     private IReadOnlyList<NotificationChannelDto>? _channels;
-    private bool _reminders;
+    private readonly Dictionary<NotificationType, bool> _enabled = Enum.GetValues<NotificationType>().ToDictionary(t => t, _ => false);
     private NotificationChannelId? _testing;
 
     protected override async Task OnInitializedAsync()
@@ -99,7 +103,7 @@ else
     private async Task Load()
     {
         _channels = await Queries.ListAsync();
-        _reminders = await Preferences.PaymentRemindersEnabledAsync();
+        foreach (var type in _enabled.Keys.ToList()) _enabled[type] = await Preferences.IsEnabledAsync(type);
     }
 
     private RenderFragment Status(NotificationChannelDto c) => __builder =>
@@ -148,10 +152,9 @@ else
         await Load();
     }
 
-    private async Task ToggleReminders(ChangeEventArgs e)
+    private async Task Toggle(NotificationType type, ChangeEventArgs e)
     {
-        var enabled = e.Value is true;
-        var result = await SetReminders.HandleAsync(new SetPaymentRemindersCommand(enabled));
+        var result = await SetPreference.HandleAsync(new SetNotificationEnabledCommand(type, e.Value is true));
         if (result.IsFailure) Snackbar.Add(result.Error!.Message, Severity.Error);
         await Load();
     }

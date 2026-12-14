@@ -3,6 +3,7 @@ using Contabot.Application.Abstractions;
 using Contabot.Application.Accounts;
 using Contabot.Application.Notifications;
 using Contabot.Application.Queries;
+using Contabot.Application.Transactions;
 using Contabot.Application.Recurring;
 using Contabot.Domain.Accounts;
 using Contabot.Domain.Notifications;
@@ -193,12 +194,113 @@ public sealed class NotificationTests : IAsyncLifetime
         await sp.GetRequiredService<ICommandHandler<CreateChannelCommand, NotificationChannelId>>()
             .HandleAsync(new CreateChannelCommand(ChannelKind.Telegram, "TG", Telegram()));
         _sender.Sent.Clear();
-        await sp.GetRequiredService<ICommandHandler<SetPaymentRemindersCommand, bool>>().HandleAsync(new SetPaymentRemindersCommand(false));
+        await sp.GetRequiredService<ICommandHandler<SetNotificationEnabledCommand, bool>>().HandleAsync(new SetNotificationEnabledCommand(NotificationType.PaymentReminders, false));
         Assert.Equal(0, (await send.HandleAsync(new SendPaymentRemindersCommand())).Value);
         Assert.Empty(_sender.Sent);
 
-        await sp.GetRequiredService<ICommandHandler<SetPaymentRemindersCommand, bool>>().HandleAsync(new SetPaymentRemindersCommand(true));
+        await sp.GetRequiredService<ICommandHandler<SetNotificationEnabledCommand, bool>>().HandleAsync(new SetNotificationEnabledCommand(NotificationType.PaymentReminders, true));
         Assert.Equal(1, (await send.HandleAsync(new SendPaymentRemindersCommand())).Value);
+    }
+
+    private async Task<(IServiceProvider Sp, AccountId Account)> Prepare(AsyncServiceScope scope)
+    {
+        var sp = scope.ServiceProvider;
+        _actor.Current = Actor.System;
+        var account = (await sp.GetRequiredService<ICommandHandler<OpenAccountCommand, AccountId>>()
+            .HandleAsync(new OpenAccountCommand("Banco", AccountKind.Checking, "EUR", 1000m))).Value;
+        await sp.GetRequiredService<ICommandHandler<CreateChannelCommand, NotificationChannelId>>()
+            .HandleAsync(new CreateChannelCommand(ChannelKind.Telegram, "TG", Telegram()));
+        _sender.Sent.Clear();
+        return (sp, account);
+    }
+
+    [RequiresDatabaseFact]
+    public async Task La_tarjeta_con_deuda_avisa_antes_de_su_fecha_limite_y_no_si_no_debe()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var (sp, _) = await Prepare(scope);
+        var open = sp.GetRequiredService<ICommandHandler<OpenAccountCommand, AccountId>>();
+        var record = sp.GetRequiredService<ICommandHandler<RecordTransactionCommand, RecordedTransaction>>();
+        var send = sp.GetRequiredService<ICommandHandler<SendPaymentRemindersCommand, int>>();
+
+        // Corte el día 3 y 10 días para pagar → el 10/12 la fecha límite es el 13/12 (en 3 días).
+        var visa = (await open.HandleAsync(new OpenAccountCommand("Visa", AccountKind.CreditCard, "EUR", 0m, CreditLimit: 1000m, StatementDay: 3, GraceDays: 10))).Value;
+        _ = (await open.HandleAsync(new OpenAccountCommand("Mastercard", AccountKind.CreditCard, "EUR", 0m, CreditLimit: 1000m, StatementDay: 3, GraceDays: 10))).Value;
+        Assert.Equal(0, (await send.HandleAsync(new SendPaymentRemindersCommand())).Value); // aún sin consumos
+
+        await record.HandleAsync(new RecordTransactionCommand(TransactionType.Expense, new DateOnly(2026, 12, 5), 120m, visa, Payee: "Tienda"));
+        Assert.Equal(1, (await send.HandleAsync(new SendPaymentRemindersCommand())).Value);
+        var text = Assert.Single(_sender.Sent).Message.Body;
+        Assert.Contains("EN 3 DÍAS", text);
+        Assert.Contains("Tarjeta Visa", text);
+        Assert.Contains("120.00 EUR", text);
+        Assert.DoesNotContain("Mastercard", text);
+
+        Assert.Equal(0, (await send.HandleAsync(new SendPaymentRemindersCommand())).Value); // sin repetir
+
+        await sp.GetRequiredService<ICommandHandler<SetNotificationEnabledCommand, bool>>()
+            .HandleAsync(new SetNotificationEnabledCommand(NotificationType.CardDueDates, false));
+        _clock.Set(new DateTimeOffset(2026, 12, 12, 9, 0, 0, TimeSpan.Zero)); // en 1 día
+        Assert.Equal(0, (await send.HandleAsync(new SendPaymentRemindersCommand())).Value); // desactivado
+    }
+
+    [RequiresDatabaseFact]
+    public async Task El_presupuesto_avisa_al_80_y_al_100_una_sola_vez_cada_uno()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var (sp, bank) = await Prepare(scope);
+        var category = (await sp.GetRequiredService<ICommandHandler<Contabot.Application.Categories.CreateCategoryCommand, Contabot.Domain.Categories.CategoryId>>()
+            .HandleAsync(new Contabot.Application.Categories.CreateCategoryCommand("Comida"))).Value;
+        await sp.GetRequiredService<ICommandHandler<Contabot.Application.Budgets.SetBudgetCommand, Contabot.Domain.Budgets.BudgetId>>()
+            .HandleAsync(new Contabot.Application.Budgets.SetBudgetCommand(category, 100m, "EUR"));
+        var record = sp.GetRequiredService<ICommandHandler<RecordTransactionCommand, RecordedTransaction>>();
+        var send = sp.GetRequiredService<ICommandHandler<SendBudgetAlertsCommand, int>>();
+        Task<Result<RecordedTransaction>> Spend(decimal amount) =>
+            record.HandleAsync(new RecordTransactionCommand(TransactionType.Expense, new DateOnly(2026, 12, 5), amount, bank, Payee: "Super", CategoryId: category));
+
+        await Spend(50m);
+        Assert.Equal(0, (await send.HandleAsync(new SendBudgetAlertsCommand())).Value);   // 50 %: nada
+
+        await Spend(35m);                                                                  // 85 %
+        Assert.Equal(1, (await send.HandleAsync(new SendBudgetAlertsCommand())).Value);
+        Assert.Contains("CERCA DEL LÍMITE (80 %)", _sender.Sent.Last().Message.Body);
+        Assert.Equal(0, (await send.HandleAsync(new SendBudgetAlertsCommand())).Value);   // sin repetir
+
+        await Spend(20m);                                                                  // 105 %
+        Assert.Equal(1, (await send.HandleAsync(new SendBudgetAlertsCommand())).Value);
+        var body = _sender.Sent.Last().Message.Body;
+        Assert.Contains("LÍMITE ALCANZADO", body);
+        Assert.DoesNotContain("CERCA", body);
+        Assert.Equal(0, (await send.HandleAsync(new SendBudgetAlertsCommand())).Value);
+    }
+
+    [RequiresDatabaseFact]
+    public async Task El_resumen_semanal_sale_los_lunes_una_vez_y_solo_si_esta_activado()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var (sp, bank) = await Prepare(scope);
+        var record = sp.GetRequiredService<ICommandHandler<RecordTransactionCommand, RecordedTransaction>>();
+        var send = sp.GetRequiredService<ICommandHandler<SendWeeklySummaryCommand, int>>();
+        // Semana anterior al lunes 14/12: del 7 al 13.
+        await record.HandleAsync(new RecordTransactionCommand(TransactionType.Expense, new DateOnly(2026, 12, 8), 40m, bank, Payee: "Super"));
+        await record.HandleAsync(new RecordTransactionCommand(TransactionType.Expense, new DateOnly(2026, 12, 1), 20m, bank, Payee: "Super"));
+
+        _clock.Set(new DateTimeOffset(2026, 12, 14, 9, 0, 0, TimeSpan.Zero)); // lunes
+        Assert.Equal(0, (await send.HandleAsync(new SendWeeklySummaryCommand())).Value); // desactivado por defecto
+
+        await sp.GetRequiredService<ICommandHandler<SetNotificationEnabledCommand, bool>>()
+            .HandleAsync(new SetNotificationEnabledCommand(NotificationType.WeeklySummary, true));
+        _clock.Set(new DateTimeOffset(2026, 12, 15, 9, 0, 0, TimeSpan.Zero)); // martes
+        Assert.Equal(0, (await send.HandleAsync(new SendWeeklySummaryCommand())).Value);
+
+        _clock.Set(new DateTimeOffset(2026, 12, 14, 9, 0, 0, TimeSpan.Zero));
+        Assert.Equal(1, (await send.HandleAsync(new SendWeeklySummaryCommand())).Value);
+        var message = Assert.Single(_sender.Sent).Message;
+        Assert.Contains("resumen de la semana", message.Title);
+        Assert.Contains("Gastos: 40.00 EUR (+100 % vs. semana anterior)", message.Body); // 40 esta semana, 20 la anterior
+        Assert.Contains("Patrimonio: 940.00 EUR", message.Body);
+
+        Assert.Equal(0, (await send.HandleAsync(new SendWeeklySummaryCommand())).Value); // una vez por semana
     }
 
     private sealed class ReversibleProtector : ISecretProtector
