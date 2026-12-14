@@ -17,7 +17,7 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS dotnet
 FROM postgres:18 AS runtime
 COPY --from=dotnet /usr/share/dotnet /usr/share/dotnet
 RUN ln -s /usr/share/dotnet/dotnet /usr/bin/dotnet \
- && apt-get update && apt-get install -y --no-install-recommends gosu libicu76 ca-certificates \
+ && apt-get update && apt-get install -y --no-install-recommends ca-certificates gosu libicu76 \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --system --home /app app && mkdir /app /data
 WORKDIR /app

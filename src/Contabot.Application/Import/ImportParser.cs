@@ -142,7 +142,7 @@ public static class ImportParser
                 "Faltan columnas: hacen falta al menos «fecha» e «importe» (y opcionalmente descripción, comercio y categoría).")], 0);
         var (payeeCol, categoryCol) = (Find(PayeeNames), Find(CategoryNames));
 
-        string At(string[] row, int col) => col >= 0 && col < row.Length ? row[col].Trim() : string.Empty;
+        static string At(string[] row, int col) => col >= 0 && col < row.Length ? row[col].Trim() : string.Empty;
 
         var rows = new List<ImportRow>();
         var errors = new List<ImportError>();

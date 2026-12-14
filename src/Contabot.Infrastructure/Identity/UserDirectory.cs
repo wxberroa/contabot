@@ -7,6 +7,8 @@ namespace Contabot.Infrastructure.Identity;
 
 internal sealed class UserDirectory(UserManager<ApplicationUser> users, RoleManager<IdentityRole> roles, AppIdentityDbContext db) : IUserDirectory
 {
+    private const string UserNotFound = "El usuario no existe.";
+
     // Serializa las altas, cambios de rol y bajas: con un solo proceso basta para no quedarse sin administrador por una carrera.
     private static readonly SemaphoreSlim Gate = new(1, 1);
 
@@ -55,7 +57,7 @@ internal sealed class UserDirectory(UserManager<ApplicationUser> users, RoleMana
         await Gate.WaitAsync(ct);
         try
         {
-            if (await users.FindByIdAsync(id) is not { } user) return Error.NotFound("El usuario no existe.");
+            if (await users.FindByIdAsync(id) is not { } user) return Error.NotFound(UserNotFound);
             await IdentitySeeder.EnsureRolesAsync(roles);
 
             var current = await users.GetRolesAsync(user);
@@ -72,7 +74,7 @@ internal sealed class UserDirectory(UserManager<ApplicationUser> users, RoleMana
 
     public async Task<Result> SetPasswordAsync(string id, string password, CancellationToken ct = default)
     {
-        if (await users.FindByIdAsync(id) is not { } user) return Error.NotFound("El usuario no existe.");
+        if (await users.FindByIdAsync(id) is not { } user) return Error.NotFound(UserNotFound);
 
         var validators = users.PasswordValidators;
         foreach (var validator in validators)
@@ -94,7 +96,7 @@ internal sealed class UserDirectory(UserManager<ApplicationUser> users, RoleMana
 
     public async Task<Result> ChangePasswordAsync(string id, string currentPassword, string newPassword, CancellationToken ct = default)
     {
-        if (await users.FindByIdAsync(id) is not { } user) return Error.NotFound("El usuario no existe.");
+        if (await users.FindByIdAsync(id) is not { } user) return Error.NotFound(UserNotFound);
         if (!await users.CheckPasswordAsync(user, currentPassword)) return Error.Validation("La contraseña actual no es correcta.");
 
         var changed = await users.ChangePasswordAsync(user, currentPassword, newPassword);
@@ -109,7 +111,7 @@ internal sealed class UserDirectory(UserManager<ApplicationUser> users, RoleMana
         await Gate.WaitAsync(ct);
         try
         {
-            if (await users.FindByIdAsync(id) is not { } user) return Error.NotFound("El usuario no existe.");
+            if (await users.FindByIdAsync(id) is not { } user) return Error.NotFound(UserNotFound);
             // Sus tokens de API se van con él: un token no puede sobrevivir a su dueño.
             await db.ApiTokens.Where(t => t.OwnerId == id).ExecuteDeleteAsync(ct);
             // Si alguno estaba cargado en este contexto, ya no existe: que el siguiente guardado no intente actualizarlo.

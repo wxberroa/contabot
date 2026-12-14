@@ -126,7 +126,7 @@ public sealed class StatsTests
         var report = Run([Earn("2026-11-01", 1000m), Spend("2026-11-02", 1400m)]);
         var insights = StatsInsights.Build(report, m => m.ToString("0"));
 
-        var first = insights.First();
+        var first = insights[0];
         Assert.Equal(InsightKind.Watch, first.Kind);
         Assert.Contains("más de lo que ingresas", first.Title);
         Assert.Contains("400", first.Detail);

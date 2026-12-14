@@ -65,7 +65,7 @@ public static class StatsInsights
             list.Add(new(m.ShareOfSpending >= 0.1m ? InsightKind.Watch : InsightKind.Info,
                 $"Tus microgastos suman {money(m.AnnualProjection)} al año",
                 $"{m.Count} compras de {money(m.Threshold)} o menos: el {Pct(m.ShareOfMovements)} de tus movimientos, pero el {Pct(m.ShareOfSpending)} de tu dinero."));
-            if (m.Payees.FirstOrDefault() is { } p)
+            if (m.Payees is [var p, ..])
                 list.Add(new(InsightKind.Info, $"«{p.Name}» es tu microgasto más caro",
                     $"{p.Count} veces, {money(p.Average)} de media: {money(p.AnnualProjection)} al año a este ritmo."));
         }

@@ -68,8 +68,10 @@ public sealed class Receipt : AggregateRoot<ReceiptId>
         return name.Length <= MaxNameLength ? name : name[..MaxNameLength];
     }
 
+    private static readonly string[] KnownExtensions = [".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".pdf"];
+
     private static bool HasKnownExtension(string name) =>
-        new[] { ".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".pdf" }
+        KnownExtensions
             .Any(e => name.EndsWith(e, StringComparison.OrdinalIgnoreCase));
 }
 

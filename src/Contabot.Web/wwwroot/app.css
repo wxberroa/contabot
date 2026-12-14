@@ -706,11 +706,10 @@ h1[tabindex="-1"]:focus { outline: none; }
 .vz-svg .grid { stroke: var(--line); stroke-width: 1; }
 .vz-svg .base { stroke: var(--line2); stroke-width: 1; }
 .vz-svg .ax { fill: var(--t3); font-size: 11px; font-variant-numeric: tabular-nums; }
-.vz-svg .col { transition: opacity .15s var(--ease); }
+.vz-svg .col { transition: opacity .15s var(--ease); stroke: none; }
 .vz-svg .col.ip { opacity: .45; }
 .vz-svg .s-inc, .vz-svg .s-acc { fill: var(--acc); stroke: var(--acc); }
 .vz-svg .s-exp { fill: var(--neg); stroke: var(--neg); }
-.vz-svg .col { stroke: none; }
 .vz-svg .hit { fill: transparent; }
 .vz-svg .hg { outline: none; }
 .vz-svg .hg:hover .hit, .vz-svg .hg:focus-visible .hit { fill: var(--line); }

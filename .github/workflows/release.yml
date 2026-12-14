@@ -200,7 +200,7 @@ jobs:
       - name: Scripts de instalación y sumas de verificación
         run: |
           cp scripts/install.sh scripts/proxmox-lxc.sh dist/
-          cd dist && sha256sum contabot-linux-*.tar.gz *.apk > SHA256SUMS
+          cd dist && sha256sum ./contabot-linux-*.tar.gz ./*.apk > SHA256SUMS
       - name: Crear release
         env:
           GH_TOKEN: ${{ github.token }}
