@@ -11,9 +11,8 @@ internal static class ExternalAccounts
     public static async Task<Account> ResolveAsync(
         IAccountRepository accounts, string? name, AccountKind kind, Currency currency, CancellationToken ct)
     {
-        var clean = string.IsNullOrWhiteSpace(name)
-            ? (kind == AccountKind.Expense ? "Sin comercio" : "Sin origen")
-            : name.Trim();
+        var fallback = kind == AccountKind.Expense ? "Sin comercio" : "Sin origen";
+        var clean = string.IsNullOrWhiteSpace(name) ? fallback : name.Trim();
 
         var existing = await accounts.FindAsync(clean, kind, ct);
         if (existing is not null) return existing;

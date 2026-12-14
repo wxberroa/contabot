@@ -26,7 +26,7 @@ public class ApiTokenTests
     public void Nunca_se_guarda_el_secreto_solo_su_hash()
     {
         var issued = Issue();
-        ApiToken.TryParse(issued.PlainText, out _, out var secret);
+        Assert.True(ApiToken.TryParse(issued.PlainText, out _, out var secret));
 
         Assert.Equal(32, issued.Token.SecretHash.Length); // SHA-256
         Assert.DoesNotContain(secret, Convert.ToBase64String(issued.Token.SecretHash));

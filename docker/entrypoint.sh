@@ -40,6 +40,7 @@ until gosu postgres pg_isready -q -h 127.0.0.1 -d contabot -U contabot; do
   sleep 0.5
 done
 
+# NOSONAR: el nombre lo exige la configuración de .NET
 export ConnectionStrings__Contabot="${ConnectionStrings__Contabot:-Host=127.0.0.1;Port=5432;Database=contabot;Username=contabot;Password=$PW}"
 cd /app
 gosu app dotnet Contabot.Web.dll &

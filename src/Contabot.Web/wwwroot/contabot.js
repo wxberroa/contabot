@@ -66,7 +66,7 @@ window.contabot = (() => {
         const meter = document.getElementById(input.dataset.strength);
         if (!meter) return;
         const n = input.value.length;
-        const level = n === 0 ? 0 : n < 10 ? 1 : n < 14 ? 2 : n < 18 ? 3 : 4;
+        const level = [1, 10, 14, 18].filter(limit => n >= limit).length;
         meter.dataset.level = String(level);
         const text = ['', 'Muy corta', 'Aceptable', 'Buena', 'Excelente'][level];
         const label = meter.querySelector('b');

@@ -32,7 +32,7 @@ public static class StatsCalculator
 
         var activity = transactions.Where(t => t.Type != TransactionType.Transfer).ToList();
         if (activity.Count == 0)
-            return Empty(currency, currenciesInUse, months, NetWorthAt(today, transactions, accounts), today);
+            return Empty(currency, currenciesInUse, months, NetWorthAt(today, transactions, accounts));
 
         // La serie empieza donde hay datos: no se pintan meses vacíos anteriores al primer movimiento.
         var firstMonth = Month(activity.Min(t => t.Date));
@@ -195,7 +195,7 @@ public static class StatsCalculator
         return worth;
     }
 
-    private static StatsReport Empty(string currency, IReadOnlyList<string> currencies, int months, decimal netWorth, DateOnly today) =>
+    private static StatsReport Empty(string currency, IReadOnlyList<string> currencies, int months, decimal netWorth) =>
         new(currency, currencies, months, false, true, [], 0, 0, null, null, null, netWorth, 0, [],
             new MicroSummary(AutoThreshold(0), true, 0, 0, 0, 0, 0, 0, [], [], [], []));
 

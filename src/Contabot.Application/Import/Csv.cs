@@ -24,18 +24,19 @@ public static class Csv
             fields.Clear();
         }
 
-        for (var i = 0; i < text.Length; i++)
+        var i = 0;
+        while (i < text.Length)
         {
-            var c = text[i];
+            var c = text[i++];
             if (quoted)
             {
-                if (c == '"' && i + 1 < text.Length && text[i + 1] == '"') { field.Append('"'); i++; }
+                if (c == '"' && i < text.Length && text[i] == '"') { field.Append('"'); i++; }
                 else if (c == '"') quoted = false;
                 else field.Append(c);
             }
             else if (c == '"' && field.Length == 0) quoted = true;
             else if (c == delimiter) EndField();
-            else if (c == '\r') { if (i + 1 < text.Length && text[i + 1] == '\n') i++; EndRow(); }
+            else if (c == '\r') { if (i < text.Length && text[i] == '\n') i++; EndRow(); }
             else if (c == '\n') EndRow();
             else field.Append(c);
         }
