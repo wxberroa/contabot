@@ -14,14 +14,14 @@ chown -R app "$KEYS"
 
 
 # Con una base externa (ConnectionStrings__Contabot) no se arranca la interna.
-if [ -n "${ConnectionStrings__Contabot:-}" ]; then
+if [[ -n "${ConnectionStrings__Contabot:-}" ]]; then
   cd /app
   exec gosu app dotnet Contabot.Web.dll
 fi
 
 mkdir -p "$PGDATA"
 chown postgres:postgres "$DATA" "$PGDATA"
-if [ ! -s "$PGDATA/PG_VERSION" ]; then
+if [[ ! -s "$PGDATA/PG_VERSION" ]]; then
   # Contraseña propia (o la de POSTGRES_PASSWORD si se define); se guarda junto a los datos.
   PW="${POSTGRES_PASSWORD:-$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')}"
   printf '%s' "$PW" > "$SECRET" && chown postgres:postgres "$SECRET" && chmod 600 "$SECRET"

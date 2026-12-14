@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Instala o actualiza Contabot en un servidor Debian/Ubuntu (también dentro de un LXC de Proxmox).
-#   Instalar:     bash -c "$(curl -fsSL https://github.com/wxberroa/contabot/releases/latest/download/install.sh)"
+#   Instalar:     bash -c "$(curl --proto '=https' --tlsv1.2 -fsSL https://github.com/wxberroa/contabot/releases/latest/download/install.sh)"
 #   Actualizar:   contabot-update            (o ejecutar el mismo comando de instalación otra vez)
 # Variables opcionales: CONTABOT_VERSION=0.0.1 (por defecto la última), CONTABOT_PORT=8080,
 #                       CONTABOT_TARBALL=/ruta/local.tar.gz (para probar sin descargar).
@@ -16,7 +16,7 @@ PORT="${CONTABOT_PORT:-8080}"
 msg()  { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
 fail() { printf '\033[1;31mError:\033[0m %s\n' "$*" >&2; exit 1; }
 
-[ "$(id -u)" = 0 ] || fail "Ejecútalo como root."
+[[ "$(id -u)" = 0 ]] || fail "Ejecútalo como root."
 command -v apt-get >/dev/null || fail "Solo se admite Debian/Ubuntu (necesita apt)."
 
 case "$(uname -m)" in
@@ -25,7 +25,7 @@ case "$(uname -m)" in
   *) fail "Arquitectura no admitida: $(uname -m)" ;;
 esac
 
-UPDATING=0; [ -d "$APP_DIR" ] && UPDATING=1
+UPDATING=0; [[ -d "$APP_DIR" ]] && UPDATING=1
 
 msg "Instalando dependencias (PostgreSQL, ICU, curl)…"
 export DEBIAN_FRONTEND=noninteractive
@@ -35,17 +35,17 @@ apt-get install -y -qq --no-install-recommends postgresql curl ca-certificates o
 
 # ── Descarga ───────────────────────────────────────────────────────────────────────────────
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
-if [ -n "${CONTABOT_TARBALL:-}" ]; then
+if [[ -n "${CONTABOT_TARBALL:-}" ]]; then
   cp "$CONTABOT_TARBALL" "$WORK/app.tar.gz"; VERSION="local"
 else
-  if [ -n "${CONTABOT_VERSION:-}" ]; then
+  if [[ -n "${CONTABOT_VERSION:-}" ]]; then
     BASE="https://github.com/$REPO/releases/download/v${CONTABOT_VERSION#v}"
   else
     BASE="https://github.com/$REPO/releases/latest/download"
   fi
   msg "Descargando Contabot ($ARCH)…"
-  curl -fsSL "$BASE/contabot-linux-$ARCH.tar.gz" -o "$WORK/app.tar.gz" || fail "No se pudo descargar la versión."
-  curl -fsSL "$BASE/SHA256SUMS" -o "$WORK/SHA256SUMS" || fail "No se pudo descargar SHA256SUMS."
+  curl --proto '=https' --tlsv1.2 -fsSL "$BASE/contabot-linux-$ARCH.tar.gz" -o "$WORK/app.tar.gz" || fail "No se pudo descargar la versión."
+  curl --proto '=https' --tlsv1.2 -fsSL "$BASE/SHA256SUMS" -o "$WORK/SHA256SUMS" || fail "No se pudo descargar SHA256SUMS."
   (cd "$WORK" && grep " contabot-linux-$ARCH.tar.gz\$" SHA256SUMS | sed "s/contabot-linux-$ARCH.tar.gz/app.tar.gz/" | sha256sum -c - >/dev/null) \
     || fail "La suma de verificación no coincide."
   VERSION="${CONTABOT_VERSION:-latest}"
@@ -57,7 +57,7 @@ id contabot >/dev/null 2>&1 || useradd --system --home "$DATA_DIR" --shell /usr/
 mkdir -p "$DATA_DIR/keys" "$(dirname "$ENV_FILE")" "$BACKUPS"
 chown -R contabot:contabot "$DATA_DIR"
 
-if [ ! -f "$ENV_FILE" ]; then
+if [[ ! -f "$ENV_FILE" ]]; then
   DB_PASS="$(openssl rand -hex 24)"
   su postgres -c "psql -qtAc \"SELECT 1 FROM pg_roles WHERE rolname='contabot'\"" | grep -q 1 \
     || su postgres -c "psql -q -c \"CREATE ROLE contabot LOGIN PASSWORD '$DB_PASS'\""
@@ -75,7 +75,7 @@ ENV
 fi
 
 # ── Copia de seguridad antes de actualizar ─────────────────────────────────────────────────
-if [ "$UPDATING" = 1 ]; then
+if [[ "$UPDATING" = 1 ]]; then
   msg "Copia de seguridad de la base de datos…"
   su postgres -c "pg_dump -Fc contabot" > "$BACKUPS/contabot-$(date +%Y%m%d-%H%M%S).dump" || true
   ls -1t "$BACKUPS"/*.dump 2>/dev/null | tail -n +6 | xargs -r rm -f
@@ -112,16 +112,16 @@ UNIT
 # Comando corto para actualizar desde dentro del servidor.
 cat > /usr/local/bin/contabot-update <<UPD
 #!/usr/bin/env bash
-exec bash -c "\$(curl -fsSL https://github.com/$REPO/releases/latest/download/install.sh)"
+exec bash -c "\$(curl --proto '=https' --tlsv1.2 -fsSL https://github.com/$REPO/releases/latest/download/install.sh)"
 UPD
 chmod +x /usr/local/bin/contabot-update
 
-if [ -z "${CONTABOT_NO_SYSTEMD:-}" ]; then
+if [[ -z "${CONTABOT_NO_SYSTEMD:-}" ]]; then
   systemctl daemon-reload
   systemctl enable --now contabot >/dev/null
 fi
 
 IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
-if [ "$UPDATING" = 1 ]; then msg "Contabot actualizado ($VERSION)."; else msg "Contabot instalado ($VERSION)."; fi
-echo "    Abre: http://${IP:-localhost}:$PORT"
+if [[ "$UPDATING" = 1 ]]; then msg "Contabot actualizado ($VERSION)."; else msg "Contabot instalado ($VERSION)."; fi
+echo "    Abre: http://${IP:-localhost}:$PORT" # NOSONAR (LAN, HTTP intencional)
 echo "    Actualizar:  contabot-update      Estado:  systemctl status contabot"
