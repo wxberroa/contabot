@@ -1,0 +1,158 @@
+@page "/notificaciones"
+@using Contabot.Application.Notifications
+@using Contabot.Domain.Notifications
+@inject INotificationQueries Queries
+@inject INotificationPreferences Preferences
+@inject ICommandHandler<DeleteChannelCommand, NotificationChannelId> Delete
+@inject ICommandHandler<SetChannelEnabledCommand, NotificationChannelId> SetEnabled
+@inject ICommandHandler<SendTestNotificationCommand, NotificationChannelId> SendTest
+@inject ICommandHandler<SetPaymentRemindersCommand, bool> SetReminders
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject UserSession Session
+
+<PageTitle>Notificaciones · Contabot</PageTitle>
+
+<div class="ph">
+    <h1>Notificaciones</h1>
+    @if (Session.IsAdmin)
+    {
+        <div class="tools"><button class="btn" type="button" @onclick="() => OpenDialog(null)"><Ico Name="plus" Size="16" /> Nuevo canal</button></div>
+    }
+</div>
+
+@if (!Session.IsAdmin)
+{
+    <div class="note edge">Solo un administrador puede configurar las notificaciones.</div>
+}
+else if (_channels is null)
+{
+    <Skeleton />
+}
+else
+{
+    <p class="intro">
+        Por dónde te avisa Contabot: correo (con servidor SMTP o un relay de confianza), Telegram o un webhook.
+        Puedes tener varios canales activos a la vez; cada aviso sale por todos. Las contraseñas y tokens se guardan cifrados.
+    </p>
+
+    <section class="box" aria-labelledby="h-avisos">
+        <h2 id="h-avisos">Avisos</h2>
+        <label class="chk">
+            <input type="checkbox" checked="@_reminders" @onchange="ToggleReminders" />
+            <span>
+                <b>Recordatorio de día de pago</b>
+                <span class="muted">Para tus recurrentes y suscripciones (gastos y pagos): 5, 3 y 1 días antes, y el propio día, desde las @PaymentReminderRules.SendFromHour:00.</span>
+            </span>
+        </label>
+        @if (_reminders && !_channels.Any(c => c.IsEnabled))
+        {
+            <p class="sub bad">No hay ningún canal activo: añade uno para recibir los avisos.</p>
+        }
+    </section>
+
+    @if (_channels.Count == 0)
+    {
+        <div class="empty edge">
+            Todavía no hay canales de notificación.
+            <div><button class="btn" type="button" @onclick="() => OpenDialog(null)"><Ico Name="plus" Size="16" /> Configurar el primero</button></div>
+        </div>
+    }
+    else
+    {
+        <div class="tbl">
+            <div class="th nc" role="presentation"><span>Canal</span><span class="c-x">Estado</span><span></span></div>
+            @foreach (var c in _channels)
+            {
+                var channel = c;
+                <div class="td nc @(channel.IsEnabled ? null : "off")">
+                    <span>
+                        @channel.Name
+                        <span class="sub">@NotificationLabels.Kind(channel.Kind) · @NotificationLabels.Target(channel)</span>
+                    </span>
+                    <span class="c-x">@Status(channel)</span>
+                    <span class="acts">
+                        <button class="btn btn-sm ghost" type="button" disabled="@(_testing == channel.Id)" @onclick="() => Test(channel)">
+                            @(_testing == channel.Id ? "Enviando…" : "Probar")
+                        </button>
+                        <button class="btn btn-sm text" type="button" @onclick="() => OpenDialog(channel)">Editar</button>
+                        <button class="btn btn-sm text" type="button" @onclick="() => Toggle(channel)">@(channel.IsEnabled ? "Desactivar" : "Activar")</button>
+                        <button class="btn btn-sm text danger" type="button" @onclick="() => Remove(channel)">Eliminar</button>
+                    </span>
+                </div>
+            }
+        </div>
+    }
+}
+
+@code {
+    private IReadOnlyList<NotificationChannelDto>? _channels;
+    private bool _reminders;
+    private NotificationChannelId? _testing;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.LoadAsync();
+        if (Session.IsAdmin) await Load();
+    }
+
+    private async Task Load()
+    {
+        _channels = await Queries.ListAsync();
+        _reminders = await Preferences.PaymentRemindersEnabledAsync();
+    }
+
+    private RenderFragment Status(NotificationChannelDto c) => __builder =>
+    {
+        if (!c.IsEnabled) { <span class="pill">Desactivado</span> }
+        else if (c.LastTestSucceeded == true) { <span class="pill ok">Probado</span> }
+        else if (c.LastTestSucceeded == false) { <span class="pill warn" title="@c.LastTestError">Falló la prueba</span> }
+        else { <span class="pill">Sin probar</span> }
+        if (c.LastTestedAt is { } at) { <span class="sub">@at.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</span> }
+    };
+
+    private async Task OpenDialog(NotificationChannelDto? channel)
+    {
+        var parameters = new DialogParameters<ChannelDialog> { { x => x.Channel, channel } };
+        var dialog = await DialogService.ShowAsync<ChannelDialog>(
+            channel is null ? "Nuevo canal" : "Editar canal", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        if (await dialog.Result is { Canceled: false }) await Load();
+    }
+
+    private async Task Test(NotificationChannelDto c)
+    {
+        _testing = c.Id;
+        var result = await SendTest.HandleAsync(new SendTestNotificationCommand(c.Id));
+        _testing = null;
+        if (result.IsFailure) Snackbar.Add($"No se pudo enviar: {result.Error!.Message}", Severity.Error);
+        else Snackbar.Add($"Aviso de prueba enviado por «{c.Name}».", Severity.Success);
+        await Load();
+    }
+
+    private async Task Toggle(NotificationChannelDto c)
+    {
+        var result = await SetEnabled.HandleAsync(new SetChannelEnabledCommand(c.Id, !c.IsEnabled));
+        if (result.IsFailure) Snackbar.Add(result.Error!.Message, Severity.Error);
+        await Load();
+    }
+
+    private async Task Remove(NotificationChannelDto c)
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync("Eliminar canal",
+            $"¿Eliminar «{c.Name}»? Dejará de recibir avisos.", yesText: "Eliminar", cancelText: "Cancelar");
+        if (confirmed != true) return;
+
+        var result = await Delete.HandleAsync(new DeleteChannelCommand(c.Id));
+        if (result.IsFailure) Snackbar.Add(result.Error!.Message, Severity.Error);
+        await Load();
+    }
+
+    private async Task ToggleReminders(ChangeEventArgs e)
+    {
+        var enabled = e.Value is true;
+        var result = await SetReminders.HandleAsync(new SetPaymentRemindersCommand(enabled));
+        if (result.IsFailure) Snackbar.Add(result.Error!.Message, Severity.Error);
+        await Load();
+    }
+}

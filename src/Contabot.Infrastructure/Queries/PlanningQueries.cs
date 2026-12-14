@@ -20,7 +20,7 @@ internal sealed class RecurringQueries(ContabotDbContext db) : IRecurringQueries
             select new RecurringDto(r.Id, r.Description, r.Amount.Amount, r.Amount.Currency.Code, r.Type,
                 r.SourceAccountId, s.Name, r.DestinationAccountId, d.Name,
                 r.CategoryId, c != null ? c.Name : null,
-                r.Frequency, r.NextDue, r.EndDate, r.IsActive, r.LastError))
+                r.Frequency, r.NextDue, r.EndDate, r.IsActive, r.LastError, r.Anchor))
             .ToListAsync(ct);
 }
 

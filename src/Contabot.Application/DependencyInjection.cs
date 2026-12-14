@@ -24,6 +24,7 @@ public static class DependencyInjection
                 services.AddScoped(service, implementation);
         }
 
+        services.AddScoped<Notifications.INotifier, Notifications.Notifier>();
         return services;
     }
 

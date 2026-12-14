@@ -111,7 +111,9 @@ builder.Services.AddScoped<UserSession>();
 builder.Services.AddSingleton<OnboardingGate>();
 // Tras cambiar el rol de alguien o su contraseña, su sesión se invalida en como mucho un minuto.
 builder.Services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.FromMinutes(1));
+builder.Services.AddScoped<Contabot.Application.Notifications.ISecretProtector, DataProtectionSecretProtector>();
 builder.Services.AddHostedService<RecurringWorker>();
+builder.Services.AddHostedService<PaymentReminderWorker>();
 
 var app = builder.Build();
 
