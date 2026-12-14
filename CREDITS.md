@@ -72,6 +72,7 @@ La app no usa servicios de Google Play ni de terceros: solo habla con el servido
 | gosu | Apache-2.0 | Arranque de procesos sin privilegios dentro de la imagen |
 | Material Design Icons (incluidos en MudBlazor) | Apache-2.0 | Iconos de `Icons.Material.*` |
 | GitHub Actions: `actions/checkout`, `setup-dotnet`, `cache`, `upload-artifact` | MIT | Pipeline de la rama `dev` (`.github/workflows/dev.yml`); solo se ejecutan en CI, no se distribuyen |
+| dotnet-sonarscanner y `actions/setup-java` | LGPL-3.0 / MIT | Análisis de calidad en SonarQube Cloud durante el CI (`.github/workflows/sonar.yml`); solo se instalan en el runner, no se distribuyen |
 | GitHub Actions de Docker: `setup-buildx-action`, `metadata-action`, `login-action`, `build-push-action` | Apache-2.0 | Construcción y publicación de la imagen en GitHub Container Registry |
 
 ## Decisiones relacionadas con licencias
