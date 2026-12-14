@@ -22,7 +22,8 @@ public sealed record RecurringDto(
     DateOnly NextDue,
     DateOnly? EndDate,
     bool IsActive,
-    string? LastError);
+    string? LastError,
+    DateOnly Anchor);
 
 public interface IRecurringQueries
 {

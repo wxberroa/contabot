@@ -5,6 +5,7 @@ using Contabot.Domain.Budgets;
 using Contabot.Domain.Categories;
 using Contabot.Domain.Currencies;
 using Contabot.Domain.Institutions;
+using Contabot.Domain.Notifications;
 using Contabot.Domain.Receipts;
 using Contabot.Domain.Recurring;
 using Contabot.Domain.SharedKernel;
@@ -29,6 +30,7 @@ public sealed class ContabotDbContext(
     public DbSet<FinancialInstitution> Institutions => Set<FinancialInstitution>();
     public DbSet<RecurringTransaction> RecurringTransactions => Set<RecurringTransaction>();
     public DbSet<Budget> Budgets => Set<Budget>();
+    public DbSet<NotificationChannel> NotificationChannels => Set<NotificationChannel>();
     internal DbSet<AppSetting> Settings => Set<AppSetting>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
@@ -42,6 +44,7 @@ public sealed class ContabotDbContext(
         builder.Properties<ReceiptId>().HaveConversion<ReceiptIdConverter>();
         builder.Properties<FinancialInstitutionId>().HaveConversion<FinancialInstitutionIdConverter>();
         builder.Properties<RecurringTransactionId>().HaveConversion<RecurringTransactionIdConverter>();
+        builder.Properties<NotificationChannelId>().HaveConversion<Contabot.Infrastructure.Notifications.NotificationChannelIdConverter>();
         builder.Properties<BudgetId>().HaveConversion<BudgetIdConverter>();
         builder.Properties<Currency>().HaveConversion<CurrencyConverter>().HaveMaxLength(3);
     }

@@ -39,6 +39,18 @@ public static class Recurrence
         return next;
     }
 
+    /// <summary>Fechas de la repetición entre <paramref name="from"/> y <paramref name="to"/> (ambas incluidas), desde su ancla.</summary>
+    public static IEnumerable<DateOnly> Occurrences(Frequency frequency, DateOnly anchor, DateOnly from, DateOnly to)
+    {
+        var date = anchor;
+        // Límite de seguridad: no se recorren más de ~90 años de ocurrencias mensuales.
+        for (var i = 0; date <= to && i < 5000; i++)
+        {
+            if (date >= from) yield return date;
+            date = Next(frequency, anchor, date);
+        }
+    }
+
     private static DateOnly Clamp(int year, int month, int day, int addMonths)
     {
         var first = new DateOnly(year, month, 1).AddMonths(addMonths);

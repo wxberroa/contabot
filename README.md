@@ -28,6 +28,13 @@ Inspirado en el modelo de [Firefly III](https://github.com/firefly-iii/firefly-i
   con fecha final opcional) y se crean solos el día que toca. Un proceso en segundo plano los genera al arrancar y cada 30 minutos; si la
   primera fecha ya pasó, se crean los que faltan. Pausar y reanudar no recupera lo saltado. Si una ocurrencia no es válida (p. ej. la cuenta
   empieza después), el recurrente se pausa y muestra el motivo. Pantalla **Recurrentes**.
+- **Notificaciones** (solo administradores, pantalla **Notificaciones**): canales por correo (SMTP con usuario y contraseña, o SMTP
+  relay de confianza sin credenciales), Telegram y webhook (POST con JSON, firmado con HMAC-SHA256 si defines un secreto). Cada canal
+  se prueba con un botón y recuerda el resultado; las contraseñas y tokens se guardan cifrados con las claves de protección de datos
+  (si pierdes la carpeta de claves hay que volver a escribirlos). Avisos, cada uno con su interruptor: **recordatorio de pago** de
+  recurrentes y suscripciones y **fecha límite de pago de tarjetas** con deuda (5, 3 y 1 días antes y el propio día),
+  **presupuestos** al 80 % y al 100 % del límite, y un **resumen semanal** de los lunes (desactivado por defecto). Se envían desde las
+  8:00, hora del servidor (define `TZ`), sin repetir lo ya avisado. Las cuotas de un préstamo se avisan si las registras como recurrente.
 - **Presupuestos**: un límite mensual por categoría y moneda; la pantalla **Presupuestos** compara lo gastado en el mes con el límite
   (barra de progreso, «te pasas»/«quedan»), permite ver meses anteriores y lista las categorías con gasto que aún no tienen presupuesto.
   Lo gastado se calcula siempre desde los movimientos; solo cuentan los gastos de esa categoría en esa moneda.

@@ -1,0 +1,50 @@
+using Contabot.Application.Notifications;
+using Contabot.Domain.Notifications;
+
+namespace Contabot.Web.Services;
+
+public static class NotificationLabels
+{
+    public static string Kind(ChannelKind kind) => kind switch
+    {
+        ChannelKind.Smtp => "Correo (SMTP)",
+        ChannelKind.SmtpRelay => "Correo (SMTP relay)",
+        ChannelKind.Telegram => "Telegram",
+        ChannelKind.Webhook => "Webhook",
+        _ => kind.ToString(),
+    };
+
+    public static string Name(NotificationType type) => type switch
+    {
+        NotificationType.PaymentReminders => "Recordatorio de día de pago",
+        NotificationType.CardDueDates => "Fecha límite de pago de tarjetas",
+        NotificationType.BudgetAlerts => "Presupuestos al 80 % y al 100 %",
+        NotificationType.WeeklySummary => "Resumen semanal",
+        _ => type.ToString(),
+    };
+
+    public static string Description(NotificationType type) => type switch
+    {
+        NotificationType.PaymentReminders =>
+            $"Recurrentes y suscripciones (gastos y pagos; las cuotas de préstamo, si las tienes como recurrente): 5, 3 y 1 días antes y el propio día, desde las {PaymentReminderRules.SendFromHour}:00.",
+        NotificationType.CardDueDates =>
+            "Tarjetas con deuda: 5, 3 y 1 días antes de la fecha límite de pago y ese mismo día. Usa el día de corte y los días para pagar de cada tarjeta.",
+        NotificationType.BudgetAlerts =>
+            "Una vez por categoría y mes cuando el gasto llega al 80 % del límite y otra al alcanzarlo.",
+        NotificationType.WeeklySummary =>
+            "Los lunes: gastos e ingresos de la semana anterior, lo que más gastaste, patrimonio, pagos de los próximos 7 días y presupuestos al límite. Desactivado hasta que lo actives.",
+        _ => string.Empty,
+    };
+
+    /// <summary>Resumen de a dónde envía, sin secretos.</summary>
+    public static string Target(Application.Queries.NotificationChannelDto c) => c.Kind switch
+    {
+        ChannelKind.Smtp or ChannelKind.SmtpRelay =>
+            $"{c.Settings.GetValueOrDefault(ChannelSettingKeys.Host)}:{c.Settings.GetValueOrDefault(ChannelSettingKeys.Port)} → {c.Settings.GetValueOrDefault(ChannelSettingKeys.To)}",
+        ChannelKind.Telegram => $"Chat {c.Settings.GetValueOrDefault(ChannelSettingKeys.ChatId)}",
+        ChannelKind.Webhook => Uri.TryCreate(c.Settings.GetValueOrDefault(ChannelSettingKeys.Url), UriKind.Absolute, out var u)
+            ? $"{u.Scheme}://{u.Host}{(u.IsDefaultPort ? null : ":" + u.Port)}/…"
+            : string.Empty,
+        _ => string.Empty,
+    };
+}

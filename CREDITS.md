@@ -28,6 +28,9 @@ Las licencias se comprobaron en los metadatos oficiales de cada paquete (NuGet) 
 | Microsoft.EntityFrameworkCore y .Relational | 10.0.16 | MIT | <https://learn.microsoft.com/ef/core/> · Microsoft |
 | Microsoft.AspNetCore.Identity.EntityFrameworkCore | 10.0.16 | MIT | <https://github.com/dotnet/aspnetcore> · Microsoft (usuarios y contraseñas con hash) |
 | QRCoder | 1.9.0 | MIT | <https://github.com/codebude/QRCoder> · Raffael Herrmann y colaboradores (QR en SVG para vincular la app móvil, generado en el servidor) |
+| MailKit | 5.1.0 | MIT | <https://github.com/jstedfast/MailKit> · Jeffrey Stedfast (envío por SMTP, con STARTTLS y SSL) |
+| MimeKit y MimeKit.Core (transitivas) | 4.13.0 / 5.1.0 | MIT | <https://github.com/jstedfast/MimeKit> · Jeffrey Stedfast (composición del correo) |
+| BouncyCastle.Cryptography (transitiva) | 2.5.1 | MIT | <https://github.com/bcgit/bc-csharp> · Legion of the Bouncy Castle (criptografía de MimeKit) |
 | Microsoft.AspNetCore.OpenApi | 10.0.16 | MIT | <https://github.com/dotnet/aspnetcore> · Microsoft (documento OpenAPI de la API) |
 | Microsoft.OpenApi (transitiva) | 2.13.x | MIT | <https://github.com/microsoft/OpenAPI.NET> · Microsoft |
 | Microsoft.EntityFrameworkCore.Design (solo desarrollo) | 10.0.16 | MIT | Microsoft |
