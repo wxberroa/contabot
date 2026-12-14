@@ -60,23 +60,24 @@ internal sealed class PaymentSchedule(IRecurringQueries recurring, IFinanceQueri
     {
         var days = daysAhead.ToList();
         var result = new List<PaymentDue>();
-        foreach (var item in await recurring.ListAsync(ct))
-        {
-            if (!item.IsActive || item.Type == TransactionType.Income) continue;
+        foreach (var item in (await recurring.ListAsync(ct)).Where(i => i.IsActive && i.Type != TransactionType.Income))
             foreach (var d in days)
-            {
-                var date = today.AddDays(d);
-                if (item.EndDate is { } end && date > end) continue;
-                // Se calcula desde el ancla (no desde «próximo vencimiento»): el día del pago el proceso de recurrentes
-                // puede haber registrado ya el movimiento y adelantado esa fecha.
-                if (!Recurrence.Occurrences(item.Frequency, item.Anchor, date, date).Any()) continue;
-
-                var name = string.IsNullOrWhiteSpace(item.Description) ? item.CategoryName ?? "Pago" : item.Description;
-                var detail = item.Type == TransactionType.Transfer ? $"(a {item.DestinationName})" : $"({item.SourceName})";
-                result.Add(new PaymentDue($"reminder:rec:{item.Id}:{date:yyyyMMdd}:{d}", d, date, name, item.Amount, item.Currency, detail));
-            }
-        }
+                if (OccursOn(item, today.AddDays(d)))
+                    result.Add(Due(item, today.AddDays(d), d));
         return result;
+    }
+
+    // Se calcula desde el ancla (no desde «próximo vencimiento»): el día del pago el proceso de recurrentes
+    // puede haber registrado ya el movimiento y adelantado esa fecha.
+    private static bool OccursOn(RecurringDto item, DateOnly date) =>
+        (item.EndDate is not { } end || date <= end)
+        && Recurrence.Occurrences(item.Frequency, item.Anchor, date, date).Any();
+
+    private static PaymentDue Due(RecurringDto item, DateOnly date, int daysBefore)
+    {
+        var name = string.IsNullOrWhiteSpace(item.Description) ? item.CategoryName ?? "Pago" : item.Description;
+        var detail = item.Type == TransactionType.Transfer ? $"(a {item.DestinationName})" : $"({item.SourceName})";
+        return new PaymentDue($"reminder:rec:{item.Id}:{date:yyyyMMdd}:{daysBefore}", daysBefore, date, name, item.Amount, item.Currency, detail);
     }
 
     /// <summary>Tarjetas con deuda cuya fecha límite de pago cae dentro de los días indicados.</summary>
@@ -163,9 +164,7 @@ internal sealed class SendBudgetAlertsHandler(
         foreach (var currency in await budgets.CurrenciesAsync(ct))
             foreach (var line in (await budgets.GetAsync(month, currency, ct)).Budgets.Where(b => b.Limit > 0))
             {
-                var percent = line.Spent * 100 >= line.Limit * PaymentReminderRules.BudgetLimitPercent ? PaymentReminderRules.BudgetLimitPercent
-                    : line.Spent * 100 >= line.Limit * PaymentReminderRules.BudgetWarnPercent ? PaymentReminderRules.BudgetWarnPercent
-                    : 0;
+                var percent = Level(line);
                 // Un solo aviso por categoría y mes y umbral: si salta directo al 100 % no se manda también el del 80 %.
                 if (percent > 0)
                     alerts.Add(new Alert($"reminder:budget:{line.CategoryId}:{currency}:{month:yyyyMM}:{percent}", percent, line.Category, line.Spent, line.Limit, currency));
@@ -181,6 +180,14 @@ internal sealed class SendBudgetAlertsHandler(
         var keepUntil = month.AddMonths(1).AddDays(3);
         await log.MarkSentAsync(fresh.Select(a => new ReminderMark(a.Key, keepUntil)).ToList(), today, ct);
         return fresh.Count;
+    }
+
+    /// <summary>Umbral alcanzado por un presupuesto: 100, 80 o 0 si aún no llega al primero.</summary>
+    internal static int Level(BudgetLine line)
+    {
+        if (line.Spent * 100 >= line.Limit * PaymentReminderRules.BudgetLimitPercent) return PaymentReminderRules.BudgetLimitPercent;
+        if (line.Spent * 100 >= line.Limit * PaymentReminderRules.BudgetWarnPercent) return PaymentReminderRules.BudgetWarnPercent;
+        return 0;
     }
 
     private static NotificationMessage Compose(IReadOnlyList<Alert> alerts)
@@ -225,29 +232,13 @@ internal sealed class SendWeeklySummaryHandler(
     {
         var from = today.AddDays(-7);
         var to = today.AddDays(-1);
-        var previousFrom = today.AddDays(-14);
         var body = new StringBuilder();
 
         var currencies = (await finance.GetOwnAccountsAsync(ct)).Where(a => a.IsActive).Select(a => a.Currency).Distinct().Order().ToList();
         foreach (var currency in currencies)
         {
-            var movements = await finance.GetTransactionsAsync(new TransactionFilter(previousFrom, to, Take: 5000, Currency: currency), ct);
-            var thisWeek = movements.Where(t => t.Date >= from).ToList();
-            var spent = thisWeek.Where(t => t.Type == TransactionType.Expense).Sum(t => t.Amount);
-            var earned = thisWeek.Where(t => t.Type == TransactionType.Income).Sum(t => t.Amount);
-            var spentBefore = movements.Where(t => t.Date < from && t.Type == TransactionType.Expense).Sum(t => t.Amount);
-            var netWorth = (await finance.GetDashboardAsync(today, currency, ct)).NetWorth;
-
             if (body.Length > 0) body.AppendLine();
-            body.AppendLine(currency);
-            body.AppendLine($"Gastos: {Text.Amount(spent, currency)}{Versus(spent, spentBefore)}");
-            body.AppendLine($"Ingresos: {Text.Amount(earned, currency)}");
-
-            var top = thisWeek.Where(t => t.Type == TransactionType.Expense)
-                .GroupBy(t => t.CategoryName ?? "Sin categoría").Select(g => (Name: g.Key, Total: g.Sum(t => t.Amount)))
-                .OrderByDescending(g => g.Total).Take(3).ToList();
-            if (top.Count > 0) body.AppendLine("Más gastado en: " + string.Join(" · ", top.Select(t => $"{t.Name} {Text.Amount(t.Total, currency)}")));
-            body.AppendLine($"Patrimonio: {Text.Amount(netWorth, currency)}");
+            await AppendCurrencyAsync(body, currency, today, ct);
         }
 
         var upcoming = (await schedule.RecurringAsync(today, Enumerable.Range(0, 8), ct))
@@ -269,6 +260,31 @@ internal sealed class SendWeeklySummaryHandler(
         return new NotificationMessage($"Contabot: resumen de la semana ({from.Day}–{to.ToString("d MMM", Text.Spanish)})", body.ToString().TrimEnd());
     }
 
-    private static string Versus(decimal now, decimal before) =>
-        before <= 0 ? string.Empty : $" ({(now >= before ? "+" : "−")}{Math.Round(Math.Abs(now - before) * 100 / before)} % vs. semana anterior)";
+    private async Task AppendCurrencyAsync(StringBuilder body, string currency, DateOnly today, CancellationToken ct)
+    {
+        var from = today.AddDays(-7);
+        var movements = await finance.GetTransactionsAsync(new TransactionFilter(today.AddDays(-14), today.AddDays(-1), Take: 5000, Currency: currency), ct);
+        var thisWeek = movements.Where(t => t.Date >= from).ToList();
+        var expenses = thisWeek.Where(t => t.Type == TransactionType.Expense).ToList();
+        var spent = expenses.Sum(t => t.Amount);
+        var spentBefore = movements.Where(t => t.Date < from && t.Type == TransactionType.Expense).Sum(t => t.Amount);
+        var earned = thisWeek.Where(t => t.Type == TransactionType.Income).Sum(t => t.Amount);
+        var netWorth = (await finance.GetDashboardAsync(today, currency, ct)).NetWorth;
+
+        body.AppendLine(currency);
+        body.AppendLine($"Gastos: {Text.Amount(spent, currency)}{Versus(spent, spentBefore)}");
+        body.AppendLine($"Ingresos: {Text.Amount(earned, currency)}");
+
+        var top = expenses.GroupBy(t => t.CategoryName ?? "Sin categoría").Select(g => (Name: g.Key, Total: g.Sum(t => t.Amount)))
+            .OrderByDescending(g => g.Total).Take(3).ToList();
+        if (top.Count > 0) body.AppendLine("Más gastado en: " + string.Join(" · ", top.Select(t => $"{t.Name} {Text.Amount(t.Total, currency)}")));
+        body.AppendLine($"Patrimonio: {Text.Amount(netWorth, currency)}");
+    }
+
+    private static string Versus(decimal now, decimal before)
+    {
+        if (before <= 0) return string.Empty;
+        var sign = now >= before ? "+" : "−";
+        return $" ({sign}{Math.Round(Math.Abs(now - before) * 100 / before)} % vs. semana anterior)";
+    }
 }

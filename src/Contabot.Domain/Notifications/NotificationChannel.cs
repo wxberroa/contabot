@@ -137,35 +137,39 @@ public sealed class NotificationChannel : AggregateRoot<NotificationChannelId>
     {
         switch (Kind)
         {
-            case ChannelKind.Smtp:
-            case ChannelKind.SmtpRelay:
-                if (!int.TryParse(s[ChannelSettingKeys.Port], out var port) || port is < 1 or > 65535)
-                    throw new DomainException("El puerto debe estar entre 1 y 65535.");
-                if (!SecurityModes.Contains(s[ChannelSettingKeys.Security]))
-                    throw new DomainException("La seguridad debe ser ninguna, STARTTLS o SSL.");
-                if (!IsEmail(s[ChannelSettingKeys.From]))
-                    throw new DomainException("El remitente no es un correo válido.");
-                if (Recipients(s[ChannelSettingKeys.To]).Any(r => !IsEmail(r)))
-                    throw new DomainException("Algún destinatario no es un correo válido.");
-                if (s.TryGetValue(ChannelSettingKeys.ValidateCertificate, out var v) && v is not ("true" or "false"))
-                    throw new DomainException("«Validar certificado» debe ser sí o no.");
-                if (Kind == ChannelKind.Smtp
-                    && s.ContainsKey(ChannelSettingKeys.Password) != s.ContainsKey(ChannelSettingKeys.Username))
-                    throw new DomainException("Indica usuario y contraseña, o ninguno de los dos.");
-                break;
-
-            case ChannelKind.Telegram:
-                if (!long.TryParse(s[ChannelSettingKeys.ChatId], out _)
-                    && !s[ChannelSettingKeys.ChatId].StartsWith('@'))
-                    throw new DomainException("El chat es un número (o @canal).");
-                break;
-
-            case ChannelKind.Webhook:
-                if (!Uri.TryCreate(s[ChannelSettingKeys.Url], UriKind.Absolute, out var url)
-                    || url.Scheme is not ("http" or "https"))
-                    throw new DomainException("La URL debe empezar por http:// o https://.");
-                break;
+            case ChannelKind.Smtp or ChannelKind.SmtpRelay: ValidateMail(s); break;
+            case ChannelKind.Telegram: ValidateTelegram(s); break;
+            case ChannelKind.Webhook: ValidateWebhook(s); break;
         }
+    }
+
+    private void ValidateMail(Dictionary<string, string> s)
+    {
+        if (!int.TryParse(s[ChannelSettingKeys.Port], out var port) || port is < 1 or > 65535)
+            throw new DomainException("El puerto debe estar entre 1 y 65535.");
+        if (!SecurityModes.Contains(s[ChannelSettingKeys.Security]))
+            throw new DomainException("La seguridad debe ser ninguna, STARTTLS o SSL.");
+        if (!IsEmail(s[ChannelSettingKeys.From]))
+            throw new DomainException("El remitente no es un correo válido.");
+        if (Recipients(s[ChannelSettingKeys.To]).Any(r => !IsEmail(r)))
+            throw new DomainException("Algún destinatario no es un correo válido.");
+        if (s.TryGetValue(ChannelSettingKeys.ValidateCertificate, out var v) && v is not ("true" or "false"))
+            throw new DomainException("«Validar certificado» debe ser sí o no.");
+        if (Kind == ChannelKind.Smtp && s.ContainsKey(ChannelSettingKeys.Password) != s.ContainsKey(ChannelSettingKeys.Username))
+            throw new DomainException("Indica usuario y contraseña, o ninguno de los dos.");
+    }
+
+    private static void ValidateTelegram(Dictionary<string, string> s)
+    {
+        var chat = s[ChannelSettingKeys.ChatId];
+        if (!long.TryParse(chat, out _) && !chat.StartsWith('@'))
+            throw new DomainException("El chat es un número (o @canal).");
+    }
+
+    private static void ValidateWebhook(Dictionary<string, string> s)
+    {
+        if (!Uri.TryCreate(s[ChannelSettingKeys.Url], UriKind.Absolute, out var url) || url.Scheme is not ("http" or "https"))
+            throw new DomainException("La URL debe empezar por http:// o https://.");
     }
 
     /// <summary>Destinatarios de un valor separado por comas o punto y coma.</summary>
@@ -175,8 +179,11 @@ public sealed class NotificationChannel : AggregateRoot<NotificationChannelId>
     private static bool IsEmail(string value) =>
         MailAddress.TryCreate(value, out var address) && address.Address == value && value.Contains('@');
 
-    private static string? Truncate(string? text, int max) =>
-        text is null ? null : text.Length <= max ? text : text[..max];
+    private static string? Truncate(string? text, int max)
+    {
+        if (text is null || text.Length <= max) return text;
+        return text[..max];
+    }
 
     private static string Label(string key) => key switch
     {

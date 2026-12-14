@@ -67,7 +67,9 @@ internal sealed class NotificationSender : INotificationSender
         };
 
         using var client = new SmtpClient { Timeout = (int)Timeout.TotalMilliseconds };
-        if (s.GetValueOrDefault(Keys.ValidateCertificate) == "false") client.ServerCertificateValidationCallback = (_, _, _, _) => true;
+        // El usuario eligió expresamente no validar el certificado (servidor interno autofirmado): es opt-in y se avisa en la pantalla.
+        if (s.GetValueOrDefault(Keys.ValidateCertificate) == "false")
+            client.ServerCertificateValidationCallback = (_, _, _, _) => true; // NOSONAR
 
         await client.ConnectAsync(s[Keys.Host], int.Parse(s[Keys.Port]), options, ct);
         // El relay no se autentica: confía en la IP de origen. El SMTP normal usa usuario y contraseña si los hay.
@@ -88,9 +90,20 @@ internal sealed class NotificationSender : INotificationSender
         if (response.IsSuccessStatusCode) return SendOutcome.Ok;
 
         var detail = await response.Content.ReadAsStringAsync(ct);
-        var description = System.Text.Json.JsonDocument.Parse(detail).RootElement.TryGetProperty("description", out var d)
-            ? d.GetString() : null;
-        return SendOutcome.Fail($"Telegram respondió {(int)response.StatusCode}: {description ?? response.ReasonPhrase}");
+        return SendOutcome.Fail($"Telegram respondió {(int)response.StatusCode}: {TelegramDescription(detail) ?? response.ReasonPhrase}");
+    }
+
+    private static string? TelegramDescription(string json)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            return doc.RootElement.TryGetProperty("description", out var d) ? d.GetString() : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
     }
 
     private static async Task<SendOutcome> SendWebhookAsync(

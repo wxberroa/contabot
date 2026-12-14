@@ -59,12 +59,12 @@ internal static class ChannelSecrets
         IReadOnlyDictionary<string, string>? existing, ISecretProtector protector)
     {
         var result = new Dictionary<string, string>(incoming);
-        foreach (var field in NotificationChannel.Fields(kind).Where(f => f.Secret))
+        foreach (var key in NotificationChannel.Fields(kind).Where(f => f.Secret).Select(f => f.Key))
         {
-            var typed = incoming.TryGetValue(field.Key, out var v) ? v?.Trim() : null;
-            if (!string.IsNullOrEmpty(typed)) result[field.Key] = protector.Protect(typed);
-            else if (existing is not null && existing.TryGetValue(field.Key, out var kept)) result[field.Key] = kept;
-            else result.Remove(field.Key);
+            var typed = incoming.TryGetValue(key, out var v) ? v?.Trim() : null;
+            if (!string.IsNullOrEmpty(typed)) result[key] = protector.Protect(typed);
+            else if (existing is not null && existing.TryGetValue(key, out var kept)) result[key] = kept;
+            else result.Remove(key);
         }
         return result;
     }
