@@ -112,7 +112,10 @@ class PaymentQueue private constructor(private val file: File) {
     private fun write(items: List<QueuedPayment>) {
         val tmp = File(file.parentFile, file.name + ".tmp")
         tmp.writeText(JSONArray(items.map { it.toJson() }).toString())
-        tmp.renameTo(file)
+        if (!tmp.renameTo(file)) {
+            file.writeText(tmp.readText())
+            tmp.delete()
+        }
         onChange?.invoke()
     }
 
