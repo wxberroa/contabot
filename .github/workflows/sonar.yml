@@ -1,0 +1,95 @@
+# Análisis de calidad en SonarQube Cloud (https://sonarcloud.io/project/overview?id=wxberroa_contabot).
+# El plan gratuito solo analiza la rama principal y los pull requests, por eso corre en main y en PR hacia main
+# (no en dev). Requiere «Automatic Analysis» desactivado en SonarCloud y el secreto SONAR_TOKEN.
+# Los PR desde forks no reciben secretos: allí el análisis se omite.
+name: sonar
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "assets/**"
+      - "docker-compose*.yml"
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "assets/**"
+      - "docker-compose*.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: sonar-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+jobs:
+  sonar:
+    name: SonarQube Cloud
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: ctb
+          POSTGRES_PASSWORD: ctb_ci
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ctb"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      CONTABOT_TEST_SERVER: Host=localhost;Port=5432;Username=ctb;Password=ctb_ci
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # necesario para atribuir el código nuevo
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Caché de paquetes NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Packages.props') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Iniciar análisis
+        run: |
+          dotnet tool install --global dotnet-sonarscanner
+          dotnet sonarscanner begin \
+            /k:"wxberroa_contabot" /o:"xavilitoh" \
+            /d:sonar.token="$SONAR_TOKEN" \
+            /d:sonar.host.url="https://sonarcloud.io" \
+            /d:sonar.cs.opencover.reportsPaths="resultados/**/coverage.opencover.xml" \
+            /d:sonar.exclusions="**/Migrations/**,**/bin/**,**/obj/**,android/**/build/**"
+
+      - name: Compilar y probar con cobertura
+        run: >-
+          dotnet test Contabot.slnx -c Release
+          --collect:"XPlat Code Coverage;Format=opencover"
+          --results-directory ./resultados
+
+      - name: Publicar resultados
+        run: dotnet sonarscanner end /d:sonar.token="$SONAR_TOKEN"
