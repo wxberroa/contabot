@@ -86,7 +86,7 @@ jobs:
         image: postgres:18
         env:
           POSTGRES_USER: ctb
-          POSTGRES_PASSWORD: ctb_ci
+          POSTGRES_HOST_AUTH_METHOD: trust # base efímera del CI, sin contraseña
           POSTGRES_DB: postgres
         ports:
           - 5432:5432
@@ -96,7 +96,7 @@ jobs:
           --health-timeout 3s
           --health-retries 10
     env:
-      CONTABOT_TEST_SERVER: Host=localhost;Port=5432;Username=ctb;Password=ctb_ci
+      CONTABOT_TEST_SERVER: Host=localhost;Port=5432;Username=ctb
     steps:
       - uses: actions/checkout@v4
 
