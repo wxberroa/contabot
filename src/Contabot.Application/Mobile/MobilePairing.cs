@@ -24,14 +24,15 @@ public static class MobilePairing
     public const int LifetimeDays = 365;
 
     /// <summary>
-    /// Un dispositivo recibe solo lo que necesita la app (<see cref="DeviceScopes"/>) y nunca más de lo que su dueño puede
-    /// tener (el rol ya lo limita: un lector solo lee). Es el mismo tope que aplica <see cref="ApiScopePolicy"/> al crear cualquier token.
+    /// Permisos que se proponen por defecto al vincular un dispositivo (<see cref="DeviceScopes"/>), nunca más de lo que su
+    /// dueño puede tener (el rol ya lo limita: un lector solo lee). La persona puede cambiarlos al generar el código, con el
+    /// mismo tope de <see cref="ApiScopePolicy"/> que rige para cualquier token.
     /// </summary>
     public static IReadOnlyCollection<string> ScopesFor(AppRole role) =>
         ApiScopePolicy.AllowedFor(role).Where(DeviceScopes.Contains).Select(ApiScopeNames.Of).ToList();
 
     /// <summary>Lo que necesita la app del móvil (leer y registrar pagos). Gestionar cuentas, editar o borrar no es cosa de un teléfono.</summary>
-    private static readonly ApiScope[] DeviceScopes =
+    public static readonly IReadOnlyList<ApiScope> DeviceScopes =
         [ApiScope.AccountsRead, ApiScope.CategoriesRead, ApiScope.TransactionsRead, ApiScope.TransactionsWrite];
 
     public static string TokenName(string? deviceName, DateOnly today)

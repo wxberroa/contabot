@@ -72,8 +72,8 @@ else if (_tab == "movil")
         <h2 id="h-mobile">Conectar la app móvil</h2>
         <p class="muted lead">
             La app no está atada a ningún servidor: se conecta al tuyo. Ábrela, elige <b>Escanear QR</b> y apunta a este código,
-            o escribe la dirección y el token a mano. El dispositivo recibe un token propio, con los permisos de tu rol
-            (@AppRoles.Label(Session.Role).ToLowerInvariant()), que puedes revocar en <b>Tokens de API</b> cuando quieras.
+            o escribe la dirección y el token a mano. El dispositivo recibe un token propio, con los permisos que elijas
+            (nunca más que los de tu rol, @AppRoles.Label(Session.Role).ToLowerInvariant()), que puedes revocar en <b>Tokens de API</b> cuando quieras.
         </p>
 
         @if (_pairing is null)
@@ -81,6 +81,21 @@ else if (_tab == "movil")
             <div class="field">
                 <label for="dev-name">Nombre del dispositivo</label>
                 <input id="dev-name" class="in" type="text" maxlength="40" placeholder="Pixel de Ana" @bind="_deviceName" @bind:event="oninput" />
+            </div>
+            <div class="field top">
+                <label>Permisos del dispositivo</label>
+                <div>
+                    @foreach (var scope in Enum.GetValues<ApiScope>())
+                    {
+                        var current = scope;
+                        var allowed = ApiScopePolicy.AllowedFor(Session.Role).Contains(current);
+                        <label class="check @(allowed ? null : "off")">
+                            <input type="checkbox" checked="@PairScopes.Contains(current)" disabled="@(!allowed)"
+                                   @onchange="e => TogglePairScope(current, e.Value is true)" />
+                            <span>@ApiScopeNames.Describe(current)<span class="sub mono">@ApiScopeNames.Of(current)@(allowed ? null : " · no disponible con tu rol")</span></span>
+                        </label>
+                    }
+                </div>
             </div>
             @if (_pairError is not null) { <div class="note warn" role="alert">@_pairError</div> }
             <div class="dlg-actions"><button class="btn" type="button" @onclick="Pair" disabled="@_saving">Generar código de vinculación</button></div>
@@ -177,6 +192,15 @@ else
     private string _deviceName = string.Empty;
     private string? _pairError;
     private PairingCode? _pairing;
+    private HashSet<ApiScope>? _pairScopes;
+
+    // Por defecto, lo que necesita la app actual; la persona puede ampliarlo o reducirlo (siempre dentro de su rol).
+    private HashSet<ApiScope> PairScopes => _pairScopes ??= MobilePairing.ScopesFor(Session.Role).Select(ApiScopeNames.Parse).ToHashSet();
+
+    private void TogglePairScope(ApiScope scope, bool on)
+    {
+        if (on && ApiScopePolicy.AllowedFor(Session.Role).Contains(scope)) PairScopes.Add(scope); else PairScopes.Remove(scope);
+    }
 
     private sealed record PairingCode(string Server, string Token, string Link);
 
@@ -202,12 +226,13 @@ else
         var server = MobilePairing.NormalizeServer(Navigation.BaseUri);
         var result = await Issue.HandleAsync(new IssueApiTokenCommand(
             MobilePairing.TokenName(_deviceName, DateOnly.FromDateTime(Clock.GetUtcNow().UtcDateTime)),
-            MobilePairing.ScopesFor(Session.Role), MobilePairing.LifetimeDays));
+            PairScopes.Select(ApiScopeNames.Of).ToList(), MobilePairing.LifetimeDays));
         _saving = false;
 
         if (result.IsFailure) { _pairError = result.Error!.Message; return; }
         _pairing = new PairingCode(server, result.Value.PlainText, MobilePairing.BuildLink(server, result.Value.PlainText));
         _deviceName = string.Empty;
+        _pairScopes = null;
         _tokens = null; // el dispositivo nuevo aparece en «Tokens de API»
     }
 

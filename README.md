@@ -209,7 +209,7 @@ curl -X POST http://localhost:8080/api/v1/transactions \
 
 - **Ingesta (`/ingest`)**: para notificaciones de Google Wallet/banco (app Android) y Atajos de iOS. El cliente envía `{"amount":4.5,"merchant":"Cafetería Sol","cardLast4":"4321","occurredAt":"2026-12-12T09:14:00+01:00"}`; el servidor busca entre tus cuentas activas la que **termina en** esos dígitos (en tarjetas guardas solo los últimos 4 en la cuenta). Sin coincidencia → `404`, varias → `409` (nunca adivina; el cliente puede reintentar con `accountId`); divisa distinta a la de la cuenta → `400`. `direction: "income"` registra devoluciones. Los errores incluyen `code` (`not_found`, `conflict`, `validation`…).
 - **Tokens**: formato `ctb_<id>_<secreto>`; el secreto (256 bits) se muestra **una sola vez** y en base de datos solo se guarda su hash SHA-256.
-- **Permisos mínimos**: cada token lleva solo los permisos que le des; nada se implica (escribir no implica leer, ni editar, ni borrar). Borrar movimientos y gestionar cuentas son permisos aparte, y la app del móvil nunca los recibe. Un token de un usuario con rol *Solo lectura* solo admite permisos de lectura.
+- **Permisos mínimos**: cada token lleva solo los permisos que le des; nada se implica (escribir no implica leer, ni editar, ni borrar). Borrar movimientos y gestionar cuentas son permisos aparte, y al vincular un móvil por QR solo se proponen los permisos que necesita la app actual (leer y crear movimientos): ampliarlos es una decisión tuya en la pantalla de vinculación. Un token de un usuario con rol *Solo lectura* solo admite permisos de lectura.
 - **Caducidad**: 90 días por defecto (30 d, 1 año o sin caducidad con aviso). Se revocan al instante desde la pantalla.
 - **Idempotencia**: con `Idempotency-Key`, repetir la petición devuelve el mismo movimiento (`200` + `Idempotent-Replayed: true`) en vez de duplicarlo. La misma clave con datos distintos da `409`.
 - **Aislamiento**: la cookie de sesión no sirve en la API y un token no abre la interfaz.
@@ -231,7 +231,7 @@ La app móvil (lectura de notificaciones de pagos) **no está atada a ningún ba
 
 1. En la app: «Conecta tu servidor» → escribe la dirección o **escanea el QR**.
 2. La app comprueba `GET /api/v1/server-info` (¿es un Contabot?) antes de enviar nada.
-3. En Contabot: **Mi perfil → App móvil → Generar código de vinculación**. Crea un token propio del dispositivo con los permisos de tu rol (un lector solo lee) y lo muestra una vez como QR (`contabot://connect?server=…&token=…`) y en texto. Aparece en *Tokens de API* y se revoca desde ahí.
+3. En Contabot: **Mi perfil → App móvil → Generar código de vinculación**. Crea un token propio del dispositivo con los permisos que marques (por defecto, leer y crear movimientos; nunca más que tu rol: un lector solo lee) y lo muestra una vez como QR (`contabot://connect?server=…&token=…`) y en texto. Aparece en *Tokens de API* y se revoca desde ahí.
 4. La app guarda el token cifrado en el dispositivo y permite «Cambiar de servidor» cuando quieras.
 
 ### La app Android (`android/`)
