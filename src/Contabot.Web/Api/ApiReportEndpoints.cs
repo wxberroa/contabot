@@ -1,0 +1,40 @@
+using System.Globalization;
+using Contabot.Application.Abstractions;
+using Contabot.Application.Queries;
+using Contabot.Domain.Security;
+
+namespace Contabot.Web.Api;
+
+/// <summary>Estadísticas y resumen: solo lectura, cada uno con su permiso.</summary>
+internal static class ApiReportEndpoints
+{
+    public static RouteGroupBuilder MapReportEndpoints(this RouteGroupBuilder api)
+    {
+        api.MapGet("/stats", async (
+                    IStatsQueries stats, TimeProvider clock, CancellationToken ct,
+                    int? months, string? currency, decimal? microThreshold) =>
+                Results.Ok(await stats.GetAsync(new StatsRequest(
+                    DateOnly.FromDateTime(clock.GetLocalNow().DateTime), Math.Clamp(months ?? 6, 1, 24), currency, microThreshold), ct)))
+            .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.StatsRead))
+            .WithSummary("Estadísticas de los últimos meses (1 a 24, por defecto 6) en una divisa: ingresos, gastos, ahorro, patrimonio, categorías y gastos hormiga.");
+
+        api.MapGet("/summary", async (
+                    IFinanceQueries queries, TimeProvider clock, CancellationToken ct, string? month, string? currency) =>
+            {
+                var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+                var target = today;
+                if (!string.IsNullOrWhiteSpace(month) && !TryParseMonth(month, out target))
+                    return ApiEndpoints.Problem(Error.Validation("month debe tener el formato AAAA-MM (por ejemplo 2026-12)."));
+
+                var first = new DateOnly(target.Year, target.Month, 1);
+                return Results.Ok(ApiSummary.From(await queries.GetDashboardAsync(first, currency, ct), first));
+            })
+            .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.SummaryRead))
+            .WithSummary("Resumen de un mes (por defecto el actual) en una divisa: activos, deudas, patrimonio, ingresos, gastos y gasto por categoría.");
+
+        return api;
+    }
+
+    private static bool TryParseMonth(string text, out DateOnly month) =>
+        DateOnly.TryParseExact(text.Trim(), "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out month);
+}

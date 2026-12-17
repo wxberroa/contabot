@@ -56,6 +56,7 @@ internal sealed class FinanceQueries(ContabotDbContext db) : IFinanceQueries
     public async Task<IReadOnlyList<TransactionDto>> GetTransactionsAsync(TransactionFilter f, CancellationToken ct = default)
     {
         var q = db.Transactions.AsNoTracking().AsQueryable();
+        if (f.Id is { } id) q = q.Where(t => t.Id == id);
         if (f.From is { } from) q = q.Where(t => t.Date >= from);
         if (f.To is { } to) q = q.Where(t => t.Date <= to);
         if (f.AccountId is { } acc) q = q.Where(t => t.SourceAccountId == acc || t.DestinationAccountId == acc);

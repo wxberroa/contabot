@@ -184,11 +184,18 @@ curl -H "Authorization: Bearer ctb_…" http://localhost:8080/api/v1/accounts
 | Endpoint | Permiso | Descripción |
 |---|---|---|
 | `GET /api/v1/server-info` | pública | `{"app":"contabot","apiVersion":1}`: permite a una app comprobar que una dirección es un Contabot antes de darle credenciales |
-| `GET /api/v1/accounts` | `accounts:read` | Cuentas y saldos (las deudas, en negativo) |
+| `GET /api/v1/accounts` · `GET /api/v1/accounts/{id}` | `accounts:read` | Cuentas y saldos (las deudas, en negativo) con sus condiciones (límite, día de corte, cuota…) |
+| `POST /api/v1/accounts` | `accounts:write` | Crea una cuenta propia (`checking`, `savings`, `cash`, `investment`, `creditCard`, `loan`, `mortgage`) |
+| `PATCH /api/v1/accounts/{id}` | `accounts:write` | Corrige una cuenta; lo que no envías conserva su valor |
+| `PUT /api/v1/accounts/{id}/active` | `accounts:write` | Cierra (`{"active":false}`) o reabre una cuenta; el historial se conserva |
 | `GET /api/v1/categories` | `categories:read` | Categorías |
-| `GET /api/v1/transactions` | `transactions:read` | Movimientos (`from`, `to`, `accountId`, `categoryId`, `search`, `take`) |
+| `GET /api/v1/transactions` · `GET /api/v1/transactions/{id}` | `transactions:read` | Movimientos (`from`, `to`, `accountId`, `categoryId`, `search`, `take`) |
 | `POST /api/v1/transactions` | `transactions:write` | Crea un movimiento (`expense`, `income` o `transfer`) |
+| `PATCH /api/v1/transactions/{id}` | `transactions:update` | Corrige un movimiento; lo que no envías conserva su valor |
+| `DELETE /api/v1/transactions/{id}` | `transactions:delete` | Elimina un movimiento (no se puede deshacer) |
 | `POST /api/v1/ingest` | `transactions:write` | Pago detectado en el móvil: importe + comercio + (`cardLast4` o `accountId`). **Exige `Idempotency-Key`** |
+| `GET /api/v1/summary` | `summary:read` | Resumen de un mes (`month=AAAA-MM`, `currency`): activos, deudas, patrimonio, ingresos, gastos y gasto por categoría |
+| `GET /api/v1/stats` | `stats:read` | Estadísticas (`months` 1–24, `currency`, `microThreshold`): ingresos, gastos, ahorro, patrimonio, categorías y gastos hormiga |
 
 Documentación completa (OpenAPI) en `/api/openapi.json`, con sesión iniciada.
 
@@ -202,12 +209,21 @@ curl -X POST http://localhost:8080/api/v1/transactions \
 
 - **Ingesta (`/ingest`)**: para notificaciones de Google Wallet/banco (app Android) y Atajos de iOS. El cliente envía `{"amount":4.5,"merchant":"Cafetería Sol","cardLast4":"4321","occurredAt":"2026-12-12T09:14:00+01:00"}`; el servidor busca entre tus cuentas activas la que **termina en** esos dígitos (en tarjetas guardas solo los últimos 4 en la cuenta). Sin coincidencia → `404`, varias → `409` (nunca adivina; el cliente puede reintentar con `accountId`); divisa distinta a la de la cuenta → `400`. `direction: "income"` registra devoluciones. Los errores incluyen `code` (`not_found`, `conflict`, `validation`…).
 - **Tokens**: formato `ctb_<id>_<secreto>`; el secreto (256 bits) se muestra **una sola vez** y en base de datos solo se guarda su hash SHA-256.
-- **Permisos mínimos**: cada token lleva solo los permisos que le des; escribir no implica leer. No hay borrado por API.
+- **Permisos mínimos**: cada token lleva solo los permisos que le des; nada se implica (escribir no implica leer, ni editar, ni borrar). Borrar movimientos y gestionar cuentas son permisos aparte, y la app del móvil nunca los recibe. Un token de un usuario con rol *Solo lectura* solo admite permisos de lectura.
 - **Caducidad**: 90 días por defecto (30 d, 1 año o sin caducidad con aviso). Se revocan al instante desde la pantalla.
 - **Idempotencia**: con `Idempotency-Key`, repetir la petición devuelve el mismo movimiento (`200` + `Idempotent-Replayed: true`) en vez de duplicarlo. La misma clave con datos distintos da `409`.
 - **Aislamiento**: la cookie de sesión no sirve en la API y un token no abre la interfaz.
 - **Límites**: 60 peticiones/min por token y 120/min por IP, solo en `/api` (`429` al superarlos). Máximo 25 tokens activos por usuario.
 - **Errores**: `401` (sin credencial válida, siempre el mismo mensaje), `403` (falta permiso), `400` (datos inválidos), `404`, `409`.
+
+### Automatizar con n8n
+
+En n8n usa el nodo **HTTP Request** con estos ajustes y reutiliza la credencial en todos los nodos:
+
+- **Authentication**: *Generic Credential Type → Header Auth*, con `Name = Authorization` y `Value = Bearer ctb_…`.
+- **Gastos automáticos**: `POST {tu-contabot}/api/v1/transactions`, *Body Content Type* JSON y la cabecera `Idempotency-Key` con un valor único del evento (el id del correo o de la notificación). Así un reintento de n8n no duplica el gasto.
+- **Perfil recomendado del token**: *Automatización (lee y crea)* para registrar gastos. Añade `transactions:update` o `transactions:delete` solo si el flujo corrige o borra, y `stats:read` / `summary:read` para informes.
+- **Resúmenes**: `GET /api/v1/summary?month=2026-12` y `GET /api/v1/stats?months=6` devuelven JSON listo para un nodo de correo, Telegram o Sheets.
 
 ## App móvil sin servidor fijo
 

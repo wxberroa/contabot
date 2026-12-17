@@ -52,7 +52,8 @@ public sealed record TransactionFilter(
     CategoryId? CategoryId = null,
     string? Search = null,
     int Take = 200,
-    string? Currency = null);
+    string? Currency = null,
+    TransactionId? Id = null);
 
 public sealed record CategorySpending(string Category, string? Color, decimal Amount);
 
