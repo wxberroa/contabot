@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Contabot" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+    <style name="Theme.Contabot" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">#0B0E12</item>
         <item name="android:textColorPrimary">#E7E9EC</item>
         <item name="android:colorAccent">#5EEAD4</item>

@@ -14,6 +14,9 @@ public static class ApiAuth
     public const string ScopeClaim = "scope";
     public const string TokenIdClaim = "token_id";
 
+    /// <summary>Cualquier token válido, sin exigir un permiso concreto.</summary>
+    public const string AnyTokenPolicy = "api:any";
+
     public static string PolicyFor(ApiScope scope) => $"api:{ApiScopeNames.Of(scope)}";
 }
 

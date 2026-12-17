@@ -1,0 +1,250 @@
+package app.contabot.android.ui.screens
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import app.contabot.android.AppViewModel
+import app.contabot.android.PaymentListenerService
+import app.contabot.android.PaymentQueue
+import app.contabot.android.PaymentState
+import app.contabot.android.Pairing
+import app.contabot.android.QueuedPayment
+import app.contabot.android.SecureStore
+import app.contabot.android.SyncWorker
+import app.contabot.android.data.Scope
+import app.contabot.android.ui.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+fun listenerEnabled(context: Context): Boolean {
+    val enabled = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners") ?: return false
+    val me = ComponentName(context, PaymentListenerService::class.java).flattenToString()
+    return enabled.split(':').any { it == me }
+}
+
+private val nativeScopes = listOf(
+    Scope.AccountsRead, Scope.CategoriesRead, Scope.TransactionsRead, Scope.StatsRead, Scope.SummaryRead,
+    Scope.TransactionsWrite, Scope.TransactionsUpdate, Scope.TransactionsDelete,
+)
+
+private fun scopeLabel(s: String) = when (s) {
+    Scope.AccountsRead -> "Cuentas"; Scope.CategoriesRead -> "Categorías"; Scope.TransactionsRead -> "Leer movimientos"
+    Scope.StatsRead -> "Estadísticas"; Scope.SummaryRead -> "Resumen"; Scope.TransactionsWrite -> "Crear movimientos"
+    Scope.TransactionsUpdate -> "Editar movimientos"; Scope.TransactionsDelete -> "Eliminar movimientos"; "accounts:write" -> "Gestionar cuentas"
+    else -> s
+}
+
+/** Ajustes propios de la app: servidor y permisos del token, apariencia y lectura de pagos del móvil. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SettingsScreen(vm: AppViewModel, payments: List<QueuedPayment>, onBack: () -> Unit) {
+    val c = CTheme.c
+    val context = LocalContext.current
+    val store = vm.store
+    var listening by remember { mutableStateOf(listenerEnabled(context)) }
+    LifecycleResumeEffect(Unit) { listening = listenerEnabled(context); onPauseOrDispose { } }
+
+    var watched by remember { mutableStateOf(store.watchedPackages) }
+    var defaultName by remember { mutableStateOf(store.defaultAccountName) }
+    var pickApps by remember { mutableStateOf(false) }
+    var pickAccount by remember { mutableStateOf(false) }
+    var confirmDisconnect by remember { mutableStateOf(false) }
+    val queue = PaymentQueue.get(context)
+    val server = store.server ?: ""
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 32.dp)) {
+        TopBar("Ajustes", onBack = onBack)
+        Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+
+            Section("Servidor") {
+                Card { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) { Lbl("Conectado a"); Money(Pairing.displayName(server), Type.bodyStrong, modifier = Modifier.padding(top = 2.dp)) }
+                        Pill(if (vm.tokenInvalid) "Token no válido" else if (vm.offline) "Sin conexión" else "Conectado", if (vm.tokenInvalid) Tone.Warn else if (vm.offline) Tone.Neutral else Tone.Ok)
+                    }
+                    vm.token?.let { t ->
+                        Hairline()
+                        Lbl("Token de este dispositivo")
+                        T(t.name, Type.body, c.t2)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            t.scopes.sorted().forEach { Pill(scopeLabel(it), Tone.Neutral) }
+                        }
+                        val missing = nativeScopes.filter { !t.can(it) }
+                        if (missing.isNotEmpty()) Notice(
+                            "Este token no tiene: ${missing.joinToString(", ") { scopeLabel(it).lowercase() }}. Esas partes de la app no funcionarán. " +
+                                "Genera un código nuevo en Mi perfil → App móvil y vincula otra vez.", Tone.Neutral,
+                        )
+                    }
+                    if (Pairing.isInsecure(server)) Notice("Esta dirección usa http (sin cifrar). Úsala solo en tu red de casa; fuera, publica Contabot con HTTPS.", Tone.Warn)
+                } }
+            }
+
+            Section("Apariencia") {
+                Segmented(listOf("system" to "Sistema", "dark" to "Oscuro", "light" to "Claro"), vm.themeMode, { vm.setTheme(it) })
+            }
+
+            Section("Pagos del móvil") {
+                Card { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            T(if (listening) "Leyendo notificaciones de pago" else "Falta el acceso a notificaciones", Type.bodyStrong)
+                            T("Contabot registra solo los pagos de las apps que elijas; el resto se ignora sin leerse.", Type.meta, c.t3)
+                        }
+                        Pill(if (listening) "Activo" else "Inactivo", if (listening) Tone.Ok else Tone.Warn)
+                    }
+                    if (!listening) {
+                        Notice("Si instalaste la app desde un archivo APK, Android puede bloquear el permiso: abre Ajustes → Apps → Contabot → ⋮ → «Permitir ajustes restringidos» y vuelve aquí.", Tone.Neutral)
+                        PrimaryButton("Conceder acceso", { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) })
+                    }
+                } }
+                Card(onClick = { pickApps = true }) { Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Lbl("Qué se lee"); T(if (watched.isEmpty()) "Ninguna app" else watched.joinToString(", ") { appLabel(context, it) }, Type.bodyStrong, modifier = Modifier.padding(top = 2.dp)) }
+                    Ico("chevron", c.t3, 18.dp)
+                } }
+                Card(onClick = { pickAccount = true }) { Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Lbl("Cuenta predeterminada"); T(defaultName ?: "Sin elegir", Type.bodyStrong, modifier = Modifier.padding(top = 2.dp))
+                        T("Se usa cuando el aviso no indica la tarjeta. Si la indica (••4321), Contabot la busca por sus últimos 4 dígitos.", Type.meta, c.t3, modifier = Modifier.padding(top = 2.dp))
+                    }
+                    Ico("chevron", c.t3, 18.dp)
+                } }
+            }
+
+            Section("Pagos detectados") {
+                if (payments.isEmpty()) Card { T("Aún no se ha detectado ningún pago. Cuando pagues con el móvil aparecerá aquí.", Type.body, c.t3) }
+                else {
+                    payments.take(20).forEach { PaymentCard(it, context, queue, store) }
+                    if (queue.pending().isNotEmpty()) GhostButton("Enviar pendientes ahora", { SyncWorker.enqueue(context) })
+                }
+            }
+
+            Section("Cuenta") {
+                GhostButton("Abrir Contabot en el navegador", { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(server))) } })
+                GhostButton("Cambiar de servidor", { confirmDisconnect = true }, danger = true)
+                val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "" }
+                T("Contabot Android $version · Código abierto", Type.meta, c.t3, Modifier.fillMaxWidth(), align = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+        }
+    }
+
+    if (pickApps) AppPicker(context, watched, { watched = it; store.watchedPackages = it; pickApps = false }) { pickApps = false }
+    if (pickAccount) {
+        val own = vm.ownAccounts
+        ChoiceSheet("Cuenta predeterminada", own.map { it.id to "${it.name} (${it.currency})" }, store.defaultAccountId, { id ->
+            own.firstOrNull { it.id == id }?.let { store.setDefaultAccount(it.id, it.name); defaultName = it.name }
+            pickAccount = false
+        }) { pickAccount = false }
+    }
+    if (confirmDisconnect) {
+        val pending = queue.pending().size
+        ConfirmDialog(
+            "Cambiar de servidor",
+            "Se olvidará el token de este servidor." + (if (pending > 0) " Los $pending pagos pendientes de enviar se descartarán." else "") +
+                "\n\nPara dejar de usar este dispositivo del todo, revoca también su token en Contabot (Mi perfil → Tokens de API).",
+            "Desconectar", { confirmDisconnect = false; vm.disconnect() },
+        ) { confirmDisconnect = false }
+    }
+}
+
+@Composable
+private fun Section(title: String, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { Lbl(title, CTheme.c.t2); content() }
+}
+
+private fun appLabel(context: Context, pkg: String): String = try {
+    context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString()
+} catch (e: android.content.pm.PackageManager.NameNotFoundException) {
+    if (pkg == SecureStore.GOOGLE_WALLET) "Google Wallet" else pkg
+}
+
+@Composable
+private fun PaymentCard(p: QueuedPayment, context: Context, queue: PaymentQueue, store: SecureStore) {
+    val c = CTheme.c
+    val (label, tone) = when (p.state) {
+        PaymentState.SENT -> "Enviado" to Tone.Ok
+        PaymentState.PENDING -> "Pendiente" to Tone.Neutral
+        PaymentState.REVIEW -> "Revisar" to Tone.Warn
+        PaymentState.UNPARSED -> "Sin interpretar" to Tone.Neutral
+    }
+    Card { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (p.state == PaymentState.UNPARSED) T(appLabel(context, p.source), Type.meta, c.t3, Modifier.weight(1f))
+            else Money((if (p.isIncome) "+" else "−") + p.amount.toPlainString() + (p.currency?.let { " $it" } ?: ""), Type.title, if (p.isIncome) c.acc else c.t1, Modifier.weight(1f))
+            Pill(label, tone)
+        }
+        if (p.state == PaymentState.UNPARSED) T(p.raw ?: "", Type.body, c.t2, maxLines = 4)
+        else T(p.merchant + (p.cardLast4?.let { " · ••$it" } ?: ""), Type.body, c.t1)
+        p.message?.let { T(it, Type.meta, c.neg) }
+        if (p.state == PaymentState.REVIEW) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextAction("Reintentar", {
+                queue.update(p.id) { it.copy(state = PaymentState.PENDING, message = null, accountId = if (it.cardLast4 == null) store.defaultAccountId else null) }
+                SyncWorker.enqueue(context)
+            })
+            TextAction("Descartar", { queue.remove(p.id) }, color = c.neg)
+        }
+        if (p.state == PaymentState.UNPARSED) TextAction("Descartar", { queue.remove(p.id) }, color = c.neg)
+    } }
+}
+
+@Composable
+private fun AppPicker(context: Context, selected: Set<String>, onSave: (Set<String>) -> Unit, onDismiss: () -> Unit) {
+    val c = CTheme.c
+    var apps by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    var chosen by remember { mutableStateOf(selected) }
+    LaunchedEffect(Unit) {
+        apps = withContext(Dispatchers.IO) {
+            val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            context.packageManager.queryIntentActivities(launcher, 0)
+                .map { it.activityInfo.packageName to it.loadLabel(context.packageManager).toString() }
+                .distinctBy { it.first }.filter { it.first != context.packageName }.sortedBy { it.second.lowercase() }
+        }
+    }
+    Sheet(onDismiss) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+            T("Apps cuyas notificaciones se leen", Type.title, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            Column(Modifier.weight(1f, fill = false).heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
+                val list = apps
+                if (list == null) Box(Modifier.padding(20.dp)) { Skeleton() }
+                else list.forEach { (pkg, label) ->
+                    val on = pkg in chosen
+                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).pressable({ chosen = if (on) chosen - pkg else chosen + pkg }).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                        T(label, Type.body.copy(fontSize = 16.sp), if (on) c.acc else c.t1, Modifier.weight(1f), 1)
+                        if (on) Ico("check", c.acc, 20.dp)
+                    }
+                }
+            }
+            Box(Modifier.padding(20.dp)) { PrimaryButton("Guardar", { onSave(chosen) }) }
+        }
+    }
+}

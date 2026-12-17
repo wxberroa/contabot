@@ -95,3 +95,12 @@ public sealed record ApiSummary(
             d.MonthIncome, d.MonthExpenses, d.MonthIncome - d.MonthExpenses,
             d.SpendingByCategory, d.Liabilities.Select(ApiAccount.From).ToList(), d.CurrenciesInUse);
 }
+
+/// <summary>Moneda activa con su símbolo y decimales, para que un cliente formatee igual que la web.</summary>
+public sealed record ApiCurrency(string Code, string Name, string Symbol, int Decimals, bool IsEnabled)
+{
+    public static ApiCurrency From(CurrencyDto c) => new(c.Code, c.Name, c.Symbol, c.DecimalPlaces, c.IsEnabled);
+}
+
+/// <summary>Qué token está usando el cliente: su nombre y los permisos que tiene HOY (ya recortados al rol de su dueño).</summary>
+public sealed record ApiTokenInfo(string Name, IReadOnlyList<string> Scopes);

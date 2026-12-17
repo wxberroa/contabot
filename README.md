@@ -183,13 +183,15 @@ curl -H "Authorization: Bearer ctb_…" http://localhost:8080/api/v1/accounts
 
 | Endpoint | Permiso | Descripción |
 |---|---|---|
+| `GET /api/v1/token` | cualquier token | Nombre y permisos del token que llama (lo usa la app para saber qué mostrar) |
+| `GET /api/v1/currencies` | `accounts:read` | Divisas con símbolo y decimales |
 | `GET /api/v1/server-info` | pública | `{"app":"contabot","apiVersion":1}`: permite a una app comprobar que una dirección es un Contabot antes de darle credenciales |
 | `GET /api/v1/accounts` · `GET /api/v1/accounts/{id}` | `accounts:read` | Cuentas y saldos (las deudas, en negativo) con sus condiciones (límite, día de corte, cuota…) |
 | `POST /api/v1/accounts` | `accounts:write` | Crea una cuenta propia (`checking`, `savings`, `cash`, `investment`, `creditCard`, `loan`, `mortgage`) |
 | `PATCH /api/v1/accounts/{id}` | `accounts:write` | Corrige una cuenta; lo que no envías conserva su valor |
 | `PUT /api/v1/accounts/{id}/active` | `accounts:write` | Cierra (`{"active":false}`) o reabre una cuenta; el historial se conserva |
 | `GET /api/v1/categories` | `categories:read` | Categorías |
-| `GET /api/v1/transactions` · `GET /api/v1/transactions/{id}` | `transactions:read` | Movimientos (`from`, `to`, `accountId`, `categoryId`, `search`, `take`) |
+| `GET /api/v1/transactions` · `GET /api/v1/transactions/{id}` | `transactions:read` | Movimientos (`from`, `to`, `accountId`, `categoryId`, `search`, `take`, `skip`): paginado, devuelve menos de `take` cuando no quedan más |
 | `POST /api/v1/transactions` | `transactions:write` | Crea un movimiento (`expense`, `income` o `transfer`) |
 | `PATCH /api/v1/transactions/{id}` | `transactions:update` | Corrige un movimiento; lo que no envías conserva su valor |
 | `DELETE /api/v1/transactions/{id}` | `transactions:delete` | Elimina un movimiento (no se puede deshacer) |
@@ -227,16 +229,19 @@ En n8n usa el nodo **HTTP Request** con estos ajustes y reutiliza la credencial 
 
 ## App móvil sin servidor fijo
 
-La app móvil (lectura de notificaciones de pagos) **no está atada a ningún backend**: cada persona la conecta al suyo, como Home Assistant.
+La app móvil (nativa: consulta tus cuentas y movimientos, registra gastos y lee notificaciones de pagos) **no está atada a ningún backend**: cada persona la conecta al suyo, como Home Assistant.
 
 1. En la app: «Conecta tu servidor» → escribe la dirección o **escanea el QR**.
 2. La app comprueba `GET /api/v1/server-info` (¿es un Contabot?) antes de enviar nada.
-3. En Contabot: **Mi perfil → App móvil → Generar código de vinculación**. Crea un token propio del dispositivo con los permisos que marques (por defecto, leer y crear movimientos; nunca más que tu rol: un lector solo lee) y lo muestra una vez como QR (`contabot://connect?server=…&token=…`) y en texto. Aparece en *Tokens de API* y se revoca desde ahí.
+3. En Contabot: **Mi perfil → App móvil → Generar código de vinculación**. Crea un token propio del dispositivo con los permisos que marques (por defecto, leer todo y crear, editar y borrar movimientos; nunca más que tu rol: un lector solo lee) y lo muestra una vez como QR (`contabot://connect?server=…&token=…`) y en texto. Aparece en *Tokens de API* y se revoca desde ahí.
 4. La app guarda el token cifrado en el dispositivo y permite «Cambiar de servidor» cuando quieras.
 
 ### La app Android (`android/`)
 
-Kotlin nativo, sin Compose ni servicios de Google Play: AndroidX Core, WorkManager y ZXing (ver `CREDITS.md`). Qué hace:
+Kotlin nativo con Jetpack Compose (ya no es una WebView), sin servicios de Google Play. Usa la misma línea gráfica que la web (colores, Inter, tarjetas y degradados) y habla con la API con el token del dispositivo (ver `CREDITS.md`). Qué hace:
+
+- **Resumen, Cuentas, Movimientos y Estadísticas** con tema oscuro/claro/sistema; alta, edición y borrado de movimientos. Cada pantalla respeta los permisos del token: si falta alguno muestra «Sin permiso» en vez de fallar (los tokens antiguos de 4 permisos: vuelve a vincular el móvil).
+- **Ajustes propios**: servidor y permisos del token, apariencia, apps vigiladas, cuenta por defecto, pagos detectados y desconexión.
 
 - **Conecta tu servidor**: escanea el QR, abre el enlace `contabot://connect…` o escribe dirección y token. Antes de guardar nada comprueba `server-info` y que el token funciona. El token se cifra con una clave del Android Keystore. «Cambiar de servidor» lo olvida.
 - **Lee notificaciones** (`NotificationListenerService`) **solo de las apps que elijas** (por defecto Google Wallet); el resto se ignora sin leerse.

@@ -24,17 +24,17 @@ object PaymentParser {
     private val amountBefore = Regex("""(€|£|¥|US\$|\$|$codes)\s?($NUM)""", RegexOption.IGNORE_CASE)
 
     private val cardRegex = Regex(
-        """(?:[*•·]{2,}|x{2,}|\.{3}|…|terminad[ao]\s+en|acabad[ao]\s+en|que\s+termina\s+en|ending\s+in|tarjeta\s+(?:con\s+)?(?:final|n[úu]mero)?)\s*[*•·x]*\s*(\d{4})\b""",
+        """(?:[*•·]{2,}|x{2,}|\.{3}|…|terminad[ao]\s+en|acabad[ao]\s+en|que\s+termina\s+en|ending\s+in|tarjeta\s+(?:con\s+)?(?:final|n[úu]mero)?)\s*[*•·x]*\s*(\d{4})(?![\p{L}\p{N}])""",
         RegexOption.IGNORE_CASE,
     )
     private val paymentWords = Regex(
-        """\b(pago|pagaste|has pagado|compra|cargo|gasto|gastaste|payment|paid|purchase|spent|charged|tap to pay|devoluci[óo]n|reembolso|refund|abono|recibiste|has recibido|ingreso)\b""",
+        """(?<![\p{L}\p{N}])(pago|pagaste|has pagado|compra|cargo|gasto|gastaste|payment|paid|purchase|spent|charged|tap to pay|devoluci[óo]n|reembolso|refund|abono|recibiste|has recibido|ingreso)(?![\p{L}\p{N}])""",
         RegexOption.IGNORE_CASE,
     )
-    private val incomeWords = Regex("""\b(devoluci[óo]n|reembolso|refund|abono|recibiste|has recibido|ingreso|te han enviado|received)\b""", RegexOption.IGNORE_CASE)
-    private val merchantAfter = Regex("""\b(?:en|at|a|to)\s+([^\n.;,|·•]{2,50})""", RegexOption.IGNORE_CASE)
+    private val incomeWords = Regex("""(?<![\p{L}\p{N}])(devoluci[óo]n|reembolso|refund|abono|recibiste|has recibido|ingreso|te han enviado|received)(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE)
+    private val merchantAfter = Regex("""(?<![\p{L}\p{N}])(?:en|at|a|to)\s+([^\n.;,|·•]{2,50})""", RegexOption.IGNORE_CASE)
     private val noise = Regex(
-        """\b(pago|pagaste|has pagado|realizado|compra|cargo|con|tu|tarjeta|visa|mastercard|amex|american express|maestro|debit|credit|d[ée]bito|cr[ée]dito|google wallet|google pay|apple pay|wallet|payment|paid|purchase|with|using|usando|contactless|sin contacto|por|de|la|el|a|en|at)\b""",
+        """(?<![\p{L}\p{N}])(pago|pagaste|has pagado|realizado|compra|cargo|con|tu|tarjeta|visa|mastercard|amex|american express|maestro|debit|credit|d[ée]bito|cr[ée]dito|google wallet|google pay|apple pay|wallet|payment|paid|purchase|with|using|usando|contactless|sin contacto|por|de|la|el|a|en|at)(?![\p{L}\p{N}])""",
         RegexOption.IGNORE_CASE,
     )
 

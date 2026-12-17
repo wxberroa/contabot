@@ -56,6 +56,9 @@ builder.Services.AddAuthentication()
 // Seguro por defecto: todo exige sesión salvo lo marcado con [AllowAnonymous].
 var authorization = builder.Services.AddAuthorizationBuilder()
     .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+authorization.AddPolicy(ApiAuth.AnyTokenPolicy, policy => policy
+    .AddAuthenticationSchemes(ApiAuth.Scheme)
+    .RequireAuthenticatedUser());
 foreach (var scope in Enum.GetValues<ApiScope>())
     authorization.AddPolicy(ApiAuth.PolicyFor(scope), policy => policy
         .AddAuthenticationSchemes(ApiAuth.Scheme)   // solo token: la cookie de sesión NO sirve en la API

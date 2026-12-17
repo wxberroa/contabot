@@ -82,6 +82,7 @@ internal sealed class FinanceQueries(ContabotDbContext db) : IFinanceQueries
                 select new TransactionDto(t.Id, t.Date, t.Description, t.Amount.Amount, t.Amount.Currency.Code,
                     t.Type, s.Id, s.Name, d.Id, d.Name, t.CategoryId, c != null ? c.Name : null,
                     db.Receipts.Count(r => r.TransactionId == t.Id)))
+            .Skip(Math.Max(f.Skip, 0))
             .Take(Math.Clamp(f.Take, 1, 1000))
             .ToListAsync(ct);
     }

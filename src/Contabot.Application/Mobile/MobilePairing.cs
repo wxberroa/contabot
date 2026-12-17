@@ -31,9 +31,15 @@ public static class MobilePairing
     public static IReadOnlyCollection<string> ScopesFor(AppRole role) =>
         ApiScopePolicy.AllowedFor(role).Where(DeviceScopes.Contains).Select(ApiScopeNames.Of).ToList();
 
-    /// <summary>Lo que necesita la app del móvil (leer y registrar pagos). Gestionar cuentas, editar o borrar no es cosa de un teléfono.</summary>
+    /// <summary>
+    /// Lo que usa la app nativa: leer todo (cuentas, movimientos, categorías, estadísticas, resumen) y registrar, corregir y
+    /// eliminar movimientos. Gestionar cuentas no se propone: eso se hace en la web, o marcándolo a mano al vincular.
+    /// </summary>
     public static readonly IReadOnlyList<ApiScope> DeviceScopes =
-        [ApiScope.AccountsRead, ApiScope.CategoriesRead, ApiScope.TransactionsRead, ApiScope.TransactionsWrite];
+    [
+        ApiScope.AccountsRead, ApiScope.CategoriesRead, ApiScope.TransactionsRead, ApiScope.StatsRead, ApiScope.SummaryRead,
+        ApiScope.TransactionsWrite, ApiScope.TransactionsUpdate, ApiScope.TransactionsDelete,
+    ];
 
     public static string TokenName(string? deviceName, DateOnly today)
     {

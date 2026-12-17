@@ -35,6 +35,18 @@ public static class ApiEndpoints
             .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.AccountsRead))
             .WithSummary("Una cuenta propia con su saldo y sus condiciones (límite, día de corte, cuota…).");
 
+        api.MapGet("/currencies", async (ICurrencyQueries currencies, CancellationToken ct) =>
+                (await currencies.ListAsync(ct)).Where(c => c.IsEnabled).Select(ApiCurrency.From))
+            .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.AccountsRead))
+            .WithSummary("Monedas activas con su símbolo y número de decimales.");
+
+        // Cualquier token válido puede preguntar qué permisos tiene: así un cliente adapta su interfaz sin adivinar.
+        api.MapGet("/token", (HttpContext http) => new ApiTokenInfo(
+                http.User.Identity?.Name ?? string.Empty,
+                http.User.FindAll(ApiAuth.ScopeClaim).Select(c => c.Value).Order().ToList()))
+            .RequireAuthorization(ApiAuth.AnyTokenPolicy)
+            .WithSummary("El nombre del token usado y sus permisos actuales.");
+
         api.MapGet("/categories", async (IFinanceQueries queries, CancellationToken ct) =>
                 (await queries.GetCategoriesAsync(ct)).Select(ApiCategory.From))
             .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.CategoriesRead))
@@ -42,12 +54,12 @@ public static class ApiEndpoints
 
         api.MapGet("/transactions", async (
                     IFinanceQueries queries, CancellationToken ct,
-                    DateOnly? from, DateOnly? to, Guid? accountId, Guid? categoryId, string? search, int? take) =>
+                    DateOnly? from, DateOnly? to, Guid? accountId, Guid? categoryId, string? search, int? take, int? skip) =>
                 (await queries.GetTransactionsAsync(new TransactionFilter(
                     from, to, accountId is { } a ? new AccountId(a) : null, categoryId is { } c ? new CategoryId(c) : null,
-                    search, Math.Clamp(take ?? 100, 1, 500)), ct)).Select(ApiTransaction.From))
+                    search, Math.Clamp(take ?? 100, 1, 500), Skip: Math.Max(skip ?? 0, 0)), ct)).Select(ApiTransaction.From))
             .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.TransactionsRead))
-            .WithSummary("Movimientos, del más reciente al más antiguo (máximo 500).");
+            .WithSummary("Movimientos, del más reciente al más antiguo, paginados: `take` (máx. 500, por defecto 100) y `skip`. Si devuelve menos de `take`, no hay más.");
 
         api.MapGet("/transactions/{id:guid}", async (Guid id, IFinanceQueries queries, CancellationToken ct) =>
                 (await queries.GetTransactionsAsync(new TransactionFilter(Id: new TransactionId(id), Take: 1), ct)).FirstOrDefault() is { } t
