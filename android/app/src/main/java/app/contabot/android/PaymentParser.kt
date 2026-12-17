@@ -33,6 +33,8 @@ object PaymentParser {
     )
     private val incomeWords = Regex("""(?<![\p{L}\p{N}])(devoluci[óo]n|reembolso|refund|abono|recibiste|has recibido|ingreso|te han enviado|received)(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE)
     private val merchantAfter = Regex("""(?<![\p{L}\p{N}])(?:en|at|a|to)\s+([^\n.;,|·•]{2,50})""", RegexOption.IGNORE_CASE)
+    /** En devoluciones el comercio va tras «de»: «Devolución de 12,00 € de Farmacia Central». */
+    private val merchantFrom = Regex("""(?<![\p{L}\p{N}])(?:de|from|desde)\s+([^\n.;,|·•]{2,50})""", RegexOption.IGNORE_CASE)
     private val noise = Regex(
         """(?<![\p{L}\p{N}])(pago|pagaste|has pagado|realizado|compra|cargo|con|tu|tarjeta|visa|mastercard|amex|american express|maestro|debit|credit|d[ée]bito|cr[ée]dito|google wallet|google pay|apple pay|wallet|payment|paid|purchase|with|using|usando|contactless|sin contacto|por|de|la|el|a|en|at)(?![\p{L}\p{N}])""",
         RegexOption.IGNORE_CASE,
@@ -50,7 +52,7 @@ object PaymentParser {
         return ParsedPayment(
             amount = amount,
             currency = currency,
-            merchant = findMerchant(title, text, withoutAmount),
+            merchant = findMerchant(title, text, withoutAmount, incomeWords.containsMatchIn(full)),
             cardLast4 = card,
             isIncome = incomeWords.containsMatchIn(full),
         )
@@ -82,11 +84,15 @@ object PaymentParser {
         return digits.toString().toBigDecimalOrNull()
     }
 
-    private fun findMerchant(title: String?, text: String?, withoutAmount: String): String? {
+    private fun findMerchant(title: String?, text: String?, withoutAmount: String, income: Boolean): String? {
         // 1) «… en Cafetería Sol» / «… at Starbucks»
         for (source in listOfNotNull(text, title)) {
             val cleaned = source.replace(amountAfter, " ").replace(amountBefore, " ")
             merchantAfter.find(cleaned)?.groupValues?.get(1)?.let { tidy(it) }?.let { return it }
+        }
+        if (income) for (source in listOfNotNull(text, title)) {
+            val cleaned = source.replace(amountAfter, " ").replace(amountBefore, " ")
+            merchantFrom.findAll(cleaned).map { m -> m.groupValues[1] }.mapNotNull { tidy(it) }.firstOrNull()?.let { return it }
         }
         // 2) Una línea que, quitado el ruido, conserve algo con letras: suele ser el comercio.
         return withoutAmount.lines()

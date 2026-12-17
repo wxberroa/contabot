@@ -245,7 +245,7 @@ Kotlin nativo con Jetpack Compose (ya no es una WebView), sin servicios de Googl
 
 - **Conecta tu servidor**: escanea el QR, abre el enlace `contabot://connect…` o escribe dirección y token. Antes de guardar nada comprueba `server-info` y que el token funciona. El token se cifra con una clave del Android Keystore. «Cambiar de servidor» lo olvida.
 - **Lee notificaciones** (`NotificationListenerService`) **solo de las apps que elijas** (por defecto Google Wallet); el resto se ignora sin leerse.
-- **Interpreta el aviso** (importe, comercio, últimos 4 dígitos de la tarjeta, devoluciones) y lo envía a `POST /api/v1/ingest` con `Idempotency-Key`. Sin conexión queda en cola y reintenta con espera creciente; un aviso republicado por Android no duplica el pago.
+- **Interpreta el aviso** (importe, comercio, últimos 4 dígitos de la tarjeta, devoluciones) y lo envía a `POST /api/v1/ingest` con `Idempotency-Key`. Sin conexión (o con el servidor caído) queda en cola en el teléfono, sobrevive a reinicios y se reenvía al primer contacto: al volver la red, al abrir la app, con cada aviso nuevo, con espera creciente y, de red de seguridad, cada 15 minutos. Un aviso republicado o reenviado no duplica el pago (clave de idempotencia).
 - **Lo que no entiende no se inventa**: un aviso sin importe o sin palabra de pago queda en «Sin interpretar»; uno que el servidor rechaza (tarjeta desconocida o ambigua) queda en «Revisar» con el motivo, y puedes reintentar o descartar.
 
 ```bash
