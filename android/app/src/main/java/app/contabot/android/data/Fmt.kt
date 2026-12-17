@@ -24,23 +24,32 @@ object Fmt {
     fun symbol(code: String) = catalog[code]?.symbol ?: code
     private fun decimals(code: String) = catalog[code]?.decimals ?: 2
 
-    private fun number(v: BigDecimal, decimals: Int): String {
-        val df = DecimalFormat(if (decimals > 0) "#,##0." + "0".repeat(decimals) else "#,##0", symbols)
+    private val enSymbols = DecimalFormatSymbols(Locale.US)
+
+    /** Misma regla que la web: el euro a la española («1.234,56 €»); el resto con el símbolo delante («RD$1,234.56»). */
+    private fun symbolAfter(code: String) = code == "EUR"
+
+    private fun number(v: BigDecimal, decimals: Int, code: String): String {
+        val df = DecimalFormat(if (decimals > 0) "#,##0." + "0".repeat(decimals) else "#,##0", if (symbolAfter(code)) symbols else enSymbols)
         return df.format(v.abs().setScale(decimals, RoundingMode.HALF_UP))
     }
 
-    /** «−8.636,73 RD$». */
+    private fun write(sign: String, v: BigDecimal, code: String): String {
+        val n = number(v, decimals(code), code)
+        return if (symbolAfter(code)) "$sign$n ${symbol(code)}" else "$sign${symbol(code)}$n"
+    }
+
+    /** «−8.636,73 €» o «−RD$8,636.73». */
     fun money(v: BigDecimal, currency: String): String {
-        val d = decimals(currency)
-        val negative = v.setScale(d, RoundingMode.HALF_UP).signum() < 0
-        return (if (negative) MINUS else "") + number(v, d) + " " + symbol(currency)
+        val negative = v.setScale(decimals(currency), RoundingMode.HALF_UP).signum() < 0
+        return write(if (negative) MINUS else "", v, currency)
     }
 
     fun abs(v: BigDecimal, currency: String) = money(v.abs(), currency)
 
     /** Con signo explícito: «+12,00 €» (ingreso), «−12,00 €» (gasto). */
     fun signed(v: BigDecimal, currency: String, positive: Boolean) =
-        (if (positive) "+" else MINUS) + number(v.abs(), decimals(currency)) + " " + symbol(currency)
+        write(if (positive) "+" else MINUS, v, currency)
 
     fun percent(v: Double) = (if (v > 0) "+" else if (v < 0) MINUS else "") + Math.abs(v).let { "%.0f".format(es, it) } + " %"
 
