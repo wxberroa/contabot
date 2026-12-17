@@ -52,8 +52,8 @@ private fun StatsBody(s: Stats) {
         if (s.provisional) Notice("Solo hay el mes en curso: las medias son de este mes y pueden cambiar.", Tone.Neutral)
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Metric("Ingreso medio", Fmt.money(s.avgIncome, s.currency), Modifier.weight(1f), sub = s.incomeChange?.let { Fmt.percent(it) + " vs. antes" })
-            Metric("Gasto medio", Fmt.money(s.avgExpenses, s.currency), Modifier.weight(1f), sub = s.expensesChange?.let { Fmt.percent(it) + " vs. antes" })
+            Metric("Ingreso medio", Fmt.money(s.avgIncome, s.currency), Modifier.weight(1f), sub = s.incomeChange?.let { Fmt.percent(it * 100) + " vs. antes" })
+            Metric("Gasto medio", Fmt.money(s.avgExpenses, s.currency), Modifier.weight(1f), sub = s.expensesChange?.let { Fmt.percent(it * 100) + " vs. antes" })
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Metric("Tasa de ahorro", s.savingsRate?.let { "%.0f %%".format(java.util.Locale.forLanguageTag("es-ES"), it * 100) } ?: "—", Modifier.weight(1f),
@@ -70,7 +70,7 @@ private fun StatsBody(s: Stats) {
                 val max = s.categories.maxOf { it.averagePerMonth }
                 s.categories.take(8).forEach { cat ->
                     BarRow(cat.name, cat.averagePerMonth, max, Fmt.money(cat.averagePerMonth, s.currency) + "/mes",
-                        sub = "%.0f %% del gasto".format(java.util.Locale.forLanguageTag("es-ES"), cat.share * 100) + (cat.changePercent?.let { " · " + Fmt.percent(it) } ?: ""))
+                        sub = "%.0f %% del gasto".format(java.util.Locale.forLanguageTag("es-ES"), cat.share * 100) + (cat.changePercent?.let { " · " + Fmt.percent(it * 100) } ?: ""))
                 }
             }
         }

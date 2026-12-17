@@ -1,288 +1,296 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+<div align="center">
+
+<img src="assets/icon.svg" width="88" height="88" alt="Contabot logo">
 
 # Contabot
 
-Gestión de finanzas del hogar: gastos, ingresos, cuentas de ahorro y **deudas** (tarjetas de crédito y préstamos)
-en una interfaz moderna. Self-hosted, hecho en **.NET 10 + Blazor + PostgreSQL**.
+**Your household finances — accounts, cards, loans, budgets and net worth — on your own server.**
 
-Inspirado en el modelo de [Firefly III](https://github.com/firefly-iii/firefly-iii) (ver [CREDITS.md](CREDITS.md)).
+Self-hosted · no subscriptions · your data never leaves your machine
 
-## Qué hace hoy
+[![Latest release](https://img.shields.io/github/v/release/wxberroa/contabot?style=flat-square&color=5eead4&labelColor=12171d)](https://github.com/wxberroa/contabot/releases/latest)
+[![.NET 10](https://img.shields.io/badge/.NET-10-512bd4?style=flat-square&labelColor=12171d)](https://dotnet.microsoft.com/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169e1?style=flat-square&logo=postgresql&logoColor=white&labelColor=12171d)](https://www.postgresql.org/)
+[![Docker](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ed?style=flat-square&logo=docker&logoColor=white&labelColor=12171d)](https://github.com/wxberroa/contabot/pkgs/container/contabot)
+[![Android](https://img.shields.io/badge/Android-native%20app-3ddc84?style=flat-square&logo=android&logoColor=white&labelColor=12171d)](https://github.com/wxberroa/contabot/releases/latest)
 
-- **Cuentas separadas por naturaleza**: *lo que tienes* (corriente, ahorro, efectivo, inversión) y
-  *lo que debes* (tarjeta de crédito, préstamo, hipoteca). Patrimonio neto = activos − deudas.
-- **Deudas como saldo negativo**, con límite y crédito disponible en tarjetas y cuota/plazo/interés en préstamos.
-- **Movimientos** de gasto, ingreso y transferencia. Pagar una tarjeta o amortizar un préstamo es una
-  *transferencia*, por lo que **no cuenta dos veces como gasto**.
-- **Captura rápida** (botón «Añadir»), comercios que se crean al usarlos, categorías, filtros y búsqueda.
-- **Saldo inicial con fecha**: cada cuenta guarda con qué saldo y desde qué día empieza. No se aceptan movimientos anteriores
-  a esa fecha y, al filtrar por cuenta, el historial termina en una línea «Saldo inicial».
-- **Editar lo ya creado**: movimientos (importe, fecha, comercio, cuenta, categoría y nota; el tipo y la moneda no cambian) y
-  cuentas (nombre, entidad, número, saldo inicial y fecha, límite/cuota). Una cuenta se puede **cerrar** (sale del Resumen y de los
-  formularios, el historial se conserva) y reabrir.
-- **Número de cuenta o IBAN** opcional. En las tarjetas solo se guardan los **últimos 4 dígitos**, nunca el número completo.
-- **Tarjetas de crédito**: se guarda el **día de corte** y los **días para pagar** que da tu banco (no un día de pago fijo,
-  porque cada emisor lo decide en su contrato; en RD suele rondar 20 días). Con eso se calcula y muestra la fecha límite de cada mes
-  («corte día 15 · pagar antes del 04/01»); si el corte cae en un día que el mes no tiene, se usa el último día.
-- **Movimientos recurrentes** (alquiler, suscripciones, nómina…): se define una vez (gasto, ingreso o transferencia; cada semana, mes o año;
-  con fecha final opcional) y se crean solos el día que toca. Un proceso en segundo plano los genera al arrancar y cada 30 minutos; si la
-  primera fecha ya pasó, se crean los que faltan. Pausar y reanudar no recupera lo saltado. Si una ocurrencia no es válida (p. ej. la cuenta
-  empieza después), el recurrente se pausa y muestra el motivo. Pantalla **Recurrentes**.
-- **Notificaciones** (solo administradores, pantalla **Notificaciones**): canales por correo (SMTP con usuario y contraseña, o SMTP
-  relay de confianza sin credenciales), Telegram y webhook (POST con JSON, firmado con HMAC-SHA256 si defines un secreto). Cada canal
-  se prueba con un botón y recuerda el resultado; las contraseñas y tokens se guardan cifrados con las claves de protección de datos
-  (si pierdes la carpeta de claves hay que volver a escribirlos). Avisos, cada uno con su interruptor: **recordatorio de pago** de
-  recurrentes y suscripciones y **fecha límite de pago de tarjetas** con deuda (5, 3 y 1 días antes y el propio día),
-  **presupuestos** al 80 % y al 100 % del límite, y un **resumen semanal** de los lunes (desactivado por defecto). Se envían desde las
-  8:00, hora del servidor (define `TZ`), sin repetir lo ya avisado. Las cuotas de un préstamo se avisan si las registras como recurrente.
-- **Presupuestos**: un límite mensual por categoría y moneda; la pantalla **Presupuestos** compara lo gastado en el mes con el límite
-  (barra de progreso, «te pasas»/«quedan»), permite ver meses anteriores y lista las categorías con gasto que aún no tienen presupuesto.
-  Lo gastado se calcula siempre desde los movimientos; solo cuentan los gastos de esa categoría en esa moneda.
-- **Estadísticas y microgastos**: pantalla **Estadísticas** (`/estadisticas`) con selector de periodo (3, 6 o 12 meses) y moneda.
-  Muestra ahorro medio mensual, tasa de ahorro, variación frente al periodo anterior, evolución de ingresos/gastos, ahorro neto mensual,
-  patrimonio neto y desglose por categoría con sparklines. Incluye lecturas en lenguaje claro («Lo que dicen tus números») y una sección
-  dedicada a **microgastos** («gastos hormiga») con umbral automático o personalizado, proyección anual, ranking de comercios repetitivos,
-  distribución por día de la semana y evolución mensual. Los gráficos son SVG puros, sin librerías externas.
-- **Importar CSV**: desde **Importar**, con vista previa antes de confirmar. Reconoce la exportación de **Firefly III** (gastos, ingresos,
-  transferencias, pago de deudas y saldos iniciales; crea las cuentas, comercios y categorías que falten) y el CSV de un banco u hoja de
-  cálculo (fecha + importe, y opcionalmente descripción, comercio y categoría; negativo = gasto). Es todo o nada y **idempotente**: repetir
-  la importación omite lo que ya existe (misma fecha, importe, cuentas y descripción). Máximo 5 MB y 20.000 filas.
-- **Entidades financieras** (bancos, emisores de tarjetas, financieras): se crean en *Entidades* o al abrir una cuenta,
-  y se asignan a cuentas, tarjetas y préstamos —también a los que ya existen—. Renombrar una se refleja en todas sus cuentas;
-  no se puede borrar una que tenga cuentas.
-- **Comprobantes en los gastos**: adjunta la foto o el PDF de la factura (hasta 5 por gasto, 10 MB cada uno).
-  En el móvil, «Hacer foto» abre la cámara. Se pueden añadir o quitar después desde el clip de la lista de movimientos.
-  El formato se comprueba por el contenido del archivo (JPG, PNG, WebP, HEIC, PDF), no por la extensión.
-- **API para integraciones** con tokens personales (Home Assistant, n8n, Atajos de iOS, scripts).
-- **Acceso protegido**: inicio de sesión con cookie, configuración inicial de un solo uso y registro cerrado después.
-- **Resumen mensual**: ingresos, gastos, gasto por categoría y estado de las deudas. Tema claro/oscuro.
+<br>
 
-## Arquitectura (DDD + capas)
+<img src="docs/images/web-tour.gif" alt="Contabot web app: dashboard and statistics" width="860">
 
-```
-src/
-  Contabot.Domain          Núcleo: agregados, objetos de valor, eventos, interfaces de repositorio. Sin dependencias.
-  Contabot.Application     Casos de uso: comandos + manejadores, Result<T>, consultas (lado de lectura).
-  Contabot.Infrastructure  EF Core + PostgreSQL, repositorios, Unit of Work, publicación de eventos.
-  Contabot.Web             Blazor Server + MudBlazor. Solo presentación.
-tests/Contabot.Tests       Dominio, arquitectura e integración (PostgreSQL real).
-```
+</div>
 
-| Concepto | Dónde |
-|---|---|
-| **Agregados** (`Account`, `Transaction`, `Category`) | Solo se crean por fábricas (`Account.Open`, `Transaction.Record`) que aplican las invariantes |
-| **Objetos de valor** | `Money` (importe + divisa, máx. 2 decimales), `Currency`, `CreditCardTerms`, `LoanTerms` |
-| **IDs tipados** | `AccountId`, `TransactionId`, `CategoryId`: no se pueden mezclar por error |
-| **Servicio de dominio** | `BalanceCalculator`: única fuente de verdad de la regla de saldos |
-| **Eventos de dominio** | Se emiten en el agregado y se publican **tras** confirmar la transacción |
-| **Repositorio + Unit of Work** | Interfaces en Domain; implementación en Infrastructure |
-| **CQRS ligero** | Comandos con manejadores (escritura) y `IFinanceQueries` con proyecciones planas (lectura) |
-| **Result pattern** | Los fallos esperables no son excepciones; el dominio lanza `DomainException` y la capa de aplicación la convierte |
+---
 
-**Regla de saldos**: los importes se guardan siempre en positivo y el sentido lo marcan origen y destino.
-`saldo = apertura (negativa si es deuda) + entradas − salidas`. Comprar con la tarjeta *saca* dinero de ella
-(la deuda crece); pagarla *mete* dinero (la deuda baja).
+## What is Contabot?
 
-Las dependencias entre capas se **verifican con tests de arquitectura** (`ArchitectureTests`).
+Contabot is a **personal and family finance manager that you host yourself**. You record what you earn and spend, and it tells you what you really own: it keeps **assets** (checking, savings, cash, investments) apart from **debts** (credit cards, loans, mortgages) and shows your **net worth** — what you have, what you owe, and what is left every month.
 
-## Puesta en marcha
+It is built for people who want a clear picture of their money without handing it to a third party: a household with a few bank accounts, one or two credit cards and a loan, who wants to know *where the money goes*, *when each card is due*, *whether the budget holds* and *how net worth evolves over time*.
 
-Requisitos: Docker (y el SDK de .NET 10 para desarrollar).
+Three ideas shape the whole product:
+
+- **Debts are negative balances.** A credit card is an account with a negative balance and a credit limit; a loan is one with a monthly payment and a term. Net worth is simply *assets − debts*.
+- **Paying a debt is a transfer, not an expense.** Paying the card or amortising the loan moves money between your own accounts, so it is **never counted twice** as spending.
+- **You own the data.** One .NET app + PostgreSQL on your server, an installer for Debian/Ubuntu and Proxmox, a Docker image, and a native Android app that talks to *your* server only.
+
+> The interface is currently in **Spanish** (the screenshots below show it). The API, the code and this documentation are in English.
+
+Inspired by the data model of [Firefly III](https://github.com/firefly-iii/firefly-iii) (see [CREDITS.md](CREDITS.md)).
+
+## Screenshots
+
+### Web
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/web-dashboard.png" alt="Dashboard: net worth, monthly income and expenses, cards and debts"><br><sub><b>Dashboard</b> — net worth, month summary, cards and debts at a glance</sub></td>
+    <td width="50%"><img src="docs/images/web-stats.png" alt="Statistics: income vs. expenses, net worth, categories and micro-spending"><br><sub><b>Statistics</b> — savings rate, trends, categories and “ant” micro-spending</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/web-accounts.png" alt="Accounts split into assets and debts"><br><sub><b>Accounts</b> — what you have, apart from what you owe</sub></td>
+    <td width="50%"><img src="docs/images/web-transactions.png" alt="Transactions list with filters and search"><br><sub><b>Transactions</b> — search, filters, receipts and quick capture</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/web-card.png" alt="Credit card detail with statement date and due date"><br><sub><b>Credit cards</b> — statement day, payment deadline and credit used</sub></td>
+    <td width="50%"><img src="docs/images/web-budgets.png" alt="Monthly budgets per category"><br><sub><b>Budgets</b> — a monthly limit per category, with progress</sub></td>
+  </tr>
+</table>
+
+### Android app
+
+A native app (Jetpack Compose, no WebView) that follows the same visual language as the web: same colours, Inter typography, cards and gradients, in dark and light themes.
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/app-home.png" width="190" alt="Home"><br><sub>Home</sub></td>
+    <td align="center"><img src="docs/images/app-accounts.png" width="190" alt="Accounts"><br><sub>Accounts</sub></td>
+    <td align="center"><img src="docs/images/app-transactions.png" width="190" alt="Transactions"><br><sub>Transactions</sub></td>
+    <td align="center"><img src="docs/images/app-stats.png" width="190" alt="Statistics"><br><sub>Statistics</sub></td>
+    <td align="center"><img src="docs/images/app-light.png" width="190" alt="Light theme"><br><sub>Light theme</sub></td>
+  </tr>
+</table>
+
+## Features
+
+### Accounts and debts
+
+- **Accounts separated by nature**: *what you have* (checking, savings, cash, investment) and *what you owe* (credit card, loan, mortgage).
+- **Credit cards** keep the **statement day** and the **grace days** your bank gives you (issuers set their own payment deadline), and Contabot computes each month's due date (“statement on the 15th · pay before 04/01”). Only the **last 4 digits** are ever stored, never the full number.
+- **Loans** with monthly payment, term and rate, and a “% paid” progress bar.
+- **Opening balance with a date**: every account records when and with how much it starts; earlier movements are rejected and the history of a filtered account ends with an “Opening balance” line.
+- Edit what you created, **close** an account (it leaves the dashboard and forms, history is kept) and reopen it. Optional account number / IBAN.
+- **Financial institutions** (banks, card issuers, lenders) assigned to accounts; renaming one updates all its accounts.
+- **Multi-currency**, each currency written the way it is written at home (`1.234,56 €`, `RD$1,234.56`, `US$20.00`). No conversion between currencies: the dashboard works in one currency at a time.
+
+### Transactions
+
+- **Expense, income and transfer**, with quick capture (press <kbd>N</kbd>), payees created on first use, categories, filters and search.
+- **Receipts**: attach a photo or PDF to an expense (up to 5, 10 MB each; on a phone “Take a photo” opens the camera). The type is checked by the file's content, not its extension.
+- **Recurring transactions** (rent, subscriptions, salary…): weekly, monthly or yearly, with an optional end date. A background job creates them on the due day and catches up on missed ones.
+- **CSV import** with a preview: understands the **Firefly III** export (accounts, payees and categories are created as needed) and generic bank/spreadsheet CSVs. All-or-nothing and **idempotent** (re-importing skips what already exists). Up to 5 MB / 20,000 rows.
+
+### Budgets, statistics and alerts
+
+- **Budgets**: a monthly limit per category and currency, with progress, “over by / left” and previous months.
+- **Statistics** for 3, 6 or 12 months: average savings, savings rate, change versus the previous period, income vs. expenses, net savings per month, net worth, category breakdown with sparklines, plain-language readings (“What your numbers say”) and a **micro-spending** section (“ant spending”) with automatic or custom threshold, yearly projection, repeat-merchant ranking and day-of-week distribution. Charts are pure SVG, with no charting library.
+- **Notifications** (admins): e-mail (SMTP, or a trusted relay), Telegram and signed webhooks (HMAC-SHA256). Each alert has its own switch: payment reminders for recurring items, **card due dates** (5, 3, 1 days before and the same day), **budgets** at 80 % and 100 %, and a **weekly summary**. Secrets are stored encrypted.
+
+### Integrations
+
+- A **token-based REST API** with fine-grained scopes, idempotency, rate limits and paging — made to feed **n8n**, Home Assistant, iOS Shortcuts or your own scripts.
+- A **native Android app** that reads your payment notifications and logs them for you (see below).
+
+## Android app
+
+The app connects to **your** server — there is no fixed backend, like Home Assistant. It does two jobs:
+
+1. **A full client**: Home, Accounts, Transactions and Statistics, with create/edit/delete of transactions, light/dark/system theme and its own settings screen. Every screen respects the permissions of the device token; if one is missing it says “No permission” instead of failing.
+2. **A payment reader**: a notification listener that reads **only the apps you choose** (Google Wallet by default), understands the notice (amount, merchant, last 4 digits of the card, refunds) and sends it to `POST /api/v1/ingest`. Anything it does not understand is *not* guessed: it lands in “Unparsed” or “Review” with the reason.
+
+**Offline-safe.** If the phone cannot reach the server, the payment waits in a persistent queue on the device (it survives reboots and process kills) and is re-sent on first contact: when the network returns, when you open the app, with every new notice and, as a safety net, every 15 minutes. A resent notice never duplicates the payment (idempotency key).
+
+**Pairing in 10 seconds.** In Contabot go to **My profile → Mobile app → Generate pairing code**: it creates a device-only token with the permissions *you* tick (never more than your role allows) and shows it once as a QR code. Scan it in the app, or open the `contabot://connect…` link. The token is stored encrypted with the Android Keystore.
 
 ```bash
-# Desarrollo: base de datos en Docker, app con dotnet run
-cp .env.example .env            # y cambia la contraseña
+cd android
+export JAVA_HOME=/opt/homebrew/opt/openjdk@17      # JDK 17
+./gradlew :app:testDebugUnitTest                   # parser, pairing, card cycle, formatting
+./gradlew :app:assembleDebug                       # app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+Signed APKs are attached to every [release](https://github.com/wxberroa/contabot/releases/latest). After installing, **grant notification access** (if the APK does not come from a store, Android first asks you to “Allow restricted settings” in *Settings → Apps → Contabot → ⋮*) and store each card's **last 4 digits** so payments are matched automatically. On iOS no app is needed: a Shortcuts “Transaction” automation + `POST /api/v1/ingest`.
+
+The app allows plain `http` because some servers live only at home (it warns you when connecting). To use it away from home, expose Contabot over HTTPS (Cloudflare Tunnel, Tailscale, Caddy…). Behind a reverse proxy set `Hosting__ForwardedHeaders=true` **only if Contabot is reachable exclusively through the proxy**, otherwise anyone could spoof their IP. QR codes are generated on the server (QRCoder, SVG), with no external service.
+
+## Getting started
+
+Requirements: Docker (and the .NET 10 SDK to develop).
+
+```bash
+# Development: database in Docker, app with dotnet run
+cp .env.example .env            # and change the password
 docker compose -f docker-compose.dev.yml up -d db
-# La cadena de desarrollo usa la contraseña 'contabot_dev'. Alinea .env o usa user-secrets:
-dotnet user-secrets set "ConnectionStrings:Contabot" "Host=localhost;Database=contabot;Username=contabot;Password=<tu contraseña>" --project src/Contabot.Web
+# The dev connection string uses the password 'contabot_dev'. Align .env or use user-secrets:
+dotnet user-secrets set "ConnectionStrings:Contabot" "Host=localhost;Database=contabot;Username=contabot;Password=<your password>" --project src/Contabot.Web
 dotnet run --project src/Contabot.Web
 
-# Despliegue: un solo contenedor
+# Deployment: a single container
 docker compose up -d --build    # http://localhost:8080
 ```
 
-## Instalación en un servidor
+On first run migrations are applied and starter categories are created (disable with `Database:MigrateOnStartup=false`). Opening the app with no users leads to a one-time setup screen, then a short guided welcome: pick your default currency and add your first accounts.
 
-Cada versión publicada (`vX.Y.Z`) incluye todo lo necesario. En un servidor Debian/Ubuntu, un solo comando
-instala la última versión, y ejecutarlo otra vez (o `contabot-update`) la actualiza guardando antes una copia de la base de datos:
+### Install on a server
+
+Every published version (`vX.Y.Z`) ships everything you need. On a Debian/Ubuntu server a single command installs the latest release; running it again (or `contabot-update`) updates it, taking a database backup first:
 
 ```bash
 bash -c "$(curl -fsSL https://github.com/wxberroa/contabot/releases/latest/download/install.sh)"
 ```
 
-En **Proxmox VE**, desde el host, crea un contenedor LXC con Contabot ya instalado (variables opcionales: `CTID`, `CORES`, `RAM`, `DISK`, `STORAGE`, `BRIDGE`):
+On **Proxmox VE**, from the host, create an LXC container with Contabot already installed (optional variables: `CTID`, `CORES`, `RAM`, `DISK`, `STORAGE`, `BRIDGE`):
 
 ```bash
 bash -c "$(curl -fsSL https://github.com/wxberroa/contabot/releases/latest/download/proxmox-lxc.sh)"
-CTID=105 bash -c "$(curl -fsSL https://github.com/wxberroa/contabot/releases/latest/download/proxmox-lxc.sh)" update   # actualizar
+CTID=105 bash -c "$(curl -fsSL https://github.com/wxberroa/contabot/releases/latest/download/proxmox-lxc.sh)" update   # update
 ```
 
-Con **Docker**: `docker run -d -p 8080:8080 -v contabot:/data ghcr.io/wxberroa/contabot:latest`.
-El APK de Android está en la misma página de la release.
+With **Docker**: `docker run -d -p 8080:8080 -v contabot:/data ghcr.io/wxberroa/contabot:latest`.
 
-## Publicar una versión
+## API and automation
 
-```bash
-git tag v0.0.1 && git push origin v0.0.1
-```
-
-El workflow `release` ejecuta las pruebas y construye el APK firmado, la imagen Docker (amd64 y arm64), los paquetes Linux
-y crea la release de GitHub con todo adjunto. Para que las actualizaciones del APK conserven la firma, define en
-*Settings → Secrets → Actions*: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` y `ANDROID_KEY_ALIAS`.
-
-Al arrancar se aplican las migraciones y se crean categorías iniciales
-(desactívalo con `Database:MigrateOnStartup=false`).
-
-## Pruebas
-
-```bash
-dotnet test                                    # dominio + arquitectura (integración se omite)
-CONTABOT_TEST_SERVER="Host=localhost;Port=5432;Username=contabot;Password=..." dotnet test   # incluye PostgreSQL real
-```
-
-Las pruebas de integración crean una base de datos temporal por ejecución y la eliminan al terminar.
-
-## Integración continua (rama `dev`)
-
-`.github/workflows/dev.yml` se ejecuta en cada *push* a `dev` (y en los *pull requests* hacia `dev`, sin publicar nada):
-
-1. **Compilar**: `dotnet build` en Release (las advertencias son errores).
-2. **Pruebas**: dominio, arquitectura e integración contra un PostgreSQL real (servicio del job). Guarda el `.trx` como artefacto.
-3. **Imagen Docker**: construye la imagen, la **arranca y comprueba** que responde y que sirve `blazor.web.js`,
-   y solo entonces la publica en GitHub Container Registry con las etiquetas `dev` y `sha-<commit>`.
-
-```bash
-docker pull ghcr.io/<usuario>/<repositorio>:dev
-```
-
-Requisitos en GitHub: *Settings → Actions → General → Workflow permissions* con permiso de lectura y escritura (o dejar el
-valor por defecto, ya que el job pide `packages: write` por sí mismo). El paquete se crea **privado**; para descargarlo desde otra
-máquina, inicia sesión con un *personal access token* con el permiso `read:packages`.
-
-## Seguridad
-
-- **Seguro por defecto**: toda página exige sesión (política de autorización por defecto); lo público se marca con `[AllowAnonymous]`.
-- **Primer arranque**: sin usuarios, `/login` lleva a `/configuracion-inicial`. Tras crear el primero (que es **administrador**), el registro queda cerrado.
-- **Bienvenida guiada** (`/bienvenida`): tras crear el acceso, el administrador elige la **moneda predeterminada** (sugerida por el idioma del navegador) y puede **añadir sus primeras cuentas** con atajos (corriente, efectivo, ahorros, tarjeta…). Se puede omitir y solo aparece una vez; las instalaciones que ya tenían cuentas no la ven.
-- **Usuarios y roles** (`/usuarios`, solo administradores): el administrador crea usuarios y les asigna rol. **Administrador** (todo), **Miembro** (registra y edita finanzas) y **Solo lectura** (consulta). Se aplican en el servidor para cada comando (decorador `AuthorizedCommandHandler` con `[RequiresRole]`), no solo ocultando botones; la API y el generador de recurrentes pasan por la misma regla. Siempre queda al menos un administrador y nadie puede eliminarse a sí mismo. Un cambio de rol surte efecto al instante en lo que se puede hacer; la pantalla se refresca en menos de un minuto o al volver a entrar. Los usuarios anteriores a los roles pasan a administrador.
-- **Contraseñas**: hash de ASP.NET Core Identity, mínimo 10 caracteres, bloqueo de 10 min tras 5 fallos.
-- **Sin enumeración de usuarios**: el mismo mensaje para «correo inexistente» y «contraseña errónea».
-- **Redirecciones**: tras entrar solo se vuelve a rutas locales (`LocalRedirect`), contra *open redirect*.
-- **Los tokens son de su dueño** (pestaña *Tokens de API* de **Mi perfil**, `/perfil`): cada persona ve y revoca solo los suyos —ni un administrador accede a los de otros—, y el propietario sale de la sesión, no de un parámetro. Un token nunca puede más que su dueño: al crearlo solo admite permisos que su rol ya tiene (Solo lectura: únicamente lectura; Miembro y Administrador: también `transactions:write`), y al usarlo se recortan a los del rol actual. Si el dueño baja de rol sus tokens pierden esos permisos al instante, y si se elimina el usuario se borran sus tokens. En **Mi perfil → Cuenta** cada quien cambia su contraseña (pide la actual).
-- **Cierre de sesión** por POST con token antiforgery.
-- **Cookie** `HttpOnly`, `SameSite=Lax`. Si la expones fuera de tu red, ponla detrás de un proxy **HTTPS**.
-- Los usuarios y tokens viven en el esquema `identity`, separados de los datos financieros (otro `DbContext`).
-
-## API para integraciones
-
-Crea un token en **Mi perfil → Tokens de API → Nuevo token** y úsalo así:
+Create a token in **My profile → API tokens → New token** and use it like this:
 
 ```bash
 curl -H "Authorization: Bearer ctb_…" http://localhost:8080/api/v1/accounts
 ```
 
-| Endpoint | Permiso | Descripción |
+| Endpoint | Scope | Description |
 |---|---|---|
-| `GET /api/v1/token` | cualquier token | Nombre y permisos del token que llama (lo usa la app para saber qué mostrar) |
-| `GET /api/v1/currencies` | `accounts:read` | Divisas con símbolo y decimales |
-| `GET /api/v1/server-info` | pública | `{"app":"contabot","apiVersion":1}`: permite a una app comprobar que una dirección es un Contabot antes de darle credenciales |
-| `GET /api/v1/accounts` · `GET /api/v1/accounts/{id}` | `accounts:read` | Cuentas y saldos (las deudas, en negativo) con sus condiciones (límite, día de corte, cuota…) |
-| `POST /api/v1/accounts` | `accounts:write` | Crea una cuenta propia (`checking`, `savings`, `cash`, `investment`, `creditCard`, `loan`, `mortgage`) |
-| `PATCH /api/v1/accounts/{id}` | `accounts:write` | Corrige una cuenta; lo que no envías conserva su valor |
-| `PUT /api/v1/accounts/{id}/active` | `accounts:write` | Cierra (`{"active":false}`) o reabre una cuenta; el historial se conserva |
-| `GET /api/v1/categories` | `categories:read` | Categorías |
-| `GET /api/v1/transactions` · `GET /api/v1/transactions/{id}` | `transactions:read` | Movimientos (`from`, `to`, `accountId`, `categoryId`, `search`, `take`, `skip`): paginado, devuelve menos de `take` cuando no quedan más |
-| `POST /api/v1/transactions` | `transactions:write` | Crea un movimiento (`expense`, `income` o `transfer`) |
-| `PATCH /api/v1/transactions/{id}` | `transactions:update` | Corrige un movimiento; lo que no envías conserva su valor |
-| `DELETE /api/v1/transactions/{id}` | `transactions:delete` | Elimina un movimiento (no se puede deshacer) |
-| `POST /api/v1/ingest` | `transactions:write` | Pago detectado en el móvil: importe + comercio + (`cardLast4` o `accountId`). **Exige `Idempotency-Key`** |
-| `GET /api/v1/summary` | `summary:read` | Resumen de un mes (`month=AAAA-MM`, `currency`): activos, deudas, patrimonio, ingresos, gastos y gasto por categoría |
-| `GET /api/v1/stats` | `stats:read` | Estadísticas (`months` 1–24, `currency`, `microThreshold`): ingresos, gastos, ahorro, patrimonio, categorías y gastos hormiga |
+| `GET /api/v1/server-info` | public | `{"app":"contabot","apiVersion":1}`: lets a client check that an address is a Contabot before sending credentials |
+| `GET /api/v1/token` | any token | Name and current scopes of the calling token (the app uses it to know what to show) |
+| `GET /api/v1/currencies` | `accounts:read` | Currencies with symbol and decimals |
+| `GET /api/v1/accounts` · `/{id}` | `accounts:read` | Accounts and balances (debts negative) with their terms (limit, statement day, payment…) |
+| `POST /api/v1/accounts` | `accounts:write` | Create an account (`checking`, `savings`, `cash`, `investment`, `creditCard`, `loan`, `mortgage`) |
+| `PATCH /api/v1/accounts/{id}` | `accounts:write` | Correct an account; omitted fields keep their value |
+| `PUT /api/v1/accounts/{id}/active` | `accounts:write` | Close (`{"active":false}`) or reopen an account; history is kept |
+| `GET /api/v1/categories` | `categories:read` | Categories |
+| `GET /api/v1/transactions` · `/{id}` | `transactions:read` | Transactions (`from`, `to`, `accountId`, `categoryId`, `search`, `take`, `skip`) — paged; fewer than `take` results means there are no more |
+| `POST /api/v1/transactions` | `transactions:write` | Create a transaction (`expense`, `income` or `transfer`) |
+| `PATCH /api/v1/transactions/{id}` | `transactions:update` | Correct a transaction; omitted fields keep their value |
+| `DELETE /api/v1/transactions/{id}` | `transactions:delete` | Delete a transaction (cannot be undone) |
+| `POST /api/v1/ingest` | `transactions:write` | Payment detected on the phone: amount + merchant + (`cardLast4` or `accountId`). **Requires `Idempotency-Key`** |
+| `GET /api/v1/summary` | `summary:read` | Month summary (`month=YYYY-MM`, `currency`): assets, debts, net worth, income, expenses, spending by category |
+| `GET /api/v1/stats` | `stats:read` | Statistics (`months` 1–24, `currency`, `microThreshold`): income, expenses, savings, net worth, categories and micro-spending |
 
-Documentación completa (OpenAPI) en `/api/openapi.json`, con sesión iniciada.
+Full OpenAPI documentation is served at `/api/openapi.json` (signed in).
 
 ```bash
-# Crear un gasto de forma segura ante reintentos
+# Create an expense, safe against retries
 curl -X POST http://localhost:8080/api/v1/transactions \
   -H "Authorization: Bearer ctb_…" -H "Content-Type: application/json" \
-  -H "Idempotency-Key: mi-importacion-2026-12-11-0001" \
-  -d '{"type":"expense","date":"2026-12-11","amount":12.5,"accountId":"<id>","payee":"Mercadona"}'
+  -H "Idempotency-Key: my-import-2026-12-11-0001" \
+  -d '{"type":"expense","date":"2026-12-11","amount":12.5,"accountId":"<id>","payee":"Corner shop"}'
 ```
 
-- **Ingesta (`/ingest`)**: para notificaciones de Google Wallet/banco (app Android) y Atajos de iOS. El cliente envía `{"amount":4.5,"merchant":"Cafetería Sol","cardLast4":"4321","occurredAt":"2026-12-12T09:14:00+01:00"}`; el servidor busca entre tus cuentas activas la que **termina en** esos dígitos (en tarjetas guardas solo los últimos 4 en la cuenta). Sin coincidencia → `404`, varias → `409` (nunca adivina; el cliente puede reintentar con `accountId`); divisa distinta a la de la cuenta → `400`. `direction: "income"` registra devoluciones. Los errores incluyen `code` (`not_found`, `conflict`, `validation`…).
-- **Tokens**: formato `ctb_<id>_<secreto>`; el secreto (256 bits) se muestra **una sola vez** y en base de datos solo se guarda su hash SHA-256.
-- **Permisos mínimos**: cada token lleva solo los permisos que le des; nada se implica (escribir no implica leer, ni editar, ni borrar). Borrar movimientos y gestionar cuentas son permisos aparte, y al vincular un móvil por QR solo se proponen los permisos que necesita la app actual (leer y crear movimientos): ampliarlos es una decisión tuya en la pantalla de vinculación. Un token de un usuario con rol *Solo lectura* solo admite permisos de lectura.
-- **Caducidad**: 90 días por defecto (30 d, 1 año o sin caducidad con aviso). Se revocan al instante desde la pantalla.
-- **Idempotencia**: con `Idempotency-Key`, repetir la petición devuelve el mismo movimiento (`200` + `Idempotent-Replayed: true`) en vez de duplicarlo. La misma clave con datos distintos da `409`.
-- **Aislamiento**: la cookie de sesión no sirve en la API y un token no abre la interfaz.
-- **Límites**: 60 peticiones/min por token y 120/min por IP, solo en `/api` (`429` al superarlos). Máximo 25 tokens activos por usuario.
-- **Errores**: `401` (sin credencial válida, siempre el mismo mensaje), `403` (falta permiso), `400` (datos inválidos), `404`, `409`.
+- **Ingest (`/ingest`)** is for Google Wallet / bank notifications (Android app) and iOS Shortcuts. The client sends `{"amount":4.5,"merchant":"Café Sol","cardLast4":"4321","occurredAt":"2026-12-12T09:14:00+01:00"}`; the server looks among your active accounts for the one that **ends in** those digits. No match → `404`, several → `409` (it never guesses; the client may retry with `accountId`); a currency different from the account's → `400`. `direction: "income"` records refunds. Errors carry a `code` (`not_found`, `conflict`, `validation`…).
+- **Tokens** look like `ctb_<id>_<secret>`; the 256-bit secret is shown **once** and only its SHA-256 hash is stored.
+- **Least privilege**: a token carries only the scopes you give it; nothing is implied (writing does not imply reading, editing or deleting). Deleting transactions and managing accounts are separate scopes. When pairing a phone by QR the app proposes the scopes it needs (read everything; create, edit and delete transactions) and you can untick any. A token can never do more than its owner's role: *Read-only* users only get read scopes.
+- **Expiry**: 90 days by default (30 days, 1 year, or none with a warning). Revoke instantly from the UI.
+- **Idempotency**: with `Idempotency-Key`, repeating a request returns the same transaction (`200` + `Idempotent-Replayed: true`) instead of duplicating it. The same key with different data gives `409`.
+- **Isolation**: the session cookie does not work on the API, and a token does not open the UI.
+- **Limits**: 60 requests/min per token and 120/min per IP, on `/api` only (`429` when exceeded). Max 25 active tokens per user.
+- **Errors**: `401` (no valid credential, always the same message), `403` (missing scope), `400`, `404`, `409`.
 
-### Automatizar con n8n
+### Automating with n8n
 
-En n8n usa el nodo **HTTP Request** con estos ajustes y reutiliza la credencial en todos los nodos:
+Use the **HTTP Request** node and reuse one credential across nodes:
 
-- **Authentication**: *Generic Credential Type → Header Auth*, con `Name = Authorization` y `Value = Bearer ctb_…`.
-- **Gastos automáticos**: `POST {tu-contabot}/api/v1/transactions`, *Body Content Type* JSON y la cabecera `Idempotency-Key` con un valor único del evento (el id del correo o de la notificación). Así un reintento de n8n no duplica el gasto.
-- **Perfil recomendado del token**: *Automatización (lee y crea)* para registrar gastos. Añade `transactions:update` o `transactions:delete` solo si el flujo corrige o borra, y `stats:read` / `summary:read` para informes.
-- **Resúmenes**: `GET /api/v1/summary?month=2026-12` y `GET /api/v1/stats?months=6` devuelven JSON listo para un nodo de correo, Telegram o Sheets.
+- **Authentication**: *Generic Credential Type → Header Auth*, `Name = Authorization`, `Value = Bearer ctb_…`.
+- **Automatic expenses**: `POST {your-contabot}/api/v1/transactions`, JSON body, and an `Idempotency-Key` header with a unique value from the event (the e-mail or notification id) so an n8n retry never duplicates the expense.
+- **Recommended token profile**: *Automation (read and create)*. Add `transactions:update` / `transactions:delete` only if the flow corrects or deletes, and `stats:read` / `summary:read` for reports.
+- **Reports**: `GET /api/v1/summary?month=2026-12` and `GET /api/v1/stats?months=6` return JSON ready for an e-mail, Telegram or Sheets node.
 
-## App móvil sin servidor fijo
+## Security
 
-La app móvil (nativa: consulta tus cuentas y movimientos, registra gastos y lee notificaciones de pagos) **no está atada a ningún backend**: cada persona la conecta al suyo, como Home Assistant.
+- **Secure by default**: every page requires a session (default authorization policy); public pages are explicitly marked `[AllowAnonymous]`.
+- **First run**: with no users, `/login` leads to the one-time setup. The first user is the **administrator**; after that, registration is closed.
+- **Users and roles**: the administrator creates users and assigns a role — **Administrator** (everything), **Member** (records and edits finances) or **Read-only**. Roles are enforced on the server for every command (`AuthorizedCommandHandler` with `[RequiresRole]`), not just by hiding buttons; the API and the recurring generator go through the same rule. There is always at least one administrator and nobody can delete themself.
+- **Passwords**: ASP.NET Core Identity hashing, minimum 10 characters, 10-minute lockout after 5 failures. The same message for “unknown e-mail” and “wrong password” (no user enumeration).
+- **Redirects**: after signing in only local routes are followed (`LocalRedirect`), against open redirects. Sign-out is a POST with an antiforgery token.
+- **Tokens belong to their owner**: each person sees and revokes only their own — not even an administrator can access others' — and the owner comes from the session, not a parameter. A token never exceeds its owner's role, and loses scopes instantly if the owner is demoted; deleting a user deletes their tokens.
+- **Cookies** are `HttpOnly`, `SameSite=Lax`. If you expose the app outside your network, put it behind an **HTTPS** proxy.
+- Users and tokens live in an `identity` schema, separate from financial data (a different `DbContext`).
 
-1. En la app: «Conecta tu servidor» → escribe la dirección o **escanea el QR**.
-2. La app comprueba `GET /api/v1/server-info` (¿es un Contabot?) antes de enviar nada.
-3. En Contabot: **Mi perfil → App móvil → Generar código de vinculación**. Crea un token propio del dispositivo con los permisos que marques (por defecto, leer todo y crear, editar y borrar movimientos; nunca más que tu rol: un lector solo lee) y lo muestra una vez como QR (`contabot://connect?server=…&token=…`) y en texto. Aparece en *Tokens de API* y se revoca desde ahí.
-4. La app guarda el token cifrado en el dispositivo y permite «Cambiar de servidor» cuando quieras.
+## Architecture (DDD + layers)
 
-### La app Android (`android/`)
+```
+src/
+  Contabot.Domain          Core: aggregates, value objects, events, repository interfaces. No dependencies.
+  Contabot.Application     Use cases: commands + handlers, Result<T>, queries (read side).
+  Contabot.Infrastructure  EF Core + PostgreSQL, repositories, Unit of Work, event publishing.
+  Contabot.Web             Blazor Server + MudBlazor + the REST API. Presentation only.
+android/                   Native app (Kotlin, Jetpack Compose).
+tests/Contabot.Tests       Domain, architecture and integration (real PostgreSQL).
+```
 
-Kotlin nativo con Jetpack Compose (ya no es una WebView), sin servicios de Google Play. Usa la misma línea gráfica que la web (colores, Inter, tarjetas y degradados) y habla con la API con el token del dispositivo (ver `CREDITS.md`). Qué hace:
+| Concept | Where |
+|---|---|
+| **Aggregates** (`Account`, `Transaction`, `Category`) | Created only through factories (`Account.Open`, `Transaction.Record`) that enforce the invariants |
+| **Value objects** | `Money` (amount + currency), `Currency`, `CreditCardTerms`, `LoanTerms` |
+| **Typed IDs** | `AccountId`, `TransactionId`, `CategoryId`: they cannot be mixed up |
+| **Domain service** | `BalanceCalculator`: the single source of truth for the balance rule |
+| **Domain events** | Raised by the aggregate and published **after** the transaction commits |
+| **Repository + Unit of Work** | Interfaces in Domain; implementation in Infrastructure |
+| **Light CQRS** | Commands with handlers (write) and `IFinanceQueries` with flat projections (read) |
+| **Result pattern** | Expected failures are not exceptions; the domain throws `DomainException` and the application layer converts it |
 
-- **Resumen, Cuentas, Movimientos y Estadísticas** con tema oscuro/claro/sistema; alta, edición y borrado de movimientos. Cada pantalla respeta los permisos del token: si falta alguno muestra «Sin permiso» en vez de fallar (los tokens antiguos de 4 permisos: vuelve a vincular el móvil).
-- **Ajustes propios**: servidor y permisos del token, apariencia, apps vigiladas, cuenta por defecto, pagos detectados y desconexión.
+**Balance rule**: amounts are always stored positive and the direction is given by source and destination. `balance = opening (negative for debts) + inflows − outflows`. Buying with a card *takes money out* of it (the debt grows); paying it *puts money in* (the debt shrinks).
 
-- **Conecta tu servidor**: escanea el QR, abre el enlace `contabot://connect…` o escribe dirección y token. Antes de guardar nada comprueba `server-info` y que el token funciona. El token se cifra con una clave del Android Keystore. «Cambiar de servidor» lo olvida.
-- **Lee notificaciones** (`NotificationListenerService`) **solo de las apps que elijas** (por defecto Google Wallet); el resto se ignora sin leerse.
-- **Interpreta el aviso** (importe, comercio, últimos 4 dígitos de la tarjeta, devoluciones) y lo envía a `POST /api/v1/ingest` con `Idempotency-Key`. Sin conexión (o con el servidor caído) queda en cola en el teléfono, sobrevive a reinicios y se reenvía al primer contacto: al volver la red, al abrir la app, con cada aviso nuevo, con espera creciente y, de red de seguridad, cada 15 minutos. Un aviso republicado o reenviado no duplica el pago (clave de idempotencia).
-- **Lo que no entiende no se inventa**: un aviso sin importe o sin palabra de pago queda en «Sin interpretar»; uno que el servidor rechaza (tarjeta desconocida o ambigua) queda en «Revisar» con el motivo, y puedes reintentar o descartar.
+Layer dependencies are **verified by architecture tests** (`ArchitectureTests`).
+
+## Development
 
 ```bash
-cd android
-export JAVA_HOME=/opt/homebrew/opt/openjdk@17      # JDK 17
-./gradlew :app:testDebugUnitTest                   # pruebas del intérprete y del enlace de vinculación
-./gradlew :app:assembleDebug                       # app/build/outputs/apk/debug/app-debug.apk
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+dotnet test                                    # domain + architecture (integration is skipped)
+CONTABOT_TEST_SERVER="Host=localhost;Port=5432;Username=contabot;Password=..." dotnet test   # includes real PostgreSQL
 ```
 
-Tras instalar: **Conceder acceso** a notificaciones (si el APK no viene de una tienda, Android pide antes «Permitir ajustes restringidos» en Ajustes → Apps → Contabot → ⋮). Guarda en cada tarjeta sus **últimos 4 dígitos** para que los pagos se asocien solos. En iOS no hace falta app: Atajos (automatización «Transacción») + `POST /api/v1/ingest`.
+Integration tests create a temporary database per run and drop it afterwards.
 
-La app permite `http` (sin cifrar) porque cada persona tiene su servidor y algunos solo en casa; avisa al conectar. Para firmar una versión de publicación crea tu propio *keystore*; no se incluye ninguno en el repositorio.
-
-Los QR se generan en el servidor (QRCoder, SVG), sin servicios externos. Para usar la app fuera de casa necesitas llegar a Contabot por HTTPS (Cloudflare Tunnel, Tailscale, Caddy…): si va detrás de un proxy inverso, activa `Hosting__ForwardedHeaders=true` para que Contabot respete `X-Forwarded-*` (IP real para el límite de peticiones, `https` en los enlaces y cookies seguras). **Actívalo solo si Contabot es accesible únicamente a través del proxy**: si no, cualquiera podría falsear su IP.
-
-## Migraciones
-
-Hay dos contextos, así que `--context` es obligatorio:
+**Migrations.** There are two contexts, so `--context` is required:
 
 ```bash
-dotnet ef migrations add NombreCambio --context ContabotDbContext  -p src/Contabot.Infrastructure -s src/Contabot.Infrastructure -o Persistence/Migrations
-dotnet ef migrations add NombreCambio --context AppIdentityDbContext -p src/Contabot.Infrastructure -s src/Contabot.Infrastructure -o Identity/Migrations
+dotnet ef migrations add ChangeName --context ContabotDbContext   -p src/Contabot.Infrastructure -s src/Contabot.Infrastructure -o Persistence/Migrations
+dotnet ef migrations add ChangeName --context AppIdentityDbContext -p src/Contabot.Infrastructure -s src/Contabot.Infrastructure -o Identity/Migrations
 ```
 
-## Limitaciones conocidas / siguientes pasos
+**Continuous integration (`dev` branch).** `.github/workflows/dev.yml` runs on every push to `dev` (and on pull requests towards `dev`, without publishing anything): it builds in Release (warnings are errors), runs the tests against a real PostgreSQL, builds the Docker image, **starts it and checks** that it answers and serves `blazor.web.js`, and only then publishes it to GitHub Container Registry as `dev` and `sha-<commit>`.
 
-- **Una sola instancia**: la idempotencia y la configuración inicial serializan con cerrojos en memoria. Para escalar a varias réplicas habría que moverlos a la base de datos (p. ej. *advisory locks*).
-- **Detrás de un proxy**, activa `Hosting__ForwardedHeaders=true` (ver «App móvil sin servidor fijo»); por defecto está desactivado y el límite por IP vería la IP del proxy.
-- **Auditoría solo en logs** (emisión y revocación de tokens, escrituras por API). Un registro persistente consultable está pendiente.
-- **2FA (TOTP)**: pendiente, decidido para después de los tokens.
-- Las claves de idempotencia no se purgan todavía.
-- **Los comprobantes viven en PostgreSQL** (columna `bytea`): una sola copia de seguridad lo cubre todo, pero la base crece con ellos.
-  Si acumulas miles de facturas, valora moverlos a disco o a almacenamiento de objetos (la lectura ya está aislada tras `IReceiptQueries`).
-- Los comprobantes solo se gestionan desde la web; la API todavía no los expone.
+```bash
+docker pull ghcr.io/<user>/<repository>:dev
+```
 
-- **Una sola divisa por hogar** en el resumen; no hay conversión entre divisas.
-- Pendiente: reglas de categorización y cuotas de préstamo en dos partes (capital + intereses) desde la interfaz.
-- **Claves de cookies sin cifrar en disco**: en Docker viven en el volumen `contabot-keys` (`/keys`) para que reiniciar no cierre sesiones; quien tenga acceso al volumen tiene acceso a las claves. Aceptable en un solo equipo; para algo más serio, cifrarlas (certificado o almacén de secretos).
-- El aviso `libgssapi_krb5.so.2` del arranque en Docker es inofensivo (Npgsql sondea Kerberos y no lo usamos).
+**Releasing.**
+
+```bash
+git tag v0.0.1 && git push origin v0.0.1
+```
+
+The `release` workflow runs the tests and builds the signed APK, the Docker image (amd64 and arm64) and the Linux packages, and creates the GitHub release with everything attached. For APK updates to keep their signature, define in *Settings → Secrets → Actions*: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS`. No keystore is included in the repository.
+
+## Known limitations
+
+- **Single instance**: idempotency and first-run setup serialise with in-memory locks. Scaling to several replicas would need database *advisory locks*.
+- **Audit trail only in logs** (token issue/revocation, writes through the API); a persistent, queryable log is pending. 2FA (TOTP) is also pending.
+- **Receipts live in PostgreSQL** (`bytea`): one backup covers everything, but the database grows with them. If you accumulate thousands of invoices, consider moving them to disk or object storage (reads are already isolated behind `IReceiptQueries`). Receipts are managed from the web only; the API does not expose them yet.
+- **One currency at a time** on the dashboard; there is no conversion between currencies.
+- Pending: categorisation rules, and loan instalments split into principal + interest from the UI.
+- **Cookie keys are unencrypted on disk**: in Docker they live in the `contabot-keys` volume (`/keys`) so that restarting does not sign everyone out; whoever can read the volume can read the keys. Fine on a single machine; for anything more serious, encrypt them (certificate or secret store).
+- The `libgssapi_krb5.so.2` warning at Docker start-up is harmless (Npgsql probes Kerberos and we do not use it).
+
+## Credits
+
+Contabot stands on the shoulders of open-source projects; every dependency, font and tool is listed in [CREDITS.md](CREDITS.md).

@@ -31,6 +31,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,8 +66,15 @@ fun T(text: String, style: TextStyle = Type.body, color: Color = CTheme.c.t1, mo
 
 /** Importe: cifras tabulares. */
 @Composable
-fun Money(text: String, style: TextStyle = Type.bodyStrong, color: Color = CTheme.c.t1, modifier: Modifier = Modifier, align: androidx.compose.ui.text.style.TextAlign? = null) =
-    MText(text, modifier, color = color, style = Type.mono(style), maxLines = 1, softWrap = false, textAlign = align)
+fun Money(text: String, style: TextStyle = Type.bodyStrong, color: Color = CTheme.c.t1, modifier: Modifier = Modifier, align: androidx.compose.ui.text.style.TextAlign? = null) {
+    // Un importe nunca se corta: si no cabe en su sitio, la cifra se encoge hasta que quepa.
+    var scale by remember(text) { androidx.compose.runtime.mutableFloatStateOf(1f) }
+    val mono = Type.mono(style)
+    MText(
+        text, modifier, color = color, style = mono.copy(fontSize = mono.fontSize * scale), maxLines = 1, softWrap = false, textAlign = align,
+        onTextLayout = { if (it.didOverflowWidth && scale > 0.5f) scale *= 0.93f },
+    )
+}
 
 /** Etiqueta pequeña en mayúsculas (`.lbl`). */
 @Composable
