@@ -24,11 +24,22 @@ public static class MobilePairing
     public const int LifetimeDays = 365;
 
     /// <summary>
-    /// Un dispositivo recibe todos los permisos que su dueño puede tener (el rol ya los limita: un lector solo lee),
-    /// nunca más. Es el mismo tope que aplica <see cref="ApiScopePolicy"/> al crear cualquier token.
+    /// Permisos que se proponen por defecto al vincular un dispositivo (<see cref="DeviceScopes"/>), nunca más de lo que su
+    /// dueño puede tener (el rol ya lo limita: un lector solo lee). La persona puede cambiarlos al generar el código, con el
+    /// mismo tope de <see cref="ApiScopePolicy"/> que rige para cualquier token.
     /// </summary>
     public static IReadOnlyCollection<string> ScopesFor(AppRole role) =>
-        ApiScopePolicy.AllowedFor(role).Select(ApiScopeNames.Of).ToList();
+        ApiScopePolicy.AllowedFor(role).Where(DeviceScopes.Contains).Select(ApiScopeNames.Of).ToList();
+
+    /// <summary>
+    /// Lo que usa la app nativa: leer todo (cuentas, movimientos, categorías, estadísticas, resumen) y registrar, corregir y
+    /// eliminar movimientos. Gestionar cuentas no se propone: eso se hace en la web, o marcándolo a mano al vincular.
+    /// </summary>
+    public static readonly IReadOnlyList<ApiScope> DeviceScopes =
+    [
+        ApiScope.AccountsRead, ApiScope.CategoriesRead, ApiScope.TransactionsRead, ApiScope.StatsRead, ApiScope.SummaryRead,
+        ApiScope.TransactionsWrite, ApiScope.TransactionsUpdate, ApiScope.TransactionsDelete,
+    ];
 
     public static string TokenName(string? deviceName, DateOnly today)
     {

@@ -2,7 +2,9 @@ package app.contabot.android
 
 import android.content.Context
 import androidx.work.BackoffPolicy
+import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
@@ -44,11 +46,22 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
     }
 
     companion object {
+        /**
+         * Intenta enviar ya. REPLACE (no APPEND): si había un reintento esperando su turno de espera creciente, este
+         * lo sustituye y se prueba ahora (por una notificación nueva, al abrir la app o al volver la red). Enviar dos
+         * veces el mismo pago es inocuo: la clave de idempotencia hace que el servidor lo cuente una sola vez.
+         */
         fun enqueue(context: Context) {
             val request = OneTimeWorkRequestBuilder<SyncWorker>()
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork("contabot-sync", ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+            WorkManager.getInstance(context).enqueueUniqueWork("contabot-sync", ExistingWorkPolicy.REPLACE, request)
+        }
+
+        /** Red de seguridad: cada 15 minutos (el mínimo de Android) revisa si quedó algo pendiente, aunque la espera creciente sea larga. */
+        fun schedulePeriodic(context: Context) {
+            val request = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES).build()
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork("contabot-sync-periodic", ExistingPeriodicWorkPolicy.KEEP, request)
         }
     }
 }

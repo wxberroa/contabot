@@ -162,4 +162,56 @@ public class ApiTokenTests
         Assert.Equal(Read, round);
         Assert.Equal("accounts:read,transactions:read", Read.ToStorage());
     }
+
+    [Fact]
+    public void Cada_permiso_tiene_un_nombre_unico_que_se_puede_leer_de_vuelta()
+    {
+        var names = Enum.GetValues<ApiScope>().Select(ApiScopeNames.Of).ToList();
+
+        Assert.Equal(names.Count, names.Distinct().Count());
+        foreach (var scope in Enum.GetValues<ApiScope>())
+        {
+            Assert.Equal(scope, ApiScopeNames.Parse(ApiScopeNames.Of(scope)));
+            Assert.False(string.IsNullOrWhiteSpace(ApiScopeNames.Describe(scope)));
+        }
+        Assert.Contains("accounts:write", names);
+        Assert.Contains("transactions:update", names);
+        Assert.Contains("transactions:delete", names);
+        Assert.Contains("stats:read", names);
+        Assert.Contains("summary:read", names);
+    }
+
+    [Fact]
+    public void Editar_y_eliminar_movimientos_son_permisos_aparte_de_crear()
+    {
+        var scopes = ApiScopes.Of([ApiScope.TransactionsRead, ApiScope.TransactionsWrite]);
+
+        Assert.False(scopes.Has(ApiScope.TransactionsUpdate));
+        Assert.False(scopes.Has(ApiScope.TransactionsDelete));
+        Assert.False(scopes.Has(ApiScope.AccountsWrite));
+    }
+}
+
+public sealed class ApiScopePolicyTests
+{
+    [Fact]
+    public void Solo_lectura_puede_leer_cuentas_estadisticas_y_resumen_pero_nada_que_modifique()
+    {
+        var allowed = Contabot.Application.Security.ApiScopePolicy.AllowedFor(Contabot.Application.Abstractions.AppRole.Viewer);
+
+        Assert.Contains(ApiScope.StatsRead, allowed);
+        Assert.Contains(ApiScope.SummaryRead, allowed);
+        Assert.DoesNotContain(ApiScope.AccountsWrite, allowed);
+        Assert.DoesNotContain(ApiScope.TransactionsWrite, allowed);
+        Assert.DoesNotContain(ApiScope.TransactionsUpdate, allowed);
+        Assert.DoesNotContain(ApiScope.TransactionsDelete, allowed);
+    }
+
+    [Fact]
+    public void Un_miembro_puede_llevar_todos_los_permisos()
+    {
+        var allowed = Contabot.Application.Security.ApiScopePolicy.AllowedFor(Contabot.Application.Abstractions.AppRole.Member);
+
+        Assert.Equal(Enum.GetValues<ApiScope>().Length, allowed.Count);
+    }
 }

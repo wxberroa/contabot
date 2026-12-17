@@ -9,6 +9,11 @@ public enum ApiScope
     CategoriesRead,
     TransactionsRead,
     TransactionsWrite,
+    AccountsWrite,
+    TransactionsUpdate,
+    TransactionsDelete,
+    StatsRead,
+    SummaryRead,
 }
 
 public static class ApiScopeNames
@@ -19,6 +24,11 @@ public static class ApiScopeNames
         ApiScope.CategoriesRead => "categories:read",
         ApiScope.TransactionsRead => "transactions:read",
         ApiScope.TransactionsWrite => "transactions:write",
+        ApiScope.AccountsWrite => "accounts:write",
+        ApiScope.TransactionsUpdate => "transactions:update",
+        ApiScope.TransactionsDelete => "transactions:delete",
+        ApiScope.StatsRead => "stats:read",
+        ApiScope.SummaryRead => "summary:read",
         _ => throw new DomainException("Permiso no válido."),
     };
 
@@ -32,6 +42,11 @@ public static class ApiScopeNames
         ApiScope.CategoriesRead => "Leer categorías",
         ApiScope.TransactionsRead => "Leer movimientos",
         ApiScope.TransactionsWrite => "Crear movimientos",
+        ApiScope.AccountsWrite => "Crear y editar cuentas, abrirlas y cerrarlas",
+        ApiScope.TransactionsUpdate => "Editar movimientos existentes",
+        ApiScope.TransactionsDelete => "Eliminar movimientos",
+        ApiScope.StatsRead => "Leer estadísticas",
+        ApiScope.SummaryRead => "Leer el resumen (patrimonio, mes y gastos por categoría)",
         _ => scope.ToString(),
     };
 }

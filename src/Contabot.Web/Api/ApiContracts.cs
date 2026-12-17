@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Contabot.Application.Queries;
+using Contabot.Domain.Accounts;
 using Contabot.Domain.Transactions;
 
 namespace Contabot.Web.Api;
@@ -9,10 +10,14 @@ namespace Contabot.Web.Api;
 
 public sealed record ApiAccount(
     Guid Id, string Name, string Kind, string Group, string Currency,
-    decimal Balance, bool IsActive, decimal? CreditLimit, decimal? AvailableCredit, string? Institution = null)
+    decimal Balance, bool IsActive, decimal? CreditLimit, decimal? AvailableCredit, string? Institution = null,
+    int? StatementDay = null, int? GraceDays = null, decimal? MonthlyPayment = null, int? TermMonths = null,
+    decimal? AnnualRate = null, Guid? InstitutionId = null, DateOnly? OpeningDate = null, decimal OpeningBalance = 0m,
+    string? AccountNumber = null)
 {
     public static ApiAccount From(AccountDto a) =>
-        new(a.Id.Value, a.Name, a.Kind.ToString(), a.Group.ToString(), a.Currency, a.SignedBalance, a.IsActive, a.CreditLimit, a.AvailableCredit, a.InstitutionName);
+        new(a.Id.Value, a.Name, a.Kind.ToString(), a.Group.ToString(), a.Currency, a.SignedBalance, a.IsActive, a.CreditLimit, a.AvailableCredit, a.InstitutionName,
+            a.StatementDay, a.GraceDays, a.MonthlyPayment, a.TermMonths, a.AnnualRate, a.InstitutionId?.Value, a.OpeningDate, Math.Abs(a.OpeningBalance), a.AccountNumber);
 }
 
 public sealed record ApiCategory(Guid Id, string Name, string? Color)
@@ -51,3 +56,51 @@ public sealed record CreatedTransaction(Guid Id, [property: JsonPropertyName("re
 public sealed record IngestPaymentRequest(
     decimal Amount, string Merchant, string? CardLast4 = null, Guid? AccountId = null,
     DateTimeOffset? OccurredAt = null, string? Currency = null, string? Direction = null);
+
+/// <summary>
+/// Cuenta nueva. <c>kind</c>: checking, savings, cash, investment, creditCard, loan o mortgage. En una deuda
+/// (tarjeta, préstamo) <c>openingBalance</c> es lo que debes hoy, en positivo.
+/// </summary>
+public sealed record CreateAccountRequest(
+    string Name, AccountKind Kind, string Currency, decimal OpeningBalance = 0m,
+    decimal? CreditLimit = null, int? StatementDay = null, int? GraceDays = null,
+    decimal? MonthlyPayment = null, int? TermMonths = null, decimal? AnnualRate = null,
+    Guid? InstitutionId = null, string? InstitutionName = null, DateOnly? OpeningDate = null, string? AccountNumber = null);
+
+/// <summary>Corrección parcial: lo que no se envía conserva su valor actual. El tipo y la moneda no cambian.</summary>
+public sealed record UpdateAccountRequest(
+    string? Name = null, decimal? OpeningBalance = null, DateOnly? OpeningDate = null, string? AccountNumber = null,
+    decimal? CreditLimit = null, int? StatementDay = null, int? GraceDays = null,
+    decimal? MonthlyPayment = null, int? TermMonths = null, decimal? AnnualRate = null,
+    Guid? InstitutionId = null, string? InstitutionName = null);
+
+public sealed record SetActiveRequest(bool Active);
+
+/// <summary>Corrección parcial: lo que no se envía conserva su valor actual. El tipo y la moneda no cambian.</summary>
+public sealed record UpdateTransactionRequest(
+    DateOnly? Date = null, decimal? Amount = null, Guid? AccountId = null,
+    string? Description = null, string? Payee = null, Guid? TargetAccountId = null, Guid? CategoryId = null);
+
+public sealed record CreatedAccount(Guid Id);
+
+/// <summary>Resumen de un mes en una sola divisa (sin tipos de cambio no se pueden sumar monedas).</summary>
+public sealed record ApiSummary(
+    string Month, string Currency, decimal Assets, decimal Debts, decimal NetWorth,
+    decimal MonthIncome, decimal MonthExpenses, decimal MonthNet,
+    IReadOnlyList<CategorySpending> SpendingByCategory, IReadOnlyList<ApiAccount> Liabilities,
+    IReadOnlyList<string> CurrenciesInUse)
+{
+    public static ApiSummary From(DashboardSummary d, DateOnly month) =>
+        new($"{month.Year:0000}-{month.Month:00}", d.Currency, d.Assets, d.Debts, d.NetWorth,
+            d.MonthIncome, d.MonthExpenses, d.MonthIncome - d.MonthExpenses,
+            d.SpendingByCategory, d.Liabilities.Select(ApiAccount.From).ToList(), d.CurrenciesInUse);
+}
+
+/// <summary>Moneda activa con su símbolo y decimales, para que un cliente formatee igual que la web.</summary>
+public sealed record ApiCurrency(string Code, string Name, string Symbol, int Decimals, bool IsEnabled)
+{
+    public static ApiCurrency From(CurrencyDto c) => new(c.Code, c.Name, c.Symbol, c.DecimalPlaces, c.IsEnabled);
+}
+
+/// <summary>Qué token está usando el cliente: su nombre y los permisos que tiene HOY (ya recortados al rol de su dueño).</summary>
+public sealed record ApiTokenInfo(string Name, IReadOnlyList<string> Scopes);

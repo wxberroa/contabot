@@ -68,7 +68,9 @@
     private string _preset = "read";
     private int? _days = 90;
     private bool _saving;
-    private readonly HashSet<ApiScope> _scopes = [ApiScope.AccountsRead, ApiScope.CategoriesRead, ApiScope.TransactionsRead];
+    private static readonly ApiScope[] ReadScopes =
+        [ApiScope.AccountsRead, ApiScope.CategoriesRead, ApiScope.TransactionsRead, ApiScope.StatsRead, ApiScope.SummaryRead];
+    private readonly HashSet<ApiScope> _scopes = [.. ReadScopes];
 
     private IReadOnlyList<ApiScope> Allowed => ApiScopePolicy.AllowedFor(Session.Role);
 
@@ -82,7 +84,7 @@
         if (preset == "custom") return;
 
         _scopes.Clear();
-        _scopes.UnionWith([ApiScope.AccountsRead, ApiScope.CategoriesRead, ApiScope.TransactionsRead]);
+        _scopes.UnionWith(ReadScopes);
         if (preset == "auto" && Allowed.Contains(ApiScope.TransactionsWrite)) _scopes.Add(ApiScope.TransactionsWrite);
     }
 

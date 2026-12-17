@@ -1,6 +1,8 @@
 package app.contabot.android
 
 import android.app.Notification
+import android.net.ConnectivityManager
+import android.net.Network
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import java.security.MessageDigest
@@ -14,6 +16,26 @@ import java.time.format.DateTimeFormatter
  * Todo lo demás se ignora sin leerse. Nada sale del teléfono salvo el pago ya interpretado, hacia TU servidor.
  */
 class PaymentListenerService : NotificationListenerService() {
+
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
+    /** El servicio vive mientras Android lo mantenga enlazado: aprovecha para reintentar al volver la red. */
+    override fun onListenerConnected() {
+        val store = SecureStore(this)
+        if (store.isConnected) SyncWorker.schedulePeriodic(applicationContext)
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                if (PaymentQueue.get(applicationContext).pending().isNotEmpty()) SyncWorker.enqueue(applicationContext)
+            }
+        }
+        runCatching { cm.registerDefaultNetworkCallback(callback); networkCallback = callback }
+    }
+
+    override fun onListenerDisconnected() {
+        networkCallback?.let { cb -> runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } }
+        networkCallback = null
+    }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val store = SecureStore(this)

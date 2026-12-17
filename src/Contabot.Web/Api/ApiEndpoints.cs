@@ -6,6 +6,7 @@ using Contabot.Application.Transactions;
 using Contabot.Domain.Accounts;
 using Contabot.Domain.Categories;
 using Contabot.Domain.Security;
+using Contabot.Domain.Transactions;
 
 namespace Contabot.Web.Api;
 
@@ -27,6 +28,25 @@ public static class ApiEndpoints
             .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.AccountsRead))
             .WithSummary("Cuentas propias con su saldo. Las deudas (tarjetas, préstamos) tienen saldo negativo.");
 
+        api.MapGet("/accounts/{id:guid}", async (Guid id, IFinanceQueries queries, CancellationToken ct) =>
+                (await queries.GetOwnAccountsAsync(ct)).FirstOrDefault(a => a.Id.Value == id) is { } account
+                    ? Results.Ok(ApiAccount.From(account))
+                    : Problem(Error.NotFound("La cuenta no existe.")))
+            .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.AccountsRead))
+            .WithSummary("Una cuenta propia con su saldo y sus condiciones (límite, día de corte, cuota…).");
+
+        api.MapGet("/currencies", async (ICurrencyQueries currencies, CancellationToken ct) =>
+                (await currencies.ListAsync(ct)).Where(c => c.IsEnabled).Select(ApiCurrency.From))
+            .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.AccountsRead))
+            .WithSummary("Monedas activas con su símbolo y número de decimales.");
+
+        // Cualquier token válido puede preguntar qué permisos tiene: así un cliente adapta su interfaz sin adivinar.
+        api.MapGet("/token", (HttpContext http) => new ApiTokenInfo(
+                http.User.Identity?.Name ?? string.Empty,
+                http.User.FindAll(ApiAuth.ScopeClaim).Select(c => c.Value).Order().ToList()))
+            .RequireAuthorization(ApiAuth.AnyTokenPolicy)
+            .WithSummary("El nombre del token usado y sus permisos actuales.");
+
         api.MapGet("/categories", async (IFinanceQueries queries, CancellationToken ct) =>
                 (await queries.GetCategoriesAsync(ct)).Select(ApiCategory.From))
             .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.CategoriesRead))
@@ -34,12 +54,19 @@ public static class ApiEndpoints
 
         api.MapGet("/transactions", async (
                     IFinanceQueries queries, CancellationToken ct,
-                    DateOnly? from, DateOnly? to, Guid? accountId, Guid? categoryId, string? search, int? take) =>
+                    DateOnly? from, DateOnly? to, Guid? accountId, Guid? categoryId, string? search, int? take, int? skip) =>
                 (await queries.GetTransactionsAsync(new TransactionFilter(
                     from, to, accountId is { } a ? new AccountId(a) : null, categoryId is { } c ? new CategoryId(c) : null,
-                    search, Math.Clamp(take ?? 100, 1, 500)), ct)).Select(ApiTransaction.From))
+                    search, Math.Clamp(take ?? 100, 1, 500), Skip: Math.Max(skip ?? 0, 0)), ct)).Select(ApiTransaction.From))
             .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.TransactionsRead))
-            .WithSummary("Movimientos, del más reciente al más antiguo (máximo 500).");
+            .WithSummary("Movimientos, del más reciente al más antiguo, paginados: `take` (máx. 500, por defecto 100) y `skip`. Si devuelve menos de `take`, no hay más.");
+
+        api.MapGet("/transactions/{id:guid}", async (Guid id, IFinanceQueries queries, CancellationToken ct) =>
+                (await queries.GetTransactionsAsync(new TransactionFilter(Id: new TransactionId(id), Take: 1), ct)).FirstOrDefault() is { } t
+                    ? Results.Ok(ApiTransaction.From(t))
+                    : Problem(Error.NotFound("El movimiento no existe.")))
+            .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.TransactionsRead))
+            .WithSummary("Un movimiento por su id.");
 
         api.MapPost("/transactions", async (
                     CreateTransactionRequest body,
@@ -108,6 +135,9 @@ public static class ApiEndpoints
             .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.TransactionsWrite))
             .WithSummary("Registra un pago detectado en el móvil (notificación, Atajo). La cuenta se resuelve por accountId o por los últimos 4 dígitos de la tarjeta.");
 
+        api.MapManagementEndpoints();
+        api.MapReportEndpoints();
+
         // Rutas desconocidas dentro de /api: 404 JSON (sin esto caerían en la interfaz y redirigirían al login).
         // Las rutas concretas tienen prioridad sobre este comodín.
         api.Map("/{**rest}", () => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "No encontrado"))
@@ -118,7 +148,7 @@ public static class ApiEndpoints
     }
 
     // «code» (not_found, conflict, validation…) viaja en el cuerpo para que un cliente automático decida sin leer el texto.
-    private static IResult Problem(Error error)
+    internal static IResult Problem(Error error)
     {
         var extensions = new Dictionary<string, object?> { ["code"] = error.Code };
         return error.Code switch

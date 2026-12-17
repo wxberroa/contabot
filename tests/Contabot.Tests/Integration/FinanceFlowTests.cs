@@ -253,6 +253,28 @@ public sealed class FinanceFlowTests : IAsyncLifetime
     }
 
     [RequiresDatabaseFact]
+    public async Task Los_movimientos_se_paginan_sin_repetir_ni_perder_ninguno()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var open = sp.GetRequiredService<ICommandHandler<OpenAccountCommand, AccountId>>();
+        var record = sp.GetRequiredService<ICommandHandler<RecordTransactionCommand, RecordedTransaction>>();
+        var queries = sp.GetRequiredService<IFinanceQueries>();
+
+        var account = (await open.HandleAsync(new OpenAccountCommand("Corriente", AccountKind.Checking, "EUR", 500m))).Value;
+        for (var i = 1; i <= 5; i++)
+            await record.HandleAsync(new RecordTransactionCommand(TransactionType.Expense, Day, i, account, Payee: $"Compra {i}"));
+
+        var all = await queries.GetTransactionsAsync(new TransactionFilter(AccountId: account));
+        var first = await queries.GetTransactionsAsync(new TransactionFilter(AccountId: account, Take: 2));
+        var second = await queries.GetTransactionsAsync(new TransactionFilter(AccountId: account, Take: 2, Skip: 2));
+        var third = await queries.GetTransactionsAsync(new TransactionFilter(AccountId: account, Take: 2, Skip: 4));
+
+        Assert.Equal(all.Select(t => t.Id), first.Concat(second).Concat(third).Select(t => t.Id));
+        Assert.Single(third);
+    }
+
+    [RequiresDatabaseFact]
     public async Task Las_reglas_del_dominio_llegan_como_resultado_fallido_no_como_excepcion()
     {
         await using var scope = _root.CreateAsyncScope();

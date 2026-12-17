@@ -44,6 +44,10 @@ Las licencias se comprobaron en los metadatos oficiales de cada paquete (NuGet) 
 | Kotlin (compilador y biblioteca estándar) | 2.2.0 | Apache-2.0 | <https://kotlinlang.org/> · JetBrains |
 | AndroidX Core KTX | 1.16.0 | Apache-2.0 | <https://developer.android.com/jetpack/androidx> · Google |
 | AndroidX WorkManager (`work-runtime-ktx`) | 2.10.0 | Apache-2.0 | <https://developer.android.com/jetpack/androidx/releases/work> · Google (cola de envío con reintentos) |
+| Jetpack Compose (BOM `2025.09.00`: `ui`, `foundation`, `material3`) | 1.9.x / 1.4.x | Apache-2.0 | <https://developer.android.com/jetpack/compose> · Google (interfaz nativa; `material3` solo para hoja inferior, selector de fecha y tirar-para-actualizar) |
+| AndroidX Activity Compose | 1.10.1 | Apache-2.0 | <https://developer.android.com/jetpack/androidx/releases/activity> · Google |
+| AndroidX Lifecycle (`viewmodel-compose`, `runtime-compose`) | 2.9.3 | Apache-2.0 | <https://developer.android.com/jetpack/androidx/releases/lifecycle> · Google |
+| Kotlin Compose compiler plugin | 2.2.0 | Apache-2.0 | <https://kotlinlang.org/> · JetBrains |
 | ZXing Android Embedded | 4.3.0 | Apache-2.0 | <https://github.com/journeyapps/zxing-android-embedded> · JourneyApps (escáner de QR) |
 | ZXing core (transitiva) | 3.4.1 | Apache-2.0 | <https://github.com/zxing/zxing> · ZXing authors |
 | JUnit (solo pruebas) | 4.13.2 | EPL-1.0 | <https://junit.org/junit4/> |
@@ -54,7 +58,7 @@ La app no usa servicios de Google Play ni de terceros: solo habla con el servido
 
 | Recurso | Licencia | Origen |
 |---|---|---|
-| Inter (variable, subconjunto latino, `wwwroot/fonts/inter-latin-wght.woff2`) | SIL Open Font License 1.1 | <https://rsms.me/inter/> · Rasmus Andersson. Archivo tomado del paquete `@fontsource-variable/inter`. Se sirve desde la propia aplicación (sin CDN). |
+| Inter (variable, subconjunto latino, `wwwroot/fonts/inter-latin-wght.woff2`; también en la app Android como `res/font/inter.ttf`, convertida a TTF) | SIL Open Font License 1.1 | <https://rsms.me/inter/> · Rasmus Andersson. Archivo tomado del paquete `@fontsource-variable/inter`. Se sirve desde la propia aplicación (sin CDN). |
 
 ## Dependencias de pruebas (no se distribuyen)
 

@@ -84,4 +84,12 @@ class PaymentParserTest {
         assertEquals(BigDecimal("1234"), PaymentParser.normalizeNumber("1 234"))
         assertEquals(BigDecimal("12"), PaymentParser.normalizeNumber("12"))
     }
+
+    @Test
+    fun `devolucion con el comercio tras de`() {
+        val p = parse("Devolución recibida", "Devolución de 12,00 € de Farmacia Central en Visa ••4321")!!
+        assertEquals("Farmacia Central", p.merchant)
+        assertEquals(true, p.isIncome)
+        assertEquals("4321", p.cardLast4)
+    }
 }

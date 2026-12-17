@@ -111,7 +111,7 @@ else
                     <div class="cb">
                         <span class="muted">@c.Category</span>
                         <div class="t"><i style="width:@Pct(c.Amount, max)%"></i></div>
-                        <span class="m mono">@Fmt.Num(c.Amount)</span>
+                        <span class="m mono">@Fmt.Num(c.Amount, s.Currency)</span>
                     </div>
                 }
             }

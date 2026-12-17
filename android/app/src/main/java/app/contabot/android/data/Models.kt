@@ -1,0 +1,207 @@
+package app.contabot.android.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.math.BigDecimal
+import java.time.LocalDate
+
+/** Modelos de lectura de la API v1. Los importes son BigDecimal: nunca coma flotante con dinero. */
+
+data class Account(
+    val id: String,
+    val name: String,
+    val kind: String,
+    val group: String,
+    val currency: String,
+    val balance: BigDecimal,
+    val isActive: Boolean,
+    val creditLimit: BigDecimal?,
+    val availableCredit: BigDecimal?,
+    val institution: String?,
+    val statementDay: Int?,
+    val graceDays: Int?,
+    val monthlyPayment: BigDecimal?,
+    val termMonths: Int?,
+    val accountNumber: String?,
+) {
+    val isLiability get() = group == "Liability"
+    val isCard get() = kind == "CreditCard"
+
+    /** Porcentaje usado del límite (solo tarjetas con límite). */
+    val usedPercent: Int?
+        get() {
+            val limit = creditLimit ?: return null
+            if (limit.signum() <= 0) return null
+            return balance.negate().max(BigDecimal.ZERO).multiply(BigDecimal(100)).divide(limit, 0, java.math.RoundingMode.HALF_UP).toInt()
+        }
+
+    /** Últimos dígitos guardados, para el «•••• 1234». */
+    val last4: String? get() = accountNumber?.filter { it.isDigit() }?.takeLast(4)?.takeIf { it.isNotEmpty() }
+
+    companion object {
+        fun from(o: JSONObject) = Account(
+            id = o.getString("id"), name = o.getString("name"), kind = o.optString("kind"), group = o.optString("group"),
+            currency = o.optString("currency"), balance = o.money("balance"), isActive = o.optBoolean("isActive", true),
+            creditLimit = o.moneyOrNull("creditLimit"), availableCredit = o.moneyOrNull("availableCredit"),
+            institution = o.strOrNull("institution"), statementDay = o.intOrNull("statementDay"), graceDays = o.intOrNull("graceDays"),
+            monthlyPayment = o.moneyOrNull("monthlyPayment"), termMonths = o.intOrNull("termMonths"), accountNumber = o.strOrNull("accountNumber"),
+        )
+    }
+}
+
+data class Category(val id: String, val name: String, val color: String?) {
+    companion object { fun from(o: JSONObject) = Category(o.getString("id"), o.getString("name"), o.strOrNull("color")) }
+}
+
+enum class TxType { Expense, Income, Transfer;
+    companion object { fun from(s: String) = entries.firstOrNull { it.name.equals(s, ignoreCase = true) } ?: Expense }
+}
+
+data class Tx(
+    val id: String,
+    val date: LocalDate,
+    val description: String,
+    val amount: BigDecimal,
+    val currency: String,
+    val type: TxType,
+    val sourceId: String,
+    val sourceName: String,
+    val destinationId: String,
+    val destinationName: String,
+    val categoryId: String?,
+    val categoryName: String?,
+) {
+    /** Lo que se ve como «comercio»: el destino de un gasto, la fuente de un ingreso. */
+    val counterparty: String get() = when (type) { TxType.Expense -> destinationName; TxType.Income -> sourceName; TxType.Transfer -> "$sourceName → $destinationName" }
+
+    companion object {
+        fun from(o: JSONObject) = Tx(
+            id = o.getString("id"), date = LocalDate.parse(o.getString("date")), description = o.optString("description"),
+            amount = o.money("amount"), currency = o.optString("currency"), type = TxType.from(o.optString("type")),
+            sourceId = o.getString("sourceAccountId"), sourceName = o.optString("sourceName"),
+            destinationId = o.getString("destinationAccountId"), destinationName = o.optString("destinationName"),
+            categoryId = o.strOrNull("categoryId"), categoryName = o.strOrNull("categoryName"),
+        )
+    }
+}
+
+data class CategorySpend(val category: String, val amount: BigDecimal)
+
+data class Summary(
+    val month: String,
+    val currency: String,
+    val assets: BigDecimal,
+    val debts: BigDecimal,
+    val netWorth: BigDecimal,
+    val income: BigDecimal,
+    val expenses: BigDecimal,
+    val net: BigDecimal,
+    val byCategory: List<CategorySpend>,
+    val currencies: List<String>,
+) {
+    companion object {
+        fun from(o: JSONObject) = Summary(
+            month = o.optString("month"), currency = o.optString("currency"), assets = o.money("assets"), debts = o.money("debts"),
+            netWorth = o.money("netWorth"), income = o.money("monthIncome"), expenses = o.money("monthExpenses"), net = o.money("monthNet"),
+            byCategory = o.optJSONArray("spendingByCategory").list { CategorySpend(it.optString("category"), it.money("amount")) },
+            currencies = o.optJSONArray("currenciesInUse").strings(),
+        )
+    }
+}
+
+data class MonthPoint(val month: LocalDate, val income: BigDecimal, val expenses: BigDecimal, val netWorth: BigDecimal, val inProgress: Boolean)
+
+data class CategoryTrend(val name: String, val averagePerMonth: BigDecimal, val share: Double, val changePercent: Double?, val monthly: List<BigDecimal>)
+
+data class MicroPayee(val name: String, val count: Int, val total: BigDecimal)
+
+data class Stats(
+    val currency: String,
+    val currencies: List<String>,
+    val months: Int,
+    val hasData: Boolean,
+    val provisional: Boolean,
+    val series: List<MonthPoint>,
+    val avgIncome: BigDecimal,
+    val avgExpenses: BigDecimal,
+    val incomeChange: Double?,
+    val expensesChange: Double?,
+    val savingsRate: Double?,
+    val netWorth: BigDecimal,
+    val netWorthChange: BigDecimal,
+    val categories: List<CategoryTrend>,
+    val microTotal: BigDecimal,
+    val microCount: Int,
+    val microAnnual: BigDecimal,
+    val microPayees: List<MicroPayee>,
+) {
+    companion object {
+        fun from(o: JSONObject): Stats {
+            val micro = o.optJSONObject("micro")
+            return Stats(
+                currency = o.optString("currency"), currencies = o.optJSONArray("currenciesInUse").strings(), months = o.optInt("months"),
+                hasData = o.optBoolean("hasData"), provisional = o.optBoolean("provisional"),
+                series = o.optJSONArray("series").list {
+                    MonthPoint(LocalDate.parse(it.getString("month")), it.money("income"), it.money("expenses"), it.money("netWorth"), it.optBoolean("inProgress"))
+                },
+                avgIncome = o.money("avgIncome"), avgExpenses = o.money("avgExpenses"),
+                incomeChange = o.doubleOrNull("incomeChangePercent"), expensesChange = o.doubleOrNull("expensesChangePercent"),
+                savingsRate = o.doubleOrNull("savingsRate"), netWorth = o.money("netWorth"), netWorthChange = o.money("netWorthChange"),
+                categories = o.optJSONArray("categories").list {
+                    CategoryTrend(it.optString("name"), it.money("averagePerMonth"), it.optDouble("share", 0.0), it.doubleOrNull("changePercent"),
+                        it.optJSONArray("monthly").values { v -> BigDecimal(v.toString()) })
+                },
+                microTotal = micro?.money("total") ?: BigDecimal.ZERO, microCount = micro?.optInt("count") ?: 0,
+                microAnnual = micro?.money("annualProjection") ?: BigDecimal.ZERO,
+                microPayees = micro?.optJSONArray("payees").list { MicroPayee(it.optString("name"), it.optInt("count"), it.money("total")) },
+            )
+        }
+    }
+}
+
+data class Currency(val code: String, val name: String, val symbol: String, val decimals: Int)
+
+/** Qué token es este y qué puede hacer hoy (ya recortado al rol de su dueño). */
+data class TokenInfo(val name: String, val scopes: Set<String>) {
+    fun can(scope: String) = scope in scopes
+}
+
+object Scope {
+    const val AccountsRead = "accounts:read"
+    const val CategoriesRead = "categories:read"
+    const val TransactionsRead = "transactions:read"
+    const val TransactionsWrite = "transactions:write"
+    const val TransactionsUpdate = "transactions:update"
+    const val TransactionsDelete = "transactions:delete"
+    const val StatsRead = "stats:read"
+    const val SummaryRead = "summary:read"
+}
+
+/** Un movimiento que la persona escribe o corrige. [id] != null = corrección. */
+data class TxDraft(
+    val id: String?,
+    val type: TxType,
+    val date: LocalDate,
+    val amount: BigDecimal,
+    val accountId: String,
+    val targetAccountId: String?,
+    val payee: String,
+    val description: String,
+    val categoryId: String?,
+)
+
+// -- ayudas de JSON ----------------------------------------------------------------------------------------------------
+
+internal fun JSONObject.strOrNull(key: String): String? = if (isNull(key) || !has(key)) null else optString(key).takeIf { it.isNotEmpty() }
+internal fun JSONObject.intOrNull(key: String): Int? = if (isNull(key) || !has(key)) null else optInt(key)
+internal fun JSONObject.doubleOrNull(key: String): Double? = if (isNull(key) || !has(key)) null else optDouble(key)
+
+/** Importe exacto: se lee del texto del JSON, no de un Double. */
+internal fun JSONObject.money(key: String): BigDecimal = if (isNull(key) || !has(key)) BigDecimal.ZERO else BigDecimal(get(key).toString())
+internal fun JSONObject.moneyOrNull(key: String): BigDecimal? = if (isNull(key) || !has(key)) null else BigDecimal(get(key).toString())
+
+internal fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else (0 until length()).map { getString(it) }
+internal fun <T> JSONArray?.list(map: (JSONObject) -> T): List<T> =
+    if (this == null) emptyList() else (0 until length()).map { map(getJSONObject(it)) }
+internal fun <T> JSONArray?.values(map: (Any) -> T): List<T> =
+    if (this == null) emptyList() else (0 until length()).map { map(get(it)) }

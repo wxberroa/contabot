@@ -1,0 +1,93 @@
+package app.contabot.android.data
+
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
+import java.time.LocalDate
+import java.time.format.TextStyle
+import java.util.Locale
+
+/**
+ * Formato de presentación, idéntico al de la web (`Fmt.cs`): es-ES, signo tipográfico «−», símbolo y decimales del
+ * catálogo de monedas del servidor.
+ */
+object Fmt {
+    private val es = Locale.forLanguageTag("es-ES")
+    private val symbols = DecimalFormatSymbols(es)
+    private const val MINUS = "−"
+
+    @Volatile private var catalog: Map<String, Currency> = emptyMap()
+
+    fun load(currencies: List<Currency>) { catalog = currencies.associateBy { it.code } }
+
+    fun symbol(code: String) = catalog[code]?.symbol ?: code
+    private fun decimals(code: String) = catalog[code]?.decimals ?: 2
+
+    private val enSymbols = DecimalFormatSymbols(Locale.US)
+
+    /** Misma regla que la web: el euro a la española («1.234,56 €»); el resto con el símbolo delante («RD$1,234.56»). */
+    private fun symbolAfter(code: String) = code == "EUR"
+
+    private fun number(v: BigDecimal, decimals: Int, code: String): String {
+        val df = DecimalFormat(if (decimals > 0) "#,##0." + "0".repeat(decimals) else "#,##0", if (symbolAfter(code)) symbols else enSymbols)
+        return df.format(v.abs().setScale(decimals, RoundingMode.HALF_UP))
+    }
+
+    private fun write(sign: String, v: BigDecimal, code: String): String {
+        val n = number(v, decimals(code), code)
+        return if (symbolAfter(code)) "$sign$n ${symbol(code)}" else "$sign${symbol(code)}$n"
+    }
+
+    /** «−8.636,73 €» o «−RD$8,636.73». */
+    fun money(v: BigDecimal, currency: String): String {
+        val negative = v.setScale(decimals(currency), RoundingMode.HALF_UP).signum() < 0
+        return write(if (negative) MINUS else "", v, currency)
+    }
+
+    fun abs(v: BigDecimal, currency: String) = money(v.abs(), currency)
+
+    /** Con signo explícito: «+12,00 €» (ingreso), «−12,00 €» (gasto). */
+    fun signed(v: BigDecimal, currency: String, positive: Boolean) =
+        write(if (positive) "+" else MINUS, v, currency)
+
+    fun percent(v: Double) = (if (v > 0) "+" else if (v < 0) MINUS else "") + Math.abs(v).let { "%.0f".format(es, it) } + " %"
+
+    /** Lee un importe escrito por una persona: «12,50», «12.50» y «1.234,56». Misma regla que la web. */
+    fun parseAmount(text: String): BigDecimal? {
+        var t = text.trim().replace(" ", "").replace("€", "").replace("$", "")
+        if (t.isEmpty()) return null
+        val comma = t.lastIndexOf(',')
+        val dot = t.lastIndexOf('.')
+        t = when {
+            comma >= 0 && dot >= 0 -> if (comma > dot) t.replace(".", "").replace(',', '.') else t.replace(",", "")
+            comma >= 0 -> t.replace(',', '.')
+            dot >= 0 && Regex("^\\d{1,3}(\\.\\d{3})+$").matches(t) -> t.replace(".", "")
+            else -> t
+        }
+        return t.toBigDecimalOrNull()
+    }
+
+    fun kind(kind: String) = when (kind) {
+        "Checking" -> "Cuenta corriente"; "Savings" -> "Ahorro"; "Cash" -> "Efectivo"; "Investment" -> "Inversión"
+        "CreditCard" -> "Tarjeta de crédito"; "Loan" -> "Préstamo"; "Mortgage" -> "Hipoteca"
+        else -> kind
+    }
+
+    fun type(t: TxType) = when (t) { TxType.Expense -> "Gasto"; TxType.Income -> "Ingreso"; TxType.Transfer -> "Transferencia" }
+
+    private fun month(d: LocalDate) = d.month.getDisplayName(TextStyle.SHORT, es).trimEnd('.')
+
+    fun day(d: LocalDate) = "${d.dayOfMonth} ${month(d)} ${d.year}"
+    fun dayShort(d: LocalDate) = "%02d/%02d".format(d.dayOfMonth, d.monthValue)
+    fun monthShort(d: LocalDate) = d.month.getDisplayName(TextStyle.SHORT, es).trimEnd('.').replaceFirstChar { it.uppercase() }
+
+    fun monthName(d: LocalDate) = d.month.getDisplayName(TextStyle.FULL, es).replaceFirstChar { it.uppercase() } + " " + d.year
+
+    /** Cabecera de día de la lista: «Hoy», «Ayer» o «14 dic». */
+    fun dayHeader(d: LocalDate, today: LocalDate): String = when (d) {
+        today -> "Hoy"
+        today.minusDays(1) -> "Ayer"
+        else -> "${d.dayOfMonth} ${month(d)}" + if (d.year != today.year) " ${d.year}" else ""
+    }
+}

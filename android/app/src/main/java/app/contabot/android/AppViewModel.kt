@@ -1,0 +1,274 @@
+package app.contabot.android
+
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import app.contabot.android.data.Account
+import app.contabot.android.data.Api
+import app.contabot.android.data.Call
+import app.contabot.android.data.Category
+import app.contabot.android.data.Fmt
+import app.contabot.android.data.Scope
+import app.contabot.android.data.Stats
+import app.contabot.android.data.Summary
+import app.contabot.android.data.TokenInfo
+import app.contabot.android.data.Tx
+import app.contabot.android.data.TxDraft
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Estado de una carga: los datos que ya hay se conservan mientras se refresca (nada parpadea en blanco). */
+data class Res<T>(val data: T? = null, val loading: Boolean = false, val error: String? = null, val denied: Boolean = false)
+
+/**
+ * Estado de la app nativa. Todo cuelga de la API v1 con el token de este dispositivo; los permisos del token deciden
+ * qué se ofrece (sin «Editar» si no puede editar, etc.).
+ */
+class AppViewModel(app: Application) : AndroidViewModel(app) {
+    private companion object { const val PAGE = 40 }
+
+    val store = SecureStore(app)
+
+    var connected by mutableStateOf(store.isConnected); private set
+    var token by mutableStateOf<TokenInfo?>(null); private set
+    /** El servidor dijo 401: el token ya no vale y hay que vincular otra vez. */
+    var tokenInvalid by mutableStateOf(false); private set
+    var offline by mutableStateOf(false); private set
+
+    var accounts by mutableStateOf(Res<List<Account>>()); private set
+    var categories by mutableStateOf(Res<List<Category>>()); private set
+    var summary by mutableStateOf(Res<Summary>()); private set
+    var transactions by mutableStateOf(Res<List<Tx>>()); private set
+    var stats by mutableStateOf(Res<Stats>()); private set
+    var accountTx by mutableStateOf(Res<List<Tx>>()); private set
+
+    /** Moneda elegida para Resumen y Estadísticas (null = la que decide el servidor). */
+    var currency by mutableStateOf<String?>(null); private set
+    var statsMonths by mutableStateOf(6); private set
+
+    var themeMode by mutableStateOf(store.themeMode); private set
+    var message by mutableStateOf<String?>(null)
+
+    // Conexión
+    var connecting by mutableStateOf(false); private set
+    var connectError by mutableStateOf<String?>(null); private set
+
+    private var lastRefresh = 0L
+
+    private fun api(): Api? = store.server?.let { s -> store.token?.let { Api(s, it) } }
+
+    fun can(scope: String) = token?.can(scope) ?: false
+
+    // -- carga -------------------------------------------------------------------------------------------------------
+
+    /** Refresca lo principal. [force] = el usuario tiró para recargar. */
+    fun refresh(force: Boolean = true) {
+        val api = api() ?: return
+        // Al volver a la app no se recarga si acaba de hacerse (el servidor limita las peticiones por token).
+        val now = System.currentTimeMillis()
+        if (!force && now - lastRefresh < 20_000) return
+        lastRefresh = now
+        viewModelScope.launch {
+            val info = io { api.tokenInfo() }
+            if (!handle(info)) return@launch
+            token = (info as? Call.Ok)?.value
+            (io { api.currencies() } as? Call.Ok)?.let { Fmt.load(it.value) }
+            loadAccounts(api); loadCategories(api); loadSummary(api); loadTransactions(api)
+        }
+    }
+
+    fun refreshAccountsOnly() { api()?.let { a -> viewModelScope.launch { loadAccounts(a) } } }
+
+    private suspend fun loadAccounts(api: Api) { accounts = accounts.copy(loading = true); accounts = result(accounts, io { api.accounts() }) }
+    private suspend fun loadCategories(api: Api) { categories = categories.copy(loading = true); categories = result(categories, io { api.categories() }) }
+    private suspend fun loadSummary(api: Api) { summary = summary.copy(loading = true); summary = result(summary, io { api.summary(currency = currency) }) }
+    private suspend fun loadTransactions(api: Api) {
+        transactions = transactions.copy(loading = true)
+        transactions = result(transactions, io { api.transactions(search = txSearch, take = PAGE) })
+        txMore = transactions.data?.size == PAGE
+    }
+
+    /** Hay más movimientos que pedir (la última página vino llena). Scroll infinito: se pide la siguiente al llegar al final. */
+    var txMore by mutableStateOf(false); private set
+    private var txSearch = ""
+    private var txLoadingMore = false
+
+    fun loadMoreTransactions() {
+        val api = api() ?: return
+        val current = transactions.data ?: return
+        if (!txMore || txLoadingMore) return
+        txLoadingMore = true
+        viewModelScope.launch {
+            val call = io { api.transactions(search = txSearch, take = PAGE, skip = current.size) }
+            handle(call)
+            if (call is Call.Ok) {
+                val known = current.mapTo(HashSet()) { it.id }
+                transactions = Res(data = current + call.value.filter { it.id !in known })
+                txMore = call.value.size == PAGE
+            }
+            txLoadingMore = false
+        }
+    }
+
+    var accountMore by mutableStateOf(false); private set
+    private var accountTxId: String? = null
+    private var accountLoadingMore = false
+
+    fun loadMoreAccountTransactions() {
+        val api = api() ?: return
+        val id = accountTxId ?: return
+        val current = accountTx.data ?: return
+        if (!accountMore || accountLoadingMore) return
+        accountLoadingMore = true
+        viewModelScope.launch {
+            val call = io { api.transactions(accountId = id, take = PAGE, skip = current.size) }
+            handle(call)
+            if (call is Call.Ok && accountTxId == id) {
+                val known = current.mapTo(HashSet()) { it.id }
+                accountTx = Res(data = current + call.value.filter { it.id !in known })
+                accountMore = call.value.size == PAGE
+            }
+            accountLoadingMore = false
+        }
+    }
+
+    fun selectCurrency(code: String) {
+        currency = code
+        val api = api() ?: return
+        viewModelScope.launch { loadSummary(api); loadStats(api) }
+    }
+
+    fun loadStats(months: Int = statsMonths) {
+        statsMonths = months
+        val api = api() ?: return
+        viewModelScope.launch { loadStats(api) }
+    }
+
+    private suspend fun loadStats(api: Api) { stats = stats.copy(loading = true); stats = result(stats, io { api.stats(statsMonths, currency) }) }
+
+    fun loadAccountTransactions(accountId: String) {
+        val api = api() ?: return
+        accountTx = Res(loading = true); accountTxId = accountId; accountMore = false
+        viewModelScope.launch {
+            val res = result(Res(), io { api.transactions(accountId = accountId, take = PAGE) })
+            if (accountTxId == accountId) { accountTx = res; accountMore = res.data?.size == PAGE }
+        }
+    }
+
+    /** Hay una búsqueda aplicada: al vaciarla hay que recargar la lista completa. */
+    var searching = false; private set
+
+    fun searchTransactions(text: String) {
+        val api = api() ?: return
+        searching = text.isNotBlank()
+        txSearch = text.trim()
+        viewModelScope.launch { loadTransactions(api) }
+    }
+
+    // -- escritura ---------------------------------------------------------------------------------------------------
+
+    fun save(draft: TxDraft, onDone: (Boolean) -> Unit) {
+        val api = api() ?: return onDone(false)
+        viewModelScope.launch {
+            val r = io { api.save(draft) }
+            val ok = handle(r)
+            if (ok && r is Call.Ok) { message = if (draft.id == null) "Movimiento guardado" else "Movimiento actualizado"; reloadAfterChange(api) }
+            else if (r is Call.Failed) message = r.message
+            onDone(ok && r is Call.Ok)
+        }
+    }
+
+    fun delete(id: String, onDone: (Boolean) -> Unit) {
+        val api = api() ?: return onDone(false)
+        viewModelScope.launch {
+            val r = io { api.delete(id) }
+            val ok = handle(r) && r is Call.Ok
+            if (ok) { message = "Movimiento eliminado"; reloadAfterChange(api) } else if (r is Call.Failed) message = r.message
+            onDone(ok)
+        }
+    }
+
+    private suspend fun reloadAfterChange(api: Api) { loadAccounts(api); loadSummary(api); loadTransactions(api) }
+
+    // -- conexión ----------------------------------------------------------------------------------------------------
+
+    fun connect(serverInput: String, tokenInput: String) {
+        val server = Pairing.normalizeServer(serverInput)
+        val tokenText = tokenInput.trim()
+        connectError = when {
+            server.isEmpty() -> "Escribe la dirección de tu servidor."
+            !Pairing.looksLikeToken(tokenText) -> "El token debe empezar por ctb_. Cópialo de Mi perfil → App móvil."
+            else -> null
+        }
+        if (connectError != null) return
+        connecting = true
+        viewModelScope.launch {
+            val (check, accountsCall) = withContext(Dispatchers.IO) {
+                val c = ContabotApi(server).checkServer()
+                c to if (c is ServerCheck.Ok) ContabotApi(server, tokenText).accounts() else null
+            }
+            connecting = false
+            when {
+                check is ServerCheck.Failed -> connectError = check.message
+                accountsCall!!.isFailure -> connectError = accountsCall.exceptionOrNull()?.message ?: "No se pudo validar el token."
+                else -> {
+                    if (store.server != null && store.server != server) PaymentQueue.get(getApplication()).clear()
+                    store.connect(server, tokenText)
+                    // Si solo hay una cuenta tuya, se propone como predeterminada para los pagos del móvil.
+                    accountsCall.getOrNull()?.singleOrNull { it.kind != "Expense" && it.kind != "Revenue" }
+                        ?.let { store.setDefaultAccount(it.id, it.name) }
+                    tokenInvalid = false; connected = true; resetData(); refresh()
+                }
+            }
+        }
+    }
+
+    fun clearConnectError() { connectError = null }
+    fun failConnect(text: String) { connectError = text }
+
+    fun disconnect() {
+        PaymentQueue.get(getApplication()).clearPendingAndReview()
+        store.disconnect()
+        connected = false; token = null; tokenInvalid = false; resetData()
+    }
+
+    private fun resetData() {
+        accounts = Res(); categories = Res(); summary = Res(); transactions = Res(); txMore = false; txSearch = ""; stats = Res(); accountTx = Res(); accountMore = false; currency = null; offline = false
+    }
+
+    fun setTheme(mode: String) { store.themeMode = mode; themeMode = mode }
+
+    // -- utilidades ---------------------------------------------------------------------------------------------------
+
+    private suspend fun <T> io(block: () -> Call<T>): Call<T> = withContext(Dispatchers.IO) { block() }
+
+    /** Anota 401/sin conexión; devuelve false si no tiene sentido seguir con más llamadas. */
+    private fun handle(call: Call<*>): Boolean {
+        when (call) {
+            is Call.Unauthorized -> { tokenInvalid = true; return false }
+            is Call.Failed -> offline = call.offline
+            is Call.Ok -> { offline = false; tokenInvalid = false }
+            is Call.Denied -> Unit
+        }
+        return true
+    }
+
+    private fun <T> result(previous: Res<T>, call: Call<T>): Res<T> {
+        handle(call)
+        return when (call) {
+            is Call.Ok -> Res(data = call.value)
+            is Call.Denied -> Res(denied = true, error = call.message)
+            is Call.Unauthorized -> previous.copy(loading = false, error = call.message)
+            is Call.Failed -> previous.copy(loading = false, error = call.message)
+        }
+    }
+
+    /** Cuentas propias activas, listas para elegir. */
+    val ownAccounts: List<Account> get() = accounts.data.orEmpty().filter { it.isActive }
+
+    val canWrite get() = can(Scope.TransactionsWrite)
+}

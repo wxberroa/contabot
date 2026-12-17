@@ -24,13 +24,27 @@ public static class Fmt
 
     private static int Decimals(string currency) => _catalog.TryGetValue(currency, out var c) ? c.Decimals : 2;
 
-    /// <summary>Importe con signo tipográfico (−), sin símbolo de moneda y con 2 decimales.</summary>
-    public static string Num(decimal amount) => Num(amount, 2);
+    private static readonly CultureInfo En = CultureInfo.GetCultureInfo("en-US");
 
-    private static string Num(decimal amount, int decimals) =>
-        (amount < 0 ? "\u2212" : string.Empty) + Math.Abs(amount).ToString("N" + decimals, Es);
+    /// <summary>
+    /// Cada moneda se escribe como se escribe en su sitio: el euro, a la española («1.234,56 €»: símbolo detrás, coma
+    /// decimal); el resto, como en el Caribe y América («RD$1,234.56», «US$20.00»: símbolo delante, punto decimal).
+    /// </summary>
+    private static bool SymbolAfter(string currency) => currency == "EUR";
 
-    public static string Money(decimal amount, string currency = "EUR") => $"{Num(amount, Decimals(currency))} {Symbol(currency)}";
+    /// <summary>Importe con signo tipográfico (−), sin símbolo y con los decimales y separadores de su moneda.</summary>
+    public static string Num(decimal amount, string currency = "EUR") => Num(amount, Decimals(currency), SymbolAfter(currency));
+
+    private static string Num(decimal amount, int decimals, bool spanish) =>
+        (amount < 0 ? "\u2212" : string.Empty) + Math.Abs(amount).ToString("N" + decimals, spanish ? Es : En);
+
+    public static string Money(decimal amount, string currency = "EUR")
+    {
+        var after = SymbolAfter(currency);
+        var number = Num(Math.Abs(amount), Decimals(currency), after);
+        var sign = amount < 0 && Math.Round(Math.Abs(amount), Decimals(currency)) != 0 ? "\u2212" : string.Empty;
+        return after ? $"{sign}{number} {Symbol(currency)}" : $"{sign}{Symbol(currency)}{number}";
+    }
 
     public static string Abs(decimal amount, string currency = "EUR") => Money(Math.Abs(amount), currency);
 
