@@ -13,12 +13,14 @@ public sealed record ApiAccount(
     decimal Balance, bool IsActive, decimal? CreditLimit, decimal? AvailableCredit, string? Institution = null,
     int? StatementDay = null, int? GraceDays = null, decimal? MonthlyPayment = null, int? TermMonths = null,
     decimal? AnnualRate = null, Guid? InstitutionId = null, DateOnly? OpeningDate = null, decimal OpeningBalance = 0m,
-    string? AccountNumber = null, ApiCardStatement? Statement = null)
+    string? AccountNumber = null, ApiCardStatement? Statement = null,
+    decimal? OriginalPrincipal = null, DateOnly? LoanStartDate = null, int? PaymentDay = null)
 {
     public static ApiAccount From(AccountDto a, CardStatementDto? statement = null) =>
         new(a.Id.Value, a.Name, a.Kind.ToString(), a.Group.ToString(), a.Currency, a.SignedBalance, a.IsActive, a.CreditLimit, a.AvailableCredit, a.InstitutionName,
             a.StatementDay, a.GraceDays, a.MonthlyPayment, a.TermMonths, a.AnnualRate, a.InstitutionId?.Value, a.OpeningDate, Math.Abs(a.OpeningBalance), a.AccountNumber,
-            statement is null ? null : ApiCardStatement.From(statement));
+            statement is null ? null : ApiCardStatement.From(statement),
+            a.LoanOriginalPrincipal, a.LoanStartDate, a.LoanPaymentDay);
 }
 
 /// <summary>
@@ -77,14 +79,16 @@ public sealed record CreateAccountRequest(
     string Name, AccountKind Kind, string Currency, decimal OpeningBalance = 0m,
     decimal? CreditLimit = null, int? StatementDay = null, int? GraceDays = null,
     decimal? MonthlyPayment = null, int? TermMonths = null, decimal? AnnualRate = null,
-    Guid? InstitutionId = null, string? InstitutionName = null, DateOnly? OpeningDate = null, string? AccountNumber = null);
+    Guid? InstitutionId = null, string? InstitutionName = null, DateOnly? OpeningDate = null, string? AccountNumber = null,
+    decimal? OriginalPrincipal = null, DateOnly? LoanStartDate = null, int? PaymentDay = null);
 
 /// <summary>Corrección parcial: lo que no se envía conserva su valor actual. El tipo y la moneda no cambian.</summary>
 public sealed record UpdateAccountRequest(
     string? Name = null, decimal? OpeningBalance = null, DateOnly? OpeningDate = null, string? AccountNumber = null,
     decimal? CreditLimit = null, int? StatementDay = null, int? GraceDays = null,
     decimal? MonthlyPayment = null, int? TermMonths = null, decimal? AnnualRate = null,
-    Guid? InstitutionId = null, string? InstitutionName = null);
+    Guid? InstitutionId = null, string? InstitutionName = null,
+    decimal? OriginalPrincipal = null, DateOnly? LoanStartDate = null, int? PaymentDay = null);
 
 public sealed record SetActiveRequest(bool Active);
 

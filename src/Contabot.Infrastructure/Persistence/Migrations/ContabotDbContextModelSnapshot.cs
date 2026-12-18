@@ -97,6 +97,19 @@ namespace Contabot.Infrastructure.Persistence.Migrations
                                 .HasColumnType("numeric(7,4)")
                                 .HasColumnName("loan_annual_rate");
 
+                            b1.Property<decimal?>("OriginalPrincipal")
+                                .HasPrecision(18, 2)
+                                .HasColumnType("numeric(18,2)")
+                                .HasColumnName("loan_original_principal");
+
+                            b1.Property<int?>("PaymentDay")
+                                .HasColumnType("integer")
+                                .HasColumnName("loan_payment_day");
+
+                            b1.Property<DateOnly?>("StartDate")
+                                .HasColumnType("date")
+                                .HasColumnName("loan_start_date");
+
                             b1.Property<int>("TermMonths")
                                 .HasColumnType("integer")
                                 .HasColumnName("loan_term_months");

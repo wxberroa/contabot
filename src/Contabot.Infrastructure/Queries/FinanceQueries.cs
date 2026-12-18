@@ -45,7 +45,7 @@ internal sealed class FinanceQueries(ContabotDbContext db) : IFinanceQueries
                 a.CreditCardTerms?.AnnualRate ?? a.LoanTerms?.AnnualRate,
                 a.InstitutionId, a.InstitutionId is { } inst ? names.GetValueOrDefault(inst) : null,
                 a.OpeningDate, a.Group == AccountGroup.Liability ? -a.OpeningBalance.Amount : a.OpeningBalance.Amount,
-                a.AccountNumber);
+                a.AccountNumber, a.LoanTerms?.OriginalPrincipal, a.LoanTerms?.StartDate, a.LoanTerms?.PaymentDay);
         }).ToList();
     }
 

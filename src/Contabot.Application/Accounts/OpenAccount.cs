@@ -22,7 +22,10 @@ public sealed record OpenAccountCommand(
     FinancialInstitutionId? InstitutionId = null,
     string? NewInstitutionName = null,
     DateOnly? OpeningDate = null,
-    string? AccountNumber = null);
+    string? AccountNumber = null,
+    decimal? OriginalPrincipal = null,
+    DateOnly? LoanStartDate = null,
+    int? PaymentDay = null);
 
 internal sealed class OpenAccountHandler(
     IAccountRepository accounts, ICurrencyRepository currencies, IFinancialInstitutionRepository institutions,
@@ -52,7 +55,12 @@ internal sealed class OpenAccountHandler(
                     Money.Of(limit, currency), c.StatementDay ?? 1, c.GraceDays ?? CreditCardTerms.TypicalGraceDays, c.AnnualRate));
 
             if (c.Kind is AccountKind.Loan or AccountKind.Mortgage && c.MonthlyPayment is { } payment && c.TermMonths is { } term)
-                account.ConfigureLoan(LoanTerms.Of(Money.Of(payment, currency), term, c.AnnualRate));
+            {
+                if (c.LoanStartDate is { } start && start > DateOnly.FromDateTime(clock.GetLocalNow().DateTime).AddYears(1))
+                    return Error.Validation("La fecha de inicio del préstamo no puede estar a más de un año en el futuro.");
+                account.ConfigureLoan(LoanTerms.Of(Money.Of(payment, currency), term, c.AnnualRate,
+                    c.OriginalPrincipal, c.LoanStartDate, c.PaymentDay));
+            }
 
             accounts.Add(account);
             await uow.SaveChangesAsync(ct);

@@ -405,6 +405,29 @@ a.cc:active { transform: scale(.98); }
 .fact .usage { margin: 6px 0 0; }
 .pos-v { color: var(--acc); }
 
+/* ---- Préstamo: amortización y simulador ----------------------------------------------------- */
+.loan .facts { padding: 0 24px; }
+.loan .empty.edge { margin: 0 24px; }
+.sim { margin: 16px 24px 4px; padding: 16px; border-radius: 14px; background: var(--bg1); box-shadow: inset 0 0 0 1px var(--line); display: flex; flex-direction: column; gap: 10px; }
+.sim .q { font-weight: 600; }
+.sim .amount { display: flex; align-items: center; gap: 10px; }
+.sim .amount input { width: 140px; height: 38px; text-align: right; }
+.sim-out { font-size: 14px; color: var(--t2); line-height: 1.5; }
+.sim-out b { color: var(--t1); font-weight: 600; }
+.sim-out b.pos-v { color: var(--acc); }
+.amort { margin: 4px 24px 0; border-top: 1px solid var(--line); max-height: 420px; overflow: auto; }
+.ar { display: grid; grid-template-columns: 40px minmax(72px, 1fr) repeat(4, minmax(72px, 1fr)); gap: 10px; padding: 0 8px; align-items: center; min-height: 36px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.ar.th { position: sticky; top: 0; background: var(--bg); font-size: 11px; color: var(--t3); text-transform: uppercase; letter-spacing: .06em; min-height: 32px; }
+.ar .r { text-align: right; }
+.ar.past { color: var(--t3); }
+.amort-note { margin: 10px 24px 0; text-align: left; }
+@media (max-width: 760px) {
+    .loan .facts, .sim, .amort, .amort-note, .loan .empty.edge { margin-left: 16px; margin-right: 16px; padding-left: unset; padding-right: unset; }
+    .loan .facts { padding: 0; }
+    .sim { padding: 14px; }
+    .ar { grid-template-columns: 28px minmax(56px, 1fr) repeat(4, minmax(56px, 1fr)); gap: 6px; padding: 0 4px; font-size: 11.5px; }
+}
+
 /* ---- Responsive --------------------------------------------------------------------------- */
 @media (max-width: 760px) {
     .shell { grid-template-columns: minmax(0, 1fr); }

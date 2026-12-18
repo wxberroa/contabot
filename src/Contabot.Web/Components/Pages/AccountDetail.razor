@@ -85,13 +85,19 @@ else
             else if (a.Kind is AccountKind.Loan or AccountKind.Mortgage)
             {
                 var paid = AccountRows.PaidPercent(a);
+                var principal = a.LoanOriginalPrincipal ?? Math.Abs(a.OpeningBalance);
                 <div class="fact"><span class="lbl">Deuda actual</span><span class="v mono neg">@Fmt.Money(debt, a.Currency)</span></div>
-                <div class="fact"><span class="lbl">Cuota mensual</span><span class="v mono">@(a.MonthlyPayment is { } fee ? Fmt.Money(fee, a.Currency) : "—")</span></div>
-                <div class="fact"><span class="lbl">Plazo</span><span class="v">@(a.TermMonths is { } m ? $"{m} cuotas" : "—")</span></div>
+                <div class="fact"><span class="lbl">Cuota mensual</span><span class="v mono">@(a.MonthlyPayment is { } fee ? Fmt.Money(fee, a.Currency) : "—")</span>
+                    @if (a.LoanPaymentDay is { } payDay) { <span class="sub">Cada día @payDay</span> }</div>
+                <div class="fact"><span class="lbl">Plazo</span><span class="v">@(a.TermMonths is { } m ? $"{m} cuotas" : "—")</span>
+                    @if (a.LoanStartDate is { } started && a.TermMonths is { } months)
+                    {
+                        <span class="sub">@Date(started) → @Date(LoanSchedule.InstallmentDate(started, a.LoanPaymentDay, months))</span>
+                    }</div>
                 <div class="fact"><span class="lbl">Interés anual</span><span class="v mono">@(a.AnnualRate is { } r ? $"{r:0.##} %" : "—")</span></div>
                 @if (paid is { } pp)
                 {
-                    <div class="fact wide"><span class="lbl">Pagado</span><span class="v mono">@pp% <span class="sub inline">@Fmt.Money(Math.Abs(a.OpeningBalance) - debt, a.Currency) de @Fmt.Money(Math.Abs(a.OpeningBalance), a.Currency)</span></span>
+                    <div class="fact wide"><span class="lbl">Pagado</span><span class="v mono">@pp% <span class="sub inline">@Fmt.Money(principal - debt, a.Currency) de @Fmt.Money(principal, a.Currency)</span></span>
                         <span class="usage paid-bar" role="img" aria-label="@pp% pagado"><i style="width:@(pp.ToString(System.Globalization.CultureInfo.InvariantCulture))%"></i></span></div>
                 }
             }
@@ -110,6 +116,11 @@ else
             }
         </div>
     </div>
+
+    @if (a.Kind is AccountKind.Loan or AccountKind.Mortgage)
+    {
+        <LoanPanel A="a" Today="Today" />
+    }
 
     <div class="ph sub-h"><h2>Historial</h2></div>
     <div class="chips" role="group" aria-label="Filtrar historial">

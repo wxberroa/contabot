@@ -60,6 +60,9 @@ internal sealed class AccountConfiguration : IEntityTypeConfiguration<Account>
         {
             t.Property(p => p.TermMonths).HasColumnName("loan_term_months");
             t.Property(p => p.AnnualRate).HasColumnName("loan_annual_rate").HasPrecision(7, 4);
+            t.Property(p => p.OriginalPrincipal).HasColumnName("loan_original_principal").HasPrecision(18, 2);
+            t.Property(p => p.StartDate).HasColumnName("loan_start_date");
+            t.Property(p => p.PaymentDay).HasColumnName("loan_payment_day");
             t.ComplexProperty(p => p.MonthlyPayment, m =>
             {
                 m.Property(p => p.Amount).HasColumnName("loan_monthly_payment").HasPrecision(18, 2);

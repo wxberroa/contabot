@@ -47,9 +47,7 @@
         }
         else if (Account.Kind is AccountKind.Loan or AccountKind.Mortgage)
         {
-            <div class="field"><label for="x-fee">Cuota mensual</label><input id="x-fee" class="in" type="text" inputmode="decimal" autocomplete="off" @bind="_feeText" @bind:event="oninput" /></div>
-            <div class="field"><label for="x-term">Plazo (meses)</label><input id="x-term" class="in" type="number" min="1" @bind="_termMonths" @bind:event="oninput" /></div>
-            <div class="field"><label for="x-rate">Interés anual %</label><input id="x-rate" class="in" type="text" inputmode="decimal" autocomplete="off" @bind="_rateText" @bind:event="oninput" /></div>
+            <LoanFields Form="_loan" Prefix="x" Currency="@Account.Currency" />
         }
 
         <div class="note">
@@ -82,10 +80,10 @@
     private readonly InstitutionPicker.InstitutionChoice _institution = new();
     private IReadOnlyList<InstitutionDto> _institutions = [];
     private string _name = string.Empty;
-    private string? _number, _openingText, _limitText, _feeText, _rateText;
+    private string? _number, _openingText, _limitText;
+    private LoanFields.LoanForm _loan = new();
     private DateOnly? _openingDate;
     private int _statementDay = 1, _graceDays = CreditCardTerms.TypicalGraceDays;
-    private int? _termMonths;
     private bool _saving;
 
     private bool IsDebt => Account.Group == AccountGroup.Liability;
@@ -101,9 +99,7 @@
         _limitText = Account.CreditLimit?.ToString("0.##", Es);
         _statementDay = Account.StatementDay ?? 1;
         _graceDays = Account.GraceDays ?? CreditCardTerms.TypicalGraceDays;
-        _feeText = Account.MonthlyPayment?.ToString("0.##", Es);
-        _termMonths = Account.TermMonths;
-        _rateText = Account.AnnualRate?.ToString("0.####", Es);
+        _loan = LoanFields.LoanForm.From(Account);
         _institutions = await InstitutionQueries.ListAsync(); // una consulta cada vez: ver InstitutionPicker
     }
 
@@ -119,7 +115,8 @@
     private async Task Save()
     {
         if (string.IsNullOrWhiteSpace(_openingText) || !TryOptional(_openingText, out var opening) || opening is null
-            || !TryOptional(_limitText, out var limit) || !TryOptional(_feeText, out var fee) || !TryOptional(_rateText, out var rate))
+            || !TryOptional(_limitText, out var limit) || !TryOptional(_loan.FeeText, out var fee)
+            || !TryOptional(_loan.RateText, out var rate) || !TryOptional(_loan.PrincipalText, out var principal))
         {
             Snackbar.Add("Revisa los importes: usa solo números, por ejemplo 1250,50.", Severity.Warning);
             return;
@@ -133,8 +130,8 @@
         _saving = true;
         var result = await Edit.HandleAsync(new EditAccountCommand(
             Account.Id, _name, opening.Value, _openingDate, Fmt.NumberLabel(Account.Kind) is null ? null : _number,
-            limit, _statementDay, _graceDays, fee, _termMonths, rate,
-            _institution.ExistingId, _institution.NameToCreate));
+            limit, _statementDay, _graceDays, fee, _loan.TermMonths, rate,
+            _institution.ExistingId, _institution.NameToCreate, principal, _loan.Start, _loan.PaymentDay));
         _saving = false;
 
         if (result.IsFailure) { Snackbar.Add(result.Error!.Message, Severity.Error); return; }

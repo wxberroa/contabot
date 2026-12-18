@@ -69,6 +69,37 @@ public sealed class FinanceFlowTests : IAsyncLifetime
     }
 
     [RequiresDatabaseFact]
+    public async Task Prestamo_guarda_monto_original_inicio_y_dia_de_pago_y_se_edita_sin_perderlos()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var open = sp.GetRequiredService<ICommandHandler<OpenAccountCommand, AccountId>>();
+        var edit = sp.GetRequiredService<ICommandHandler<EditAccountCommand, AccountId>>();
+        var queries = sp.GetRequiredService<IFinanceQueries>();
+
+        var loan = (await open.HandleAsync(new OpenAccountCommand(
+            "Préstamo casa", AccountKind.Loan, "EUR", 8000m, MonthlyPayment: 300m, TermMonths: 36, AnnualRate: 7m,
+            OriginalPrincipal: 10_000m, LoanStartDate: new DateOnly(2026, 1, 10), PaymentDay: 12))).Value;
+
+        var dto = (await queries.GetOwnAccountsAsync()).Single(a => a.Id == loan);
+        Assert.Equal(10_000m, dto.LoanOriginalPrincipal);
+        Assert.Equal(new DateOnly(2026, 1, 10), dto.LoanStartDate);
+        Assert.Equal(12, dto.LoanPaymentDay);
+        Assert.Equal(-8000m, dto.SignedBalance); // la deuda de hoy no se confunde con el monto original
+
+        // Editar la cuota sin enviar los datos nuevos conserva los que ya estaban.
+        Assert.True((await edit.HandleAsync(new EditAccountCommand(
+            loan, "Préstamo casa", 8000m, null, MonthlyPayment: 320m, TermMonths: 36))).IsSuccess);
+        dto = (await queries.GetOwnAccountsAsync()).Single(a => a.Id == loan);
+        Assert.Equal(320m, dto.MonthlyPayment);
+        Assert.Equal(10_000m, dto.LoanOriginalPrincipal);
+        Assert.Equal(12, dto.LoanPaymentDay);
+
+        Assert.Equal("validation", (await open.HandleAsync(new OpenAccountCommand(
+            "Otro", AccountKind.Loan, "EUR", 100m, MonthlyPayment: 10m, TermMonths: 12, PaymentDay: 40))).Error!.Code);
+    }
+
+    [RequiresDatabaseFact]
     public async Task Tarjeta_y_prestamo_son_deudas_separadas_de_los_activos()
     {
         await using var scope = _root.CreateAsyncScope();

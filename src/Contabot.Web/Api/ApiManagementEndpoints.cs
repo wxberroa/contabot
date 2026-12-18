@@ -28,7 +28,8 @@ internal static class ApiManagementEndpoints
                 var result = await open.HandleAsync(new OpenAccountCommand(
                     body.Name ?? string.Empty, body.Kind, body.Currency ?? string.Empty, body.OpeningBalance, body.CreditLimit,
                     body.StatementDay, body.GraceDays, body.MonthlyPayment, body.TermMonths, body.AnnualRate,
-                    body.InstitutionId is { } i ? new FinancialInstitutionId(i) : null, body.InstitutionName, body.OpeningDate, body.AccountNumber), ct);
+                    body.InstitutionId is { } i ? new FinancialInstitutionId(i) : null, body.InstitutionName, body.OpeningDate, body.AccountNumber,
+                    body.OriginalPrincipal, body.LoanStartDate, body.PaymentDay), ct);
                 if (result.IsFailure) return ApiEndpoints.Problem(result.Error!);
 
                 audit.LogInformation("API escritura: token {TokenId} cuenta creada {AccountId}", TokenId(http), result.Value.Value);
@@ -48,7 +49,8 @@ internal static class ApiManagementEndpoints
                     current.Id, body.Name ?? current.Name, body.OpeningBalance ?? Math.Abs(current.OpeningBalance),
                     body.OpeningDate ?? current.OpeningDate, body.AccountNumber ?? current.AccountNumber,
                     body.CreditLimit, body.StatementDay, body.GraceDays, body.MonthlyPayment, body.TermMonths, body.AnnualRate,
-                    body.InstitutionId is { } i ? new FinancialInstitutionId(i) : current.InstitutionId, body.InstitutionName), ct);
+                    body.InstitutionId is { } i ? new FinancialInstitutionId(i) : current.InstitutionId, body.InstitutionName,
+                    body.OriginalPrincipal, body.LoanStartDate, body.PaymentDay), ct);
                 if (result.IsFailure) return ApiEndpoints.Problem(result.Error!);
 
                 audit.LogInformation("API escritura: token {TokenId} cuenta editada {AccountId}", TokenId(http), id);

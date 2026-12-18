@@ -25,7 +25,10 @@ public sealed record EditAccountCommand(
     int? TermMonths = null,
     decimal? AnnualRate = null,
     FinancialInstitutionId? InstitutionId = null,
-    string? NewInstitutionName = null);
+    string? NewInstitutionName = null,
+    decimal? OriginalPrincipal = null,
+    DateOnly? LoanStartDate = null,
+    int? PaymentDay = null);
 
 /// <summary>Cerrar una cuenta la oculta del Resumen y de los formularios; el historial se conserva.</summary>
 public sealed record SetAccountActiveCommand(AccountId Id, bool Active);
@@ -63,7 +66,11 @@ internal sealed class EditAccountHandler(
                     account.CreditCardTerms?.AnnualRate));
 
             if (account.Kind is AccountKind.Loan or AccountKind.Mortgage && c.MonthlyPayment is { } payment && c.TermMonths is { } term)
-                account.ConfigureLoan(LoanTerms.Of(Money.Of(payment, currency), term, c.AnnualRate ?? account.LoanTerms?.AnnualRate));
+            {
+                var old = account.LoanTerms;
+                account.ConfigureLoan(LoanTerms.Of(Money.Of(payment, currency), term, c.AnnualRate ?? old?.AnnualRate,
+                    c.OriginalPrincipal ?? old?.OriginalPrincipal, c.LoanStartDate ?? old?.StartDate, c.PaymentDay ?? old?.PaymentDay));
+            }
 
             await uow.SaveChangesAsync(ct);
             return account.Id;
