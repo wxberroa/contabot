@@ -1,5 +1,5 @@
 @* Respaldo completo y restauración. Solo administradores: el archivo incluye usuarios, tokens y secretos (va cifrado). *@
-@using Contabot.Application.Backup
+@using Contabot.Application.Respaldo
 @inject ICommandHandler<RestoreBackupCommand, RestoreSummary> Restore
 @inject ICurrencyQueries Currencies
 @inject NavigationManager Navigation
