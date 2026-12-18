@@ -95,6 +95,9 @@ A native app (Jetpack Compose, no WebView) that follows the same visual language
 ### Budgets, statistics and alerts
 
 - **Budgets**: a monthly limit per category and currency, with progress, “over by / left” and previous months.
+- **Loans**: original amount, start date, term or end date, annual rate, installment and payment day; amortization table, a comparison with what the original schedule expected, and a “what if I pay X extra each month?” simulator (months and interest saved).
+- **Cash-flow forecast**: your available money (checking, savings, cash) projected day by day for 30–180 days from recurring items, card due dates and loan installments, with an alert when it would go below zero. It is a floor, not a prediction: day-to-day spending is not included.
+- **Savings goals**: a target amount and optional date, measured by an account balance or by contributions you log, with the monthly amount to set aside.
 - **Statistics** for 3, 6 or 12 months: average savings, savings rate, change versus the previous period, income vs. expenses, net savings per month, net worth, category breakdown with sparklines, plain-language readings (“What your numbers say”) and a **micro-spending** section (“ant spending”) with automatic or custom threshold, yearly projection, repeat-merchant ranking and day-of-week distribution. Charts are pure SVG, with no charting library.
 - **Notifications** (admins): e-mail (SMTP, or a trusted relay), Telegram, signed webhooks (HMAC-SHA256) and an **Android app channel** that pushes alerts to your phone in real time over SignalR (no Google services). Each alert has its own switch: payment reminders for recurring items, **card due dates** (5, 3, 1 days before and the same day), **budgets** at 80 % and 100 %, and a **weekly summary**. Secrets are stored encrypted.
 
