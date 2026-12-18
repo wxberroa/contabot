@@ -62,6 +62,7 @@ public static class DependencyInjection
         services.AddSingleton<INotificationSender, NotificationSender>();
         services.AddScoped<IIdempotencyStore, IdempotencyStore>();
         services.AddScoped<IOnboarding, OnboardingService>();
+        services.AddScoped<Contabot.Application.Backup.IBackupStore, BackupStore>();
         return services;
     }
 
