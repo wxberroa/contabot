@@ -46,10 +46,10 @@ internal sealed class BackupStore(ContabotDbContext db, ISecretProtector protect
         var conn = await OpenAsync(ct);
         var tables = await ListTablesAsync(conn, null, ct);
         var current = await MigrationsAsync(conn, null, ct);
-        if (!current.Order().SequenceEqual(snapshot.Migrations.Order()))
-            return Error.Validation("El respaldo es de otra versión de Contabot. Restáuralo en una instalación con la misma versión y actualiza después.");
-        if (!tables.Select(t => t.Key).Order().SequenceEqual(snapshot.Tables.Keys.Order()))
-            return Error.Validation("Las tablas del respaldo no coinciden con las de esta instalación.");
+        // Un respaldo de una versión ANTERIOR se puede cargar (las columnas nuevas toman su valor por defecto);
+        // uno de una versión posterior no: esta instalación no conoce lo que añadió.
+        if (snapshot.Migrations.Except(current).Any())
+            return Error.Validation("El respaldo es de una versión más nueva de Contabot que esta. Actualiza Contabot y vuelve a intentarlo.");
 
         await using var tx = await conn.BeginTransactionAsync(ct);
         var rows = 0;
@@ -58,13 +58,19 @@ internal sealed class BackupStore(ContabotDbContext db, ISecretProtector protect
             await Exec(conn, tx, $"TRUNCATE {string.Join(", ", tables.Select(t => t.Sql))} RESTART IDENTITY CASCADE", ct);
             foreach (var t in await InDependencyOrderAsync(conn, tx, tables, ct))
             {
-                var json = snapshot.Tables[t.Key];
+                if (!snapshot.Tables.TryGetValue(t.Key, out var json)) continue; // tabla nueva en esta versión: queda vacía
                 if (t.Key == "public.notification_channels") json = ProtectSecrets(json);
-                var count = JsonDocument.Parse(json).RootElement.GetArrayLength();
+                using var doc = JsonDocument.Parse(json);
+                var count = doc.RootElement.GetArrayLength();
                 if (count == 0) continue;
 
+                // Solo las columnas que existen en el respaldo Y en esta versión; las demás usan su valor por defecto.
+                var inBackup = doc.RootElement[0].EnumerateObject().Select(p => p.Name).ToHashSet();
+                var columns = (await ColumnsAsync(conn, tx, t, ct)).Where(inBackup.Contains).Select(c => $"\"{c}\"").ToList();
+                var list = string.Join(", ", columns);
+
                 await using var cmd = new NpgsqlCommand(
-                    $"INSERT INTO {t.Sql} OVERRIDING SYSTEM VALUE SELECT * FROM jsonb_populate_recordset(NULL::{t.Sql}, @j)", conn, tx);
+                    $"INSERT INTO {t.Sql} ({list}) OVERRIDING SYSTEM VALUE SELECT {list} FROM jsonb_populate_recordset(NULL::{t.Sql}, @j)", conn, tx);
                 cmd.Parameters.Add(new NpgsqlParameter("j", NpgsqlTypes.NpgsqlDbType.Jsonb) { Value = json });
                 await cmd.ExecuteNonQueryAsync(ct);
                 rows += count;
@@ -140,6 +146,19 @@ internal sealed class BackupStore(ContabotDbContext db, ISecretProtector protect
         await using var r = await cmd.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct)) list.Add(new Table(r.GetString(0), r.GetString(1)));
         return list;
+    }
+
+    private static async Task<List<string>> ColumnsAsync(NpgsqlConnection conn, DbTransaction tx, Table t, CancellationToken ct)
+    {
+        var cols = new List<string>();
+        await using var cmd = new NpgsqlCommand(
+            "SELECT column_name FROM information_schema.columns WHERE table_schema = @s AND table_name = @t AND is_generated = 'NEVER' ORDER BY ordinal_position",
+            conn, (NpgsqlTransaction)tx);
+        cmd.Parameters.AddWithValue("s", t.Schema);
+        cmd.Parameters.AddWithValue("t", t.Name);
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct)) cols.Add(r.GetString(0));
+        return cols;
     }
 
     private static async Task<List<string>> MigrationsAsync(NpgsqlConnection conn, DbTransaction? tx, CancellationToken ct)

@@ -103,6 +103,37 @@ public sealed class BackupTests : IAsyncLifetime
     }
 
     [RequiresDatabaseFact]
+    public async Task Un_respaldo_de_una_version_anterior_se_carga_y_uno_de_una_posterior_se_rechaza()
+    {
+        _actor.Current = Actor.User("admin", AppRole.Admin);
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        await sp.GetRequiredService<ICommandHandler<OpenAccountCommand, AccountId>>()
+            .HandleAsync(new OpenAccountCommand("Banco", AccountKind.Checking, "EUR", 1000m));
+        var store = sp.GetRequiredService<IBackupStore>();
+        var snapshot = await store.ReadAsync();
+
+        // «Versión anterior»: sin la última migración, sin una columna que hoy existe y con otra que ya no existe.
+        var tables = snapshot.Tables.ToDictionary(p => p.Key, p => p.Value);
+        var rows = System.Text.Json.Nodes.JsonNode.Parse(tables["public.accounts"])!.AsArray();
+        foreach (var row in rows.OfType<System.Text.Json.Nodes.JsonObject>()) { row.Remove("loan_payment_day"); row["columna_vieja"] = "x"; }
+        tables["public.accounts"] = rows.ToJsonString();
+        tables["public.tabla_que_ya_no_existe"] = "[{\"a\":1}]";
+        var older = snapshot with { Migrations = snapshot.Migrations.Take(snapshot.Migrations.Count - 1).ToList(), Tables = tables };
+
+        await sp.GetRequiredService<ICommandHandler<OpenAccountCommand, AccountId>>()
+            .HandleAsync(new OpenAccountCommand("Extra", AccountKind.Savings, "EUR", 5m));
+        var loaded = await store.ReplaceAllAsync(older);
+        Assert.True(loaded.IsSuccess, loaded.Error?.Message);
+        Assert.Equal("Banco", Assert.Single(await sp.GetRequiredService<IFinanceQueries>().GetOwnAccountsAsync()).Name);
+
+        var newer = snapshot with { Migrations = [.. snapshot.Migrations, "public:99999999999999_Futura"] };
+        var rejected = await store.ReplaceAllAsync(newer);
+        Assert.True(rejected.IsFailure);
+        Assert.Contains("más nueva", rejected.Error!.Message);
+    }
+
+    [RequiresDatabaseFact]
     public async Task Solo_un_administrador_respalda_y_restaura()
     {
         await using var scope = _root.CreateAsyncScope();
