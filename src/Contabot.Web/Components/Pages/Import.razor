@@ -7,12 +7,22 @@
 @inject ISnackbar Snackbar
 @inject AppEvents Events
 
-<PageTitle>Importar · Contabot</PageTitle>
+<PageTitle>Importar y exportar · Contabot</PageTitle>
 
 <div class="ph">
-    <h1>Importar</h1>
+    <h1>Importar y exportar</h1>
     <div class="tools"><a class="btn text" href="reglas">Reglas de categoría</a><a class="btn text" href="movimientos">Movimientos</a></div>
 </div>
+
+<SettingsTabs />
+
+<section class="box flat" aria-labelledby="h-export">
+    <h2 id="h-export">Exportar</h2>
+    <p class="muted lead">Descarga todos tus movimientos en un CSV. Usa el mismo formato de Firefly III, así que puedes volver a importarlo aquí más adelante.</p>
+    <a class="btn" href="exportar/movimientos.csv" download><Ico Name="upload" Size="16" /> Descargar movimientos (CSV)</a>
+</section>
+
+<h2 class="sec-title">Importar</h2>
 <p class="intro">
     Trae tus movimientos desde un archivo CSV u OFX/QFX (el extracto que descargas del banco). Repetir la importación no duplica nada: se omiten los movimientos que ya existen
     (misma fecha, importe, cuentas y descripción).

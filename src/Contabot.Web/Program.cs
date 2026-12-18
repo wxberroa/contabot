@@ -167,6 +167,7 @@ app.MapStaticAssets().AllowAnonymous();
 app.MapContabotApi();
 app.MapHub<Contabot.Web.Api.LiveHub>("/api/v1/live");
 app.MapReceiptFiles();
+app.MapExports();
 app.MapOpenApi("/api/openapi.json"); // requiere sesión de usuario (política por defecto)
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
