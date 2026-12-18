@@ -2,6 +2,7 @@
 @implements IDisposable
 @inject IFinanceQueries Queries
 @inject IUpcomingQueries Upcoming
+@inject ICashFlowQueries CashFlow
 @inject TimeProvider Clock
 @inject AppEvents Events
 @inject IDialogService DialogService
@@ -148,6 +149,22 @@ else
         </section>
     }
 
+    @if (_flow is { Events.Count: > 0 } fl)
+    {
+        var low = fl.Lowest;
+        <section class="pane" aria-labelledby="h-cf">
+            <div class="pane-h"><span class="lbl" id="h-cf">Previsión a 30 días</span><a href="flujo">Ver flujo de caja</a></div>
+            <div class="cf-home">
+                <div class="cf-low">
+                    <span class="sub">@(fl.FirstNegative is { } neg ? "Te quedarías sin dinero el " + neg.ToString("d MMM", System.Globalization.CultureInfo.GetCultureInfo("es-ES")) : "Punto más bajo")</span>
+                    <b class="mono @(low.Balance < 0 ? "neg" : null)">@Fmt.Money(low.Balance, fl.Currency)</b>
+                    <span class="sub">@(low.Date == fl.From ? "Hoy: de ahí solo sube" : low.Date.ToString("ddd d MMM", System.Globalization.CultureInfo.GetCultureInfo("es-ES")))</span>
+                </div>
+                <Spark Values="fl.Days.Select(d => d.Balance).ToList()" Width="220" Height="44" Label="Saldo previsto a 30 días" />
+            </div>
+        </section>
+    }
+
     <section class="pane" aria-labelledby="h-tx">
         <div class="pane-h"><span class="lbl" id="h-tx">Últimos movimientos</span><a href="movimientos">Ver todos</a></div>
     </section>
@@ -168,6 +185,7 @@ else
     private IReadOnlyList<TransactionDto> _recent = [];
     private IReadOnlyList<UpcomingPayment> _upcoming = [];
     private FixedLeft? _fixedLeft;
+    private CashFlowOverview? _flow;
 
     private string DueLabel(UpcomingPayment p)
     {
@@ -208,6 +226,7 @@ else
         var plan = await Upcoming.GetAsync(Today, 14);
         _upcoming = plan.Payments.Where(p => p.Currency == _currency).ToList();
         _fixedLeft = plan.FixedLeftThisMonth.FirstOrDefault(f => f.Currency == _currency);
+        _flow = await CashFlow.GetAsync(Today, 30, _currency);
     }
 
     private async Task SelectCurrency(string code)

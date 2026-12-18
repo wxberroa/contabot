@@ -21,6 +21,7 @@ public static class NotificationLabels
         NotificationType.CardDueDates => "Fecha límite de pago de tarjetas",
         NotificationType.BudgetAlerts => "Presupuestos al 80 % y al 100 %",
         NotificationType.WeeklySummary => "Resumen semanal",
+        NotificationType.CashFlowAlerts => "Saldo previsto en negativo",
         _ => type.ToString(),
     };
 
@@ -34,6 +35,8 @@ public static class NotificationLabels
             "Una vez por categoría y mes cuando el gasto llega al 80 % del límite y otra al alcanzarlo.",
         NotificationType.WeeklySummary =>
             "Los lunes: gastos e ingresos de la semana anterior, lo que más gastaste, patrimonio, pagos de los próximos 7 días y presupuestos al límite. Desactivado hasta que lo actives.",
+        NotificationType.CashFlowAlerts =>
+            "Si con lo ya programado (recurrentes, tarjetas y cuotas) tu dinero disponible quedaría por debajo de cero en los próximos 30 días. Un aviso por cada fecha en que ocurriría.",
         _ => string.Empty,
     };
 

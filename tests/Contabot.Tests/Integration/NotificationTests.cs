@@ -277,6 +277,34 @@ public sealed class NotificationTests : IAsyncLifetime
     }
 
     [RequiresDatabaseFact]
+    public async Task El_saldo_previsto_en_negativo_avisa_una_vez_por_fecha_y_solo_si_esta_activado()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var (sp, bank) = await Prepare(scope);                                              // 1000 EUR disponibles
+        var send = sp.GetRequiredService<ICommandHandler<SendCashFlowAlertsCommand, int>>();
+        var create = sp.GetRequiredService<ICommandHandler<Contabot.Application.Recurring.CreateRecurringCommand, Contabot.Domain.Recurring.RecurringTransactionId>>();
+
+        Assert.Equal(0, (await send.HandleAsync(new SendCashFlowAlertsCommand())).Value);   // nada previsto
+
+        await create.HandleAsync(new Contabot.Application.Recurring.CreateRecurringCommand(
+            TransactionType.Expense, 1500m, bank, Contabot.Domain.Recurring.Frequency.Monthly, new DateOnly(2026, 12, 20),
+            Description: "Alquiler", Payee: "Casero"));
+
+        Assert.Equal(1, (await send.HandleAsync(new SendCashFlowAlertsCommand())).Value);
+        var message = Assert.Single(_sender.Sent).Message;
+        Assert.Contains("saldo previsto en negativo", message.Title);
+        Assert.Contains("-500.00 EUR", message.Body);                                        // 1000 − 1500
+        Assert.Equal("home", message.Route);
+
+        Assert.Equal(0, (await send.HandleAsync(new SendCashFlowAlertsCommand())).Value);   // misma fecha: sin repetir
+
+        await sp.GetRequiredService<ICommandHandler<SetNotificationEnabledCommand, bool>>()
+            .HandleAsync(new SetNotificationEnabledCommand(NotificationType.CashFlowAlerts, false));
+        _clock.Set(new DateTimeOffset(2026, 12, 11, 9, 0, 0, TimeSpan.Zero));
+        Assert.Equal(0, (await send.HandleAsync(new SendCashFlowAlertsCommand())).Value);   // desactivado
+    }
+
+    [RequiresDatabaseFact]
     public async Task El_resumen_semanal_sale_los_lunes_una_vez_y_solo_si_esta_activado()
     {
         await using var scope = _root.CreateAsyncScope();

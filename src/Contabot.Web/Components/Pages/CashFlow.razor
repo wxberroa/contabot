@@ -1,0 +1,136 @@
+@page "/flujo"
+@implements IDisposable
+@inject ICashFlowQueries Queries
+@inject TimeProvider Clock
+@inject AppEvents Events
+
+<PageTitle>Flujo de caja · Contabot</PageTitle>
+
+<div class="ph">
+    <h1>Flujo de caja <span class="sub inline">próximos @_days días</span></h1>
+</div>
+
+<PlanTabs />
+
+@if (_flow is null)
+{
+    <Skeleton />
+}
+else
+{
+    var f = _flow;
+    var low = f.Lowest;
+    var negative = f.FirstNegative;
+    <div class="chips" role="group" aria-label="Horizonte">
+        @foreach (var d in Horizons)
+        {
+            var days = d;
+            <button type="button" class="chip @(days == _days ? "on" : null)" aria-pressed="@(days == _days)" @onclick="() => SetDays(days)">@days días</button>
+        }
+        @if (f.Currencies.Count > 1)
+        {
+            <span class="chips-lbl">Ver en</span>
+            @foreach (var code in f.Currencies)
+            {
+                var c = code;
+                <button type="button" class="chip @(c == f.Currency ? "on" : null)" aria-pressed="@(c == f.Currency)" @onclick="() => SetCurrency(c)">@Fmt.Symbol(c) · @c</button>
+            }
+        }
+    </div>
+
+    @if (negative is { } neg)
+    {
+        <div class="note warn edge" role="alert">
+            Con lo previsto, tu dinero disponible quedaría en negativo el <b>@Date(neg)</b>
+            (llegarías a @Fmt.Money(low.Balance, f.Currency) el @Date(low.Date)). Mueve dinero a esa cuenta o revisa los pagos de esos días.
+        </div>
+    }
+
+    <section class="strip cf-strip" aria-label="Resumen de la proyección">
+        <div class="cell"><div class="lbl">Disponible hoy</div><div class="val mono @(f.Start < 0 ? "neg" : null)">@Fmt.Money(f.Start, f.Currency)</div>
+            <span class="sub">Corrientes, ahorro y efectivo</span></div>
+        <div class="cell"><div class="lbl">Punto más bajo</div><div class="val mono @(low.Balance < 0 ? "neg" : null)">@Fmt.Money(low.Balance, f.Currency)</div>
+            <span class="sub">@(low.Balance == f.Start && low.Date == f.From ? "Es hoy: de ahí solo sube" : Date(low.Date))</span></div>
+        <div class="cell last"><div class="lbl">Dentro de @_days días</div><div class="val mono @(f.End < 0 ? "neg" : null)">@Fmt.Money(f.End, f.Currency)</div>
+            <span class="sub"><span class="mono pos">+@Fmt.Money(f.TotalIn, f.Currency)</span> · <span class="mono">−@Fmt.Money(f.TotalOut, f.Currency)</span></span></div>
+    </section>
+
+    <section class="pane" aria-labelledby="h-cf">
+        <div class="pane-h"><span class="lbl" id="h-cf">Saldo previsto</span><span class="sub">día a día</span></div>
+        <LineChart Title="Dinero disponible previsto, día a día" Name="Saldo" Labels="_labels" LongLabels="_longs" Format="Money" Values="f.Days.Select(d => d.Balance).ToList()" />
+    </section>
+
+    <div class="ph sub-h"><h2>Lo que está previsto</h2></div>
+    @if (f.Events.Count == 0)
+    {
+        <div class="empty edge">
+            No hay nada previsto en los próximos @_days días. Añade tus ingresos y gastos fijos en <a class="link" href="recurrentes">Recurrentes</a>
+            y las condiciones de tus tarjetas y préstamos en sus cuentas, y aquí verás cómo evoluciona tu dinero.
+        </div>
+    }
+    else
+    {
+        <div class="cf-list" role="table" aria-label="Movimientos previstos">
+            @{ var running = f.Start; }
+            @foreach (var e in f.Events)
+            {
+                running += e.Amount;
+                <div class="cf-row @(running < 0 ? "low" : null)" role="row">
+                    <span class="d" role="cell">@Date(e.Date)</span>
+                    <span class="n" role="cell">@e.Name<span class="sub">@KindLabel(e.Kind)</span></span>
+                    <span class="m mono @(e.Amount > 0 ? "pos" : null)" role="cell">@(e.Amount > 0 ? "+" : "−")@Fmt.Money(Math.Abs(e.Amount), f.Currency)</span>
+                    <span class="b mono @(running < 0 ? "neg" : null)" role="cell">@Fmt.Money(running, f.Currency)</span>
+                </div>
+            }
+        </div>
+    }
+
+    <div class="hint-text cf-note">
+        Es el suelo, no una predicción: cuenta solo lo que ya está programado (recurrentes, fecha límite de tarjetas y cuotas de préstamos).
+        No incluye gastos del día a día, como el supermercado, ni lo que vayas gastando en la tarjeta después de su corte.
+        Las inversiones no se cuentan como dinero disponible.
+    </div>
+}
+
+@code {
+    private static readonly int[] Horizons = [30, 60, 90, 180];
+
+    private CashFlowOverview? _flow;
+    private int _days = 60;
+    private string? _currency;
+    private IReadOnlyList<string> _labels = [], _longs = [];
+    private string Money(decimal v) => Fmt.Money(v, _flow?.Currency ?? "EUR");
+
+    private DateOnly Today => DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Events.DataChanged += OnDataChanged;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        _flow = await Queries.GetAsync(Today, _days, _currency);
+        _currency = _flow.Currency;
+        // Etiquetas escasas (unas seis): el resto va solo en el tooltip.
+        var step = Math.Max(1, _flow.Days.Count / 6);
+        var es = System.Globalization.CultureInfo.GetCultureInfo("es-ES");
+        _labels = _flow.Days.Select((d, i) => i % step == 0 || i == _flow.Days.Count - 1 ? d.Date.ToString("d MMM", es) : string.Empty).ToList();
+        _longs = _flow.Days.Select(d => d.Date.ToString("dddd d MMM yyyy", es)).ToList();
+    }
+
+    private async Task SetDays(int days) { _days = days; await Load(); }
+    private async Task SetCurrency(string code) { _currency = code; await Load(); }
+    private void OnDataChanged() => _ = InvokeAsync(async () => { await Load(); StateHasChanged(); });
+    public void Dispose() => Events.DataChanged -= OnDataChanged;
+
+    private static string Date(DateOnly d) => d.ToString("ddd d MMM", System.Globalization.CultureInfo.GetCultureInfo("es-ES"));
+
+    private static string KindLabel(CashFlowKind k) => k switch
+    {
+        CashFlowKind.Card => "fecha límite de la tarjeta",
+        CashFlowKind.Loan => "cuota del préstamo",
+        _ => "recurrente",
+    };
+}

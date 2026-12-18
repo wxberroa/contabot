@@ -428,6 +428,30 @@ a.cc:active { transform: scale(.98); }
     .ar { grid-template-columns: 28px minmax(56px, 1fr) repeat(4, minmax(56px, 1fr)); gap: 6px; padding: 0 4px; font-size: 11.5px; }
 }
 
+/* ---- Planificación: pestañas y flujo de caja ------------------------------------------------ */
+.plan-tabs { padding-top: 0; }
+.plan-tabs .chip { text-decoration: none; }
+.cf-home { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 4px 20px 16px; }
+.cf-low { display: flex; flex-direction: column; gap: 2px; }
+.cf-low b { font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+.cf-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cf-note { margin: 14px 24px 24px; text-align: left; }
+.note.edge.warn { margin: 4px 24px 12px; }
+.cf-list { margin: 0 24px; border-top: 1px solid var(--line); }
+.cf-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) 120px 120px; gap: 12px; align-items: center; min-height: 44px; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+.cf-row .d { color: var(--t3); font-size: 13px; text-transform: capitalize; }
+.cf-row .n { display: flex; flex-direction: column; min-width: 0; }
+.cf-row .n .sub { font-size: 12px; }
+.cf-row .m, .cf-row .b { text-align: right; white-space: nowrap; }
+.cf-row .b { color: var(--t2); }
+.cf-row.low { background: color-mix(in srgb, var(--neg) 7%, transparent); }
+@media (max-width: 760px) {
+    .cf-strip { grid-template-columns: 1fr 1fr; }
+    .cf-list, .cf-note, .note.edge.warn { margin-left: 16px; margin-right: 16px; }
+    .cf-row { grid-template-columns: 64px minmax(0, 1fr) auto; }
+    .cf-row .b { display: none; }
+}
+
 /* ---- Responsive --------------------------------------------------------------------------- */
 @media (max-width: 760px) {
     .shell { grid-template-columns: minmax(0, 1fr); }

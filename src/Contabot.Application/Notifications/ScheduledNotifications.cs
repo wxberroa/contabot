@@ -26,6 +26,8 @@ public sealed record SendPaymentRemindersCommand;
 public sealed record SendBudgetAlertsCommand;
 /// <summary>Los lunes, resume la semana anterior.</summary>
 public sealed record SendWeeklySummaryCommand;
+/// <summary>Avisa si el dinero disponible previsto en los próximos 30 días queda en negativo.</summary>
+public sealed record SendCashFlowAlertsCommand;
 
 public static class PaymentReminderRules
 {
@@ -202,6 +204,45 @@ internal sealed class SendBudgetAlertsHandler(
         var title = alerts.Any(a => a.Percent >= PaymentReminderRules.BudgetLimitPercent)
             ? "Contabot: presupuesto alcanzado" : "Contabot: presupuesto casi agotado";
         return new NotificationMessage(title, body.ToString().TrimEnd(), "budgets");
+    }
+}
+
+internal sealed class SendCashFlowAlertsHandler(
+    ICashFlowQueries cashFlow, INotifier notifier, IReminderLog log, INotificationPreferences preferences, TimeProvider clock)
+    : ICommandHandler<SendCashFlowAlertsCommand, int>
+{
+    public const int HorizonDays = 30;
+
+    private sealed record Alert(string Key, string Currency, DateOnly FirstNegative, DateOnly LowDate, decimal Low);
+
+    public async Task<Result<int>> HandleAsync(SendCashFlowAlertsCommand command, CancellationToken ct = default)
+    {
+        if (!await preferences.IsEnabledAsync(NotificationType.CashFlowAlerts, ct)) return 0;
+
+        var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+        var alerts = new List<Alert>();
+        var first = await cashFlow.GetAsync(today, HorizonDays, null, ct);
+        foreach (var currency in first.Currencies)
+        {
+            var flow = currency == first.Currency ? first : await cashFlow.GetAsync(today, HorizonDays, currency, ct);
+            if (flow.FirstNegative is not { } negative) continue;
+            // Una vez por fecha en que ocurriría: si el problema se mueve de día o se arregla y vuelve, avisa de nuevo.
+            alerts.Add(new Alert($"reminder:cashflow:{currency}:{negative:yyyyMMdd}", currency, negative, flow.Lowest.Date, flow.Lowest.Balance));
+        }
+        if (alerts.Count == 0) return 0;
+
+        var sent = await log.SentAsync(alerts.Select(a => a.Key).ToList(), ct);
+        var fresh = alerts.Where(a => !sent.Contains(a.Key)).ToList();
+        if (fresh.Count == 0) return 0;
+
+        var body = new StringBuilder();
+        foreach (var a in fresh.OrderBy(a => a.FirstNegative))
+            body.AppendLine($"• {Text.Day(a.FirstNegative)}: tu dinero disponible en {a.Currency} quedaría por debajo de cero; el punto más bajo es {Text.Amount(a.Low, a.Currency)} ({Text.Day(a.LowDate)}).");
+        body.AppendLine().Append("Mueve dinero a esa cuenta o revisa los pagos de esos días en Flujo de caja.");
+        if (await notifier.NotifyAsync(new NotificationMessage("Contabot: saldo previsto en negativo", body.ToString().TrimEnd(), "home"), ct) == 0) return 0;
+
+        await log.MarkSentAsync(fresh.Select(a => new ReminderMark(a.Key, a.FirstNegative.AddDays(3))).ToList(), today, ct);
+        return fresh.Count;
     }
 }
 

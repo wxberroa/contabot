@@ -13,6 +13,8 @@ public enum NotificationType
     BudgetAlerts = 2,
     /// <summary>Resumen de la semana anterior, los lunes.</summary>
     WeeklySummary = 3,
+    /// <summary>El dinero disponible previsto en los próximos 30 días queda por debajo de cero.</summary>
+    CashFlowAlerts = 4,
 }
 
 public static class NotificationTypes

@@ -232,6 +232,69 @@ public sealed class PlanningIntegrationTests : IAsyncLifetime
         Assert.Empty(await suggestions.GetAsync(Today));
     }
 
+    // Las fechas son relativas al día real: un recurrente con fecha ya pasada se registra solo al crearlo.
+    private static DateOnly RealToday => DateOnly.FromDateTime(DateTime.Now);
+
+    [RequiresDatabaseFact]
+    public async Task Flujo_de_caja_proyecta_recurrentes_tarjeta_y_cuotas_sin_contar_dos_veces()
+    {
+        var today = RealToday;
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var bank = await Open(sp, "Banco", AccountKind.Checking, 10_000);
+        await Open(sp, "Ahorro", AccountKind.Savings, 5_000);
+        await Open(sp, "Bolsa", AccountKind.Investment, 100_000);                      // no es dinero disponible
+        await Open(sp, "Dólares", AccountKind.Checking, 700, currency: "USD");         // otra moneda: no se mezcla
+        // Corte hace 10 días, 20 para pagar: la fecha límite cae dentro de 10 días.
+        var visa = await Open(sp, "Visa", AccountKind.CreditCard, statementDay: today.AddDays(-10).Day, grace: 20);
+        await Spend(sp, visa, today.AddDays(-15).ToString("yyyy-MM-dd"), 100, "Tienda");
+
+        var open = Get<ICommandHandler<OpenAccountCommand, AccountId>>(sp);
+        await open.HandleAsync(new OpenAccountCommand("Préstamo A", AccountKind.Loan, "DOP", 5_000, MonthlyPayment: 600, TermMonths: 12, AnnualRate: 0m, PaymentDay: today.AddDays(12).Day));
+        var loanB = (await open.HandleAsync(new OpenAccountCommand("Préstamo B", AccountKind.Loan, "DOP", 5_000, MonthlyPayment: 500, TermMonths: 12, AnnualRate: 0m, PaymentDay: today.AddDays(5).Day))).Value;
+
+        var create = Get<ICommandHandler<CreateRecurringCommand, RecurringTransactionId>>(sp);
+        await create.HandleAsync(new CreateRecurringCommand(TransactionType.Expense, 3_000, bank, Frequency.Monthly, today.AddDays(20), Description: "Alquiler", Payee: "Casero"));
+        await create.HandleAsync(new CreateRecurringCommand(TransactionType.Income, 9_000, bank, Frequency.Monthly, today.AddDays(25), Description: "Nómina", Payee: "Empresa"));
+        // El préstamo B ya se paga con un recurrente: su cuota no debe añadirse otra vez.
+        await create.HandleAsync(new CreateRecurringCommand(TransactionType.Transfer, 500, bank, Frequency.Monthly, today.AddDays(5), Description: "Pago préstamo B", TargetAccountId: loanB));
+
+        var flow = await Get<ICashFlowQueries>(sp).GetAsync(today, 30, "DOP");
+
+        Assert.Equal("DOP", flow.Currency);
+        Assert.Equal(["DOP", "USD"], flow.Currencies);
+        Assert.Equal(15_000m, flow.Start);
+        Assert.Equal(
+            ["Pago préstamo B", "Tarjeta Visa", "Cuota Préstamo A", "Alquiler", "Nómina"],
+            flow.Events.Select(e => e.Name));
+        Assert.Equal([-500m, -100m, -600m, -3_000m, 9_000m], flow.Events.Select(e => e.Amount));
+        Assert.Equal(31, flow.Days.Count);
+        Assert.Equal(10_800m, flow.Lowest.Balance);
+        Assert.Equal(today.AddDays(20), flow.Lowest.Date);
+        Assert.Equal(19_800m, flow.End);
+        Assert.Null(flow.FirstNegative);
+
+        // Sin moneda pedida elige la de más cuentas líquidas (DOP: 2 frente a 1).
+        Assert.Equal("DOP", (await Get<ICashFlowQueries>(sp).GetAsync(today, 30)).Currency);
+        Assert.Equal(700m, (await Get<ICashFlowQueries>(sp).GetAsync(today, 30, "USD")).Start);
+    }
+
+    [RequiresDatabaseFact]
+    public async Task Flujo_de_caja_avisa_del_primer_dia_en_negativo()
+    {
+        var today = RealToday;
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var bank = await Open(sp, "Banco", AccountKind.Checking, 100);
+        await Get<ICommandHandler<CreateRecurringCommand, RecurringTransactionId>>(sp).HandleAsync(new CreateRecurringCommand(
+            TransactionType.Expense, 300, bank, Frequency.Monthly, today.AddDays(2), Description: "Alquiler", Payee: "Casero"));
+
+        var flow = await Get<ICashFlowQueries>(sp).GetAsync(today, 30);
+
+        Assert.Equal(today.AddDays(2), flow.FirstNegative);
+        Assert.Equal(-200m, flow.Lowest.Balance);
+    }
+
     [RequiresDatabaseFact]
     public async Task Importa_un_extracto_OFX_aplica_reglas_y_repetirlo_no_duplica()
     {

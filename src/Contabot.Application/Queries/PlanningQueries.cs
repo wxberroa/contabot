@@ -86,3 +86,38 @@ public interface IRecurringSuggestions
 {
     Task<IReadOnlyList<RecurringSuggestion>> GetAsync(DateOnly today, CancellationToken ct = default);
 }
+
+public enum CashFlowKind { Recurring, Card, Loan }
+
+/// <summary>Un movimiento previsto sobre tu dinero disponible: <see cref="Amount"/> con signo (entra +, sale −).</summary>
+public sealed record CashFlowEvent(DateOnly Date, string Name, decimal Amount, CashFlowKind Kind);
+
+/// <summary>Saldo previsto al final de un día, tras los movimientos de ese día.</summary>
+public sealed record CashFlowDay(DateOnly Date, decimal Balance);
+
+/// <summary>
+/// Dinero disponible (cuentas corrientes, de ahorro y efectivo) en una moneda, proyectado día a día con lo que ya está previsto:
+/// recurrentes, fechas límite de tarjetas y cuotas de préstamos. No adivina gastos variables: es el suelo, no una predicción.
+/// </summary>
+public sealed record CashFlowOverview(
+    string Currency,
+    DateOnly From,
+    DateOnly To,
+    decimal Start,
+    IReadOnlyList<CashFlowDay> Days,
+    IReadOnlyList<CashFlowEvent> Events,
+    IReadOnlyList<string> Currencies)
+{
+    public decimal End => Days.Count > 0 ? Days[^1].Balance : Start;
+    public CashFlowDay Lowest => Days.Count == 0 ? new CashFlowDay(From, Start) : Days.MinBy(d => d.Balance)!;
+    /// <summary>Primer día con el saldo por debajo de cero, si lo hay.</summary>
+    public DateOnly? FirstNegative => Days.FirstOrDefault(d => d.Balance < 0)?.Date;
+    public decimal TotalIn => Events.Where(e => e.Amount > 0).Sum(e => e.Amount);
+    public decimal TotalOut => -Events.Where(e => e.Amount < 0).Sum(e => e.Amount);
+}
+
+public interface ICashFlowQueries
+{
+    /// <summary>Proyección de hoy a los próximos <paramref name="days"/> días en una moneda (por defecto, la de más cuentas).</summary>
+    Task<CashFlowOverview> GetAsync(DateOnly today, int days, string? currency = null, CancellationToken ct = default);
+}
