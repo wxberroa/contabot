@@ -99,7 +99,7 @@ public static class ApiEndpoints
                     body.Type, body.Date, body.Amount, new AccountId(body.AccountId), body.Description, body.Payee,
                     body.TargetAccountId is { } t ? new AccountId(t) : null,
                     body.CategoryId is { } c ? new CategoryId(c) : null,
-                    string.IsNullOrEmpty(key) ? null : new IdempotencyKey(tokenId, key)), ct);
+                    string.IsNullOrEmpty(key) ? null : new IdempotencyKey(tokenId, key), body.DestinationAmount), ct);
 
                 if (result.IsFailure) return Problem(result.Error!);
 

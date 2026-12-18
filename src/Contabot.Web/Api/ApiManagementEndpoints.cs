@@ -94,7 +94,8 @@ internal static class ApiManagementEndpoints
                     body.AccountId is { } a ? new AccountId(a) : ownAccount,
                     body.Description ?? t.Description, body.Payee ?? payee,
                     body.TargetAccountId is { } ta ? new AccountId(ta) : target,
-                    body.CategoryId is { } c ? new CategoryId(c) : t.CategoryId), ct);
+                    body.CategoryId is { } c ? new CategoryId(c) : t.CategoryId,
+                    body.DestinationAmount ?? t.DestinationAmount), ct);
                 if (result.IsFailure) return ApiEndpoints.Problem(result.Error!);
 
                 audit.LogInformation("API escritura: token {TokenId} movimiento editado {TransactionId}", TokenId(http), id);

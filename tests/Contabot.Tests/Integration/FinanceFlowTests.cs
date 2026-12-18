@@ -69,6 +69,38 @@ public sealed class FinanceFlowTests : IAsyncLifetime
     }
 
     [RequiresDatabaseFact]
+    public async Task Pagar_una_tarjeta_en_dolares_desde_pesos_descuenta_pesos_y_baja_la_deuda_en_dolares()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var open = sp.GetRequiredService<ICommandHandler<OpenAccountCommand, AccountId>>();
+        var record = sp.GetRequiredService<ICommandHandler<RecordTransactionCommand, RecordedTransaction>>();
+        var queries = sp.GetRequiredService<IFinanceQueries>();
+
+        var pesos = (await open.HandleAsync(new OpenAccountCommand("Pesos", AccountKind.Checking, "DOP", 10_000m))).Value;
+        var card = (await open.HandleAsync(new OpenAccountCommand("Visa USD", AccountKind.CreditCard, "USD", 250m))).Value;
+        var today = DateOnly.FromDateTime(DateTime.Now);
+
+        // Sin decir cuánto recibe la tarjeta no se puede.
+        var missing = await record.HandleAsync(new RecordTransactionCommand(TransactionType.Transfer, today, 6920m, pesos, TargetAccountId: card));
+        Assert.True(missing.IsFailure);
+
+        // 1 USD = 69,20 DOP: se pagan US$100 con RD$6,920.
+        var paid = await record.HandleAsync(new RecordTransactionCommand(TransactionType.Transfer, today, 6920m, pesos, "Pago Visa", TargetAccountId: card, DestinationAmount: 100m));
+        Assert.True(paid.IsSuccess, paid.Error?.Message);
+
+        var accounts = await queries.GetOwnAccountsAsync();
+        Assert.Equal(3080m, accounts.Single(a => a.Id == pesos).SignedBalance);
+        Assert.Equal(-150m, accounts.Single(a => a.Id == card).SignedBalance); // debía 250: quedan 150
+
+        var tx = (await queries.GetTransactionsAsync(new TransactionFilter(Id: paid.Value.Id, Take: 1))).Single();
+        Assert.Equal(6920m, tx.Amount);
+        Assert.Equal("DOP", tx.Currency);
+        Assert.Equal(100m, tx.DestinationAmount);
+        Assert.Equal("USD", tx.DestinationCurrency);
+    }
+
+    [RequiresDatabaseFact]
     public async Task Prestamo_guarda_monto_original_inicio_y_dia_de_pago_y_se_edita_sin_perderlos()
     {
         await using var scope = _root.CreateAsyncScope();

@@ -42,20 +42,28 @@ public sealed record ApiCategory(Guid Id, string Name, string? Color)
 public sealed record ApiTransaction(
     Guid Id, DateOnly Date, string Description, decimal Amount, string Currency, TransactionType Type,
     Guid SourceAccountId, string SourceName, Guid DestinationAccountId, string DestinationName,
-    Guid? CategoryId, string? CategoryName)
+    Guid? CategoryId, string? CategoryName,
+    decimal? DestinationAmount = null, string? DestinationCurrency = null)
 {
+    /// <remarks>
+    /// En una transferencia entre monedas distintas, <c>amount</c>/<c>currency</c> es lo que sale del origen y
+    /// <c>destinationAmount</c>/<c>destinationCurrency</c> lo que recibe el destino (la tasa es uno entre el otro).
+    /// </remarks>
     public static ApiTransaction From(TransactionDto t) =>
         new(t.Id.Value, t.Date, t.Description, t.Amount, t.Currency, t.Type,
-            t.SourceAccountId.Value, t.SourceName, t.DestinationAccountId.Value, t.DestinationName, t.CategoryId?.Value, t.CategoryName);
+            t.SourceAccountId.Value, t.SourceName, t.DestinationAccountId.Value, t.DestinationName, t.CategoryId?.Value, t.CategoryName,
+            t.DestinationAmount, t.DestinationCurrency);
 }
 
 /// <param name="Type">expense | income | transfer</param>
 /// <param name="AccountId">Tu cuenta: origen del gasto o de la transferencia, destino del ingreso.</param>
 /// <param name="Payee">Comercio (gasto) o fuente (ingreso). Se crea la primera vez que se usa.</param>
 /// <param name="TargetAccountId">Solo transferencias. Pagar una tarjeta o préstamo = transferencia hacia esa cuenta.</param>
+/// <param name="DestinationAmount">Solo transferencias entre cuentas de monedas distintas: lo que recibe el destino, en su moneda (<c>amount</c> es lo que sale del origen).</param>
 public sealed record CreateTransactionRequest(
     TransactionType Type, DateOnly Date, decimal Amount, Guid AccountId,
-    string? Description = null, string? Payee = null, Guid? TargetAccountId = null, Guid? CategoryId = null);
+    string? Description = null, string? Payee = null, Guid? TargetAccountId = null, Guid? CategoryId = null,
+    decimal? DestinationAmount = null);
 
 public sealed record CreatedTransaction(Guid Id, [property: JsonPropertyName("replayed")] bool Replayed);
 
@@ -95,7 +103,8 @@ public sealed record SetActiveRequest(bool Active);
 /// <summary>Corrección parcial: lo que no se envía conserva su valor actual. El tipo y la moneda no cambian.</summary>
 public sealed record UpdateTransactionRequest(
     DateOnly? Date = null, decimal? Amount = null, Guid? AccountId = null,
-    string? Description = null, string? Payee = null, Guid? TargetAccountId = null, Guid? CategoryId = null);
+    string? Description = null, string? Payee = null, Guid? TargetAccountId = null, Guid? CategoryId = null,
+    decimal? DestinationAmount = null);
 
 public sealed record CreatedAccount(Guid Id);
 

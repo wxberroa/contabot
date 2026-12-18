@@ -19,7 +19,8 @@ public sealed record EditTransactionCommand(
     string? Description = null,
     string? Payee = null,
     AccountId? TargetAccountId = null,
-    CategoryId? CategoryId = null);
+    CategoryId? CategoryId = null,
+    decimal? DestinationAmount = null);
 
 internal sealed class EditTransactionHandler(IAccountRepository accounts, ITransactionRepository transactions, IUnitOfWork uow)
     : ICommandHandler<EditTransactionCommand, TransactionId>
@@ -59,7 +60,7 @@ internal sealed class EditTransactionHandler(IAccountRepository accounts, ITrans
 
             transaction.Amend(c.Date, Money.Of(c.Amount, currency),
                 string.IsNullOrWhiteSpace(c.Description) ? c.Payee : c.Description,
-                c.CategoryId, source, destination);
+                c.CategoryId, source, destination, c.DestinationAmount);
 
             await uow.SaveChangesAsync(ct);
             return transaction.Id;

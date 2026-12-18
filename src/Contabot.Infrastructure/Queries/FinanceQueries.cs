@@ -22,7 +22,7 @@ internal sealed class FinanceQueries(ContabotDbContext db) : IFinanceQueries
 
         var inflows = await db.Transactions.AsNoTracking()
             .GroupBy(t => t.DestinationAccountId)
-            .Select(g => new { Id = g.Key, Total = g.Sum(t => t.Amount.Amount) })
+            .Select(g => new { Id = g.Key, Total = g.Sum(t => t.DestinationAmount ?? t.Amount.Amount) }) // entra lo que recibe el destino
             .ToDictionaryAsync(x => x.Id, x => x.Total, ct);
         var outflows = await db.Transactions.AsNoTracking()
             .GroupBy(t => t.SourceAccountId)
@@ -67,11 +67,11 @@ internal sealed class FinanceQueries(ContabotDbContext db) : IFinanceQueries
             var due = CardStatement.DueDate(statement, terms.GraceDays);
 
             // Deuda al cierre del corte: saldo inicial (negativo en una deuda) + entradas - salidas hasta ese día.
-            var inflow = await SumAsync(t => t.DestinationAccountId == card.Id && t.Date <= statement, ct);
-            var outflow = await SumAsync(t => t.SourceAccountId == card.Id && t.Date <= statement, ct);
+            var inflow = await SumAsync(t => t.DestinationAccountId == card.Id && t.Date <= statement, t => t.DestinationAmount ?? t.Amount.Amount, ct);
+            var outflow = await SumAsync(t => t.SourceAccountId == card.Id && t.Date <= statement, t => t.Amount.Amount, ct);
             var debt = -BalanceCalculator.SignedBalance(card, Money.Of(inflow, card.Currency), Money.Of(outflow, card.Currency)).Amount;
 
-            var paid = await SumAsync(t => t.DestinationAccountId == card.Id && t.Date > statement && t.Date <= today, ct);
+            var paid = await SumAsync(t => t.DestinationAccountId == card.Id && t.Date > statement && t.Date <= today, t => t.DestinationAmount ?? t.Amount.Amount, ct);
             var toPay = CardStatement.ToPay(debt, paid);
             result.Add(new CardStatementDto(card.Id, card.Name, card.Currency.Code, statement, due,
                 Math.Max(0m, debt), paid, toPay, CardStatement.IsOverdue(toPay, due, today)));
@@ -79,8 +79,9 @@ internal sealed class FinanceQueries(ContabotDbContext db) : IFinanceQueries
         return result;
     }
 
-    private async Task<decimal> SumAsync(System.Linq.Expressions.Expression<Func<Transaction, bool>> where, CancellationToken ct) =>
-        await db.Transactions.AsNoTracking().Where(where).SumAsync(t => (decimal?)t.Amount.Amount, ct) ?? 0m;
+    private async Task<decimal> SumAsync(System.Linq.Expressions.Expression<Func<Transaction, bool>> where,
+        System.Linq.Expressions.Expression<Func<Transaction, decimal>> amount, CancellationToken ct) =>
+        (await db.Transactions.AsNoTracking().Where(where).Select(amount).ToListAsync(ct)).Sum();
 
     public async Task<IReadOnlyList<TransactionDto>> GetTransactionsAsync(TransactionFilter f, CancellationToken ct = default)
     {
@@ -110,7 +111,8 @@ internal sealed class FinanceQueries(ContabotDbContext db) : IFinanceQueries
                 orderby t.Date descending, t.Id descending
                 select new TransactionDto(t.Id, t.Date, t.Description, t.Amount.Amount, t.Amount.Currency.Code,
                     t.Type, s.Id, s.Name, d.Id, d.Name, t.CategoryId, c != null ? c.Name : null,
-                    db.Receipts.Count(r => r.TransactionId == t.Id)))
+                    db.Receipts.Count(r => r.TransactionId == t.Id),
+                    t.DestinationAmount, t.DestinationAmount != null ? d.Currency.Code : null))
             .Skip(Math.Max(f.Skip, 0))
             .Take(Math.Clamp(f.Take, 1, 1000))
             .ToListAsync(ct);

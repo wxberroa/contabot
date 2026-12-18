@@ -110,6 +110,8 @@
     {
         TransactionType.Expense => Fmt.Money(-t.Amount, t.Currency),
         TransactionType.Income => "+" + Fmt.Money(t.Amount, t.Currency),
+        _ when t.DestinationAmount is { } received && t.DestinationCurrency is { } to =>
+            $"{Fmt.Money(t.Amount, t.Currency)} → {Fmt.Money(received, to)}", // transferencia entre monedas: sale → entra
         _ => Fmt.Money(t.Amount, t.Currency),
     };
 }

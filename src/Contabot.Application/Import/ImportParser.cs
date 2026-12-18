@@ -26,7 +26,8 @@ public enum ImportKind
 /// <summary>Una fila ya interpretada. <see cref="Own"/> es tu cuenta; <see cref="Other"/> el comercio, la fuente o la otra cuenta.</summary>
 public sealed record ImportRow(
     int Line, ImportKind Kind, DateOnly Date, string Description, decimal Amount, string? Currency,
-    string Own, AccountKind? OwnKind, string? Other, AccountKind? OtherKind, string? Category);
+    string Own, AccountKind? OwnKind, string? Other, AccountKind? OtherKind, string? Category,
+    decimal? ForeignAmount = null, string? ForeignCurrency = null);
 
 public sealed record ImportError(int Line, string Message);
 
@@ -84,13 +85,16 @@ public static class ImportParser
             var category = NullIfEmpty(Get(r, "category_name"));
             var (source, sourceType) = (Get(r, "source_name"), Get(r, "source_type"));
             var (destination, destinationType) = (Get(r, "destination_name"), Get(r, "destination_type"));
+            // Firefly: en una transferencia entre monedas, lo que recibe el destino va en foreign_amount / foreign_currency_code.
+            decimal? foreign = TryAmount(Get(r, "foreign_amount"), out var fa) && fa != 0 ? Math.Abs(fa) : null;
+            var foreignCurrency = NullIfEmpty(Get(r, "foreign_currency_code"));
 
             switch (type)
             {
                 case "withdrawal" when IsDebtType(destinationType):   // pagar una deuda: transferencia hacia ella
                 case "transfer":
                     rows.Add(new(line, ImportKind.Transfer, date, description, amount, currency,
-                        source, KindOf(sourceType), destination, KindOf(destinationType), category));
+                        source, KindOf(sourceType), destination, KindOf(destinationType), category, foreign, foreignCurrency));
                     break;
                 case "withdrawal":
                     rows.Add(new(line, ImportKind.Expense, date, description, amount, currency,
@@ -98,7 +102,7 @@ public static class ImportParser
                     break;
                 case "deposit" when IsDebtType(sourceType):           // dinero que sale de una deuda (disposición)
                     rows.Add(new(line, ImportKind.Transfer, date, description, amount, currency,
-                        source, KindOf(sourceType), destination, KindOf(destinationType), category));
+                        source, KindOf(sourceType), destination, KindOf(destinationType), category, foreign, foreignCurrency));
                     break;
                 case "deposit":
                     rows.Add(new(line, ImportKind.Income, date, description, amount, currency,

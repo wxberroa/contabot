@@ -46,7 +46,9 @@ public sealed record TransactionDto(
     string DestinationName,
     CategoryId? CategoryId,
     string? CategoryName,
-    int ReceiptCount);
+    int ReceiptCount,
+    decimal? DestinationAmount = null,
+    string? DestinationCurrency = null);
 
 public sealed record TransactionFilter(
     DateOnly? From = null,

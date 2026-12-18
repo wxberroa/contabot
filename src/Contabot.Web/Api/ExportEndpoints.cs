@@ -12,7 +12,8 @@ public static class ExportEndpoints
 {
     /// <summary>
     /// Exporta todos los movimientos en CSV con las columnas de Firefly III, que el importador ya entiende
-    /// (type, date, amount, currency_code, description, source_name, destination_name, category_name).
+    /// (type, date, amount, currency_code, description, source_name, destination_name, category_name) más foreign_amount / foreign_currency_code
+    /// en las transferencias entre monedas.
     /// Sesión por cookie (política por defecto); lo exportado es solo lo que la persona ya puede ver.
     /// </summary>
     public static IEndpointRouteBuilder MapExports(this IEndpointRouteBuilder app)
@@ -20,7 +21,7 @@ public static class ExportEndpoints
         app.MapGet("/exportar/movimientos.csv", async (IFinanceQueries queries, TimeProvider clock, CancellationToken ct) =>
         {
             var sb = new StringBuilder("﻿");
-            sb.Append("type,date,amount,currency_code,description,source_name,destination_name,category_name\r\n");
+            sb.Append("type,date,amount,currency_code,description,source_name,destination_name,category_name,foreign_amount,foreign_currency_code\r\n");
 
             const int page = 1000;
             for (var skip = 0; ; skip += page)
@@ -31,7 +32,8 @@ public static class ExportEndpoints
                     var type = t.Type switch { TransactionType.Income => "deposit", TransactionType.Expense => "withdrawal", _ => "transfer" };
                     sb.AppendJoin(',', Cell(type), Cell(t.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
                         Cell(t.Amount.ToString("0.00", CultureInfo.InvariantCulture)), Cell(t.Currency), Cell(t.Description),
-                        Cell(t.SourceName), Cell(t.DestinationName), Cell(t.CategoryName ?? string.Empty)).Append("\r\n");
+                        Cell(t.SourceName), Cell(t.DestinationName), Cell(t.CategoryName ?? string.Empty),
+                        Cell(t.DestinationAmount?.ToString("0.00", CultureInfo.InvariantCulture) ?? string.Empty), Cell(t.DestinationCurrency ?? string.Empty)).Append("\r\n");
                 }
                 if (rows.Count < page) break;
             }

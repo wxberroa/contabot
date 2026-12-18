@@ -127,7 +127,7 @@ internal sealed class ImportTransactionsHandler(
                             break;
                         default:
                             source = mine;
-                            destination = await OwnAsync(row.Other!, row.OtherKind, row.Currency);
+                            destination = await OwnAsync(row.Other!, row.OtherKind, row.ForeignCurrency ?? row.Currency);
                             break;
                     }
 
@@ -160,7 +160,10 @@ internal sealed class ImportTransactionsHandler(
                     // Sin categoría en el archivo, se aplican tus reglas (el texto del comercio o de la descripción).
                     if (category is null && row.Kind != ImportKind.Transfer) category = matcher.Match(row.Other, description);
 
-                    transactions.Add(Transaction.Record(row.Date, description, Money.Of(row.Amount, mine.Currency), source, destination, category));
+                    // Transferencia entre monedas: lo que recibe el destino viene en el archivo (foreign_amount).
+                    var received = row.Kind == ImportKind.Transfer && destination.Currency != mine.Currency ? row.ForeignAmount : null;
+                    transactions.Add(Transaction.Record(row.Date, description, Money.Of(row.Amount, mine.Currency), source, destination, category,
+                        destinationAmount: received));
                     imported++;
                 }
                 catch (DomainException ex)
