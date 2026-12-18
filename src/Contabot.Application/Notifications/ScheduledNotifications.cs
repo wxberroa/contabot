@@ -80,21 +80,20 @@ internal sealed class PaymentSchedule(IRecurringQueries recurring, IFinanceQueri
         return new PaymentDue($"reminder:rec:{item.Id}:{date:yyyyMMdd}:{daysBefore}", daysBefore, date, name, item.Amount, item.Currency, detail);
     }
 
-    /// <summary>Tarjetas con deuda cuya fecha límite de pago cae dentro de los días indicados.</summary>
+    /// <summary>
+    /// Tarjetas con algo pendiente del último corte cuya fecha límite cae dentro de los días indicados.
+    /// El importe es lo que falta por pagar de ese corte, no toda la deuda: lo gastado después va al ciclo siguiente.
+    /// </summary>
     public async Task<List<PaymentDue>> CardsAsync(DateOnly today, IEnumerable<int> daysAhead, CancellationToken ct)
     {
         var days = daysAhead.ToHashSet();
         var result = new List<PaymentDue>();
-        foreach (var card in await finance.GetOwnAccountsAsync(ct))
+        foreach (var card in await finance.GetCardStatementsAsync(today, ct))
         {
-            if (card is not { Kind: AccountKind.CreditCard, IsActive: true, StatementDay: { } cut, GraceDays: { } grace }
-                || card.SignedBalance >= 0) continue;
-
-            var due = CardCycle.NextDueDate(cut, grace, today);
-            var d = due.DayNumber - today.DayNumber;
-            if (days.Contains(d))
-                result.Add(new PaymentDue($"reminder:card:{card.Id}:{due:yyyyMMdd}:{d}", d, due, $"Tarjeta {card.Name}",
-                    -card.SignedBalance, card.Currency, "de deuda · fecha límite de pago"));
+            var d = card.DueDate.DayNumber - today.DayNumber;
+            if (card.ToPay > 0 && days.Contains(d))
+                result.Add(new PaymentDue($"reminder:card:{card.AccountId}:{card.DueDate:yyyyMMdd}:{d}", d, card.DueDate,
+                    $"Tarjeta {card.Name}", card.ToPay, card.Currency, $"del corte del {Text.Day(card.StatementDate)} · fecha límite de pago"));
         }
         return result;
     }

@@ -1,0 +1,266 @@
+using Contabot.Application;
+using Contabot.Application.Abstractions;
+using Contabot.Application.Accounts;
+using Contabot.Application.Categories;
+using Contabot.Application.Import;
+using Contabot.Application.Queries;
+using Contabot.Application.Recurring;
+using Contabot.Application.Transactions;
+using Contabot.Domain.Accounts;
+using Contabot.Domain.Categories;
+using Contabot.Domain.Recurring;
+using Contabot.Domain.Transactions;
+using Contabot.Infrastructure;
+using Contabot.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+
+namespace Contabot.Tests.Integration;
+
+/// <summary>Reglas de categoría, saldo del ciclo de tarjeta, próximos pagos, sugerencias de recurrentes e importación OFX, sobre PostgreSQL real.</summary>
+public sealed class PlanningIntegrationTests : IAsyncLifetime
+{
+    private static readonly DateOnly Today = new(2026, 12, 10);
+    private readonly string _database = $"contabot_pl_{Guid.NewGuid():N}";
+    private ServiceProvider _root = null!;
+    private string _server = string.Empty;
+
+    public async Task InitializeAsync()
+    {
+        _server = Environment.GetEnvironmentVariable(RequiresDatabaseFactAttribute.Variable) ?? string.Empty;
+        if (_server.Length == 0) return;
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton(TimeProvider.System);
+        services.AddApplication();
+        services.AddSingleton<ICurrentActor, SystemActor>();
+        services.AddInfrastructure($"{_server};Database={_database}");
+        _root = services.BuildServiceProvider();
+
+        await using var scope = _root.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ContabotDbContext>();
+        await db.Database.MigrateAsync();
+        await DbSeeder.SeedAsync(db);
+    }
+
+    public async Task DisposeAsync()
+    {
+        if (_server.Length == 0) return;
+        await _root.DisposeAsync();
+        NpgsqlConnection.ClearAllPools();
+        await using var admin = new NpgsqlConnection($"{_server};Database=postgres");
+        await admin.OpenAsync();
+        await using var cmd = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{_database}\" WITH (FORCE)", admin);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    private static T Get<T>(IServiceProvider sp) where T : notnull => sp.GetRequiredService<T>();
+
+    private static async Task<AccountId> Open(IServiceProvider sp, string name, AccountKind kind, decimal opening = 0,
+        int? statementDay = null, int? grace = null, string currency = "DOP") =>
+        (await Get<ICommandHandler<OpenAccountCommand, AccountId>>(sp).HandleAsync(new OpenAccountCommand(
+            name, kind, currency, opening, CreditLimit: kind == AccountKind.CreditCard ? 100_000m : null,
+            StatementDay: statementDay, GraceDays: grace))).Value;
+
+    /// <summary>La categoría si ya existe (el sembrado inicial trae varias, como «Ocio»); si no, la crea.</summary>
+    private static async Task<CategoryId> Category(IServiceProvider sp, string name)
+    {
+        var existing = (await Get<IFinanceQueries>(sp).GetCategoriesAsync()).FirstOrDefault(c => c.Name == name);
+        return existing?.Id ?? (await Get<ICommandHandler<CreateCategoryCommand, CategoryId>>(sp).HandleAsync(new CreateCategoryCommand(name))).Value;
+    }
+
+    private static Task<Result<RecordedTransaction>> Spend(IServiceProvider sp, AccountId account, string date, decimal amount,
+        string payee, CategoryId? category = null) =>
+        Get<ICommandHandler<RecordTransactionCommand, RecordedTransaction>>(sp).HandleAsync(
+            new RecordTransactionCommand(TransactionType.Expense, DateOnly.Parse(date), amount, account, Payee: payee, CategoryId: category));
+
+    private static async Task<string?> CategoryOf(IServiceProvider sp, TransactionId id) =>
+        (await Get<IFinanceQueries>(sp).GetTransactionsAsync(new TransactionFilter(Id: id))).Single().CategoryName;
+
+    [RequiresDatabaseFact]
+    public async Task Una_regla_categoriza_los_movimientos_que_llegan_sin_categoria()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var bank = await Open(sp, "Banco", AccountKind.Checking, 10_000);
+        var food = await Category(sp, "Comida");
+        var fun = await Category(sp, "Ocio");
+
+        var rule = await Get<ICommandHandler<CreateCategoryRuleCommand, CategoryRuleId>>(sp).HandleAsync(new CreateCategoryRuleCommand("  SUPERMERCADO Nacional ", food));
+        Assert.True(rule.IsSuccess);
+
+        var auto = (await Spend(sp, bank, "2026-12-01", 500, "Supermercado Nacional Piantini")).Value.Id;
+        Assert.Equal("Comida", await CategoryOf(sp, auto));
+
+        var explicitChoice = (await Spend(sp, bank, "2026-12-02", 20, "Supermercado Nacional", fun)).Value.Id;
+        Assert.Equal("Ocio", await CategoryOf(sp, explicitChoice));          // lo elegido a mano manda
+
+        var unrelated = (await Spend(sp, bank, "2026-12-03", 20, "Ferretería")).Value.Id;
+        Assert.Null(await CategoryOf(sp, unrelated));
+
+        // Repetir el mismo texto reasigna la regla en vez de duplicarla.
+        await Get<ICommandHandler<CreateCategoryRuleCommand, CategoryRuleId>>(sp).HandleAsync(new CreateCategoryRuleCommand("supermercado nacional", fun));
+        var rules = await Get<ICategoryRuleQueries>(sp).ListAsync();
+        Assert.Equal(("supermercado nacional", "Ocio"), (Assert.Single(rules).Pattern, rules[0].CategoryName));
+    }
+
+    [RequiresDatabaseFact]
+    public async Task Aprende_la_categoria_que_ya_usas_para_un_comercio_cuando_es_clara()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var bank = await Open(sp, "Banco", AccountKind.Checking, 10_000);
+        var coffee = await Category(sp, "Café");
+
+        await Spend(sp, bank, "2026-11-01", 5, "Cafetería Sol", coffee);
+        var after1 = (await Spend(sp, bank, "2026-11-02", 5, "Cafetería Sol")).Value.Id;
+        Assert.Null(await CategoryOf(sp, after1));                                // con un solo antecedente no se aprende
+
+        await Spend(sp, bank, "2026-11-03", 5, "Cafetería Sol", coffee);
+        var learned = (await Spend(sp, bank, "2026-11-04", 5, "Cafetería Sol")).Value.Id;
+        Assert.Equal("Café", await CategoryOf(sp, learned));
+    }
+
+    [RequiresDatabaseFact]
+    public async Task Aplicar_las_reglas_categoriza_el_historial_sin_categoria_pero_no_toca_lo_demas()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var bank = await Open(sp, "Banco", AccountKind.Checking, 10_000);
+        var other = await Open(sp, "Ahorros", AccountKind.Savings, 0);
+        var transport = await Category(sp, "Transporte");
+        var old1 = (await Spend(sp, bank, "2026-10-01", 40, "Uber viaje")).Value.Id;
+        var old2 = (await Spend(sp, bank, "2026-10-09", 45, "Taxi Uber")).Value.Id;
+        var keep = (await Spend(sp, bank, "2026-10-10", 90, "Farmacia")).Value.Id;
+        await Get<ICommandHandler<RecordTransactionCommand, RecordedTransaction>>(sp).HandleAsync(
+            new RecordTransactionCommand(TransactionType.Transfer, Today, 100, bank, Description: "Uber", TargetAccountId: other));
+
+        await Get<ICommandHandler<CreateCategoryRuleCommand, CategoryRuleId>>(sp).HandleAsync(new CreateCategoryRuleCommand("uber", transport));
+        var applied = await Get<ICommandHandler<ApplyCategoryRulesCommand, int>>(sp).HandleAsync(new ApplyCategoryRulesCommand());
+
+        Assert.Equal(2, applied.Value);                                           // la transferencia no cuenta
+        Assert.Equal("Transporte", await CategoryOf(sp, old1));
+        Assert.Equal("Transporte", await CategoryOf(sp, old2));
+        Assert.Null(await CategoryOf(sp, keep));
+        Assert.Equal(0, (await Get<ICommandHandler<ApplyCategoryRulesCommand, int>>(sp).HandleAsync(new ApplyCategoryRulesCommand())).Value);
+    }
+
+    [RequiresDatabaseFact]
+    public async Task El_saldo_del_ciclo_solo_incluye_lo_anterior_al_corte_y_descuenta_los_abonos()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var bank = await Open(sp, "Banco", AccountKind.Checking, 50_000);
+        var visa = await Open(sp, "Visa", AccountKind.CreditCard, statementDay: 3, grace: 10);
+        await Spend(sp, visa, "2026-11-20", 100, "Tienda A");
+        await Spend(sp, visa, "2026-12-05", 50, "Tienda B");                      // después del corte: ciclo siguiente
+        var queries = Get<IFinanceQueries>(sp);
+
+        var card = Assert.Single(await queries.GetCardStatementsAsync(Today));
+        Assert.Equal((new DateOnly(2026, 12, 3), new DateOnly(2026, 12, 13)), (card.StatementDate, card.DueDate));
+        Assert.Equal((100m, 0m, 100m, false), (card.StatementBalance, card.PaidSince, card.ToPay, card.IsOverdue));
+
+        async Task Pay(string date, decimal amount) => await Get<ICommandHandler<RecordTransactionCommand, RecordedTransaction>>(sp)
+            .HandleAsync(new RecordTransactionCommand(TransactionType.Transfer, DateOnly.Parse(date), amount, bank, TargetAccountId: visa));
+
+        await Pay("2026-12-08", 40);
+        card = Assert.Single(await queries.GetCardStatementsAsync(Today));
+        Assert.Equal((40m, 60m), (card.PaidSince, card.ToPay));
+
+        await Pay("2026-12-09", 200);                                             // pagó de más
+        Assert.Equal(0m, Assert.Single(await queries.GetCardStatementsAsync(Today)).ToPay);
+
+        // Sin pagar y pasada la fecha límite → vencida.
+        var late = Assert.Single(await queries.GetCardStatementsAsync(new DateOnly(2026, 12, 20)));
+        Assert.False(late.IsOverdue);                                             // lo pagó
+    }
+
+    [RequiresDatabaseFact]
+    public async Task Una_tarjeta_sin_pagar_pasada_su_fecha_limite_figura_como_vencida_en_los_proximos_pagos()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var visa = await Open(sp, "Visa", AccountKind.CreditCard, statementDay: 3, grace: 10);
+        await Spend(sp, visa, "2026-11-20", 100, "Tienda");
+
+        var today = new DateOnly(2026, 12, 16);                                   // venció el 13
+        var overview = await Get<IUpcomingQueries>(sp).GetAsync(today, 30);
+
+        var due = Assert.Single(overview.Payments);
+        Assert.Equal(("Tarjeta Visa", 100m, true, UpcomingKind.Card), (due.Name, due.Amount, due.IsOverdue, due.Kind));
+    }
+
+    [RequiresDatabaseFact]
+    public async Task Los_proximos_pagos_mezclan_recurrentes_y_tarjetas_y_suman_lo_fijo_que_queda_del_mes()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var bank = await Open(sp, "Banco", AccountKind.Checking, 100_000);
+        var visa = await Open(sp, "Visa", AccountKind.CreditCard, statementDay: 3, grace: 10);
+        await Spend(sp, visa, "2026-11-20", 100, "Tienda");
+        var create = Get<ICommandHandler<CreateRecurringCommand, RecurringTransactionId>>(sp);
+        await create.HandleAsync(new CreateRecurringCommand(TransactionType.Expense, 30_000, bank, Frequency.Monthly, new DateOnly(2026, 12, 25), Description: "Alquiler", Payee: "Casero"));
+        await create.HandleAsync(new CreateRecurringCommand(TransactionType.Expense, 500, bank, Frequency.Monthly, new DateOnly(2027, 1, 2), Description: "Netflix", Payee: "Netflix"));
+        await create.HandleAsync(new CreateRecurringCommand(TransactionType.Income, 90_000, bank, Frequency.Monthly, new DateOnly(2026, 12, 30), Description: "Nómina", Payee: "Empresa"));
+
+        var overview = await Get<IUpcomingQueries>(sp).GetAsync(Today, 30);
+
+        Assert.Equal(["Tarjeta Visa", "Alquiler", "Netflix"], overview.Payments.Select(p => p.Name));
+        var left = Assert.Single(overview.FixedLeftThisMonth);
+        Assert.Equal(("DOP", 30_000m, 1), (left.Currency, left.Amount, left.Count));   // Netflix es de enero, la nómina es ingreso
+        Assert.Equal([new DateOnly(2026, 12, 13), new DateOnly(2026, 12, 25), new DateOnly(2027, 1, 2)], overview.Payments.Select(p => p.Date));
+    }
+
+    [RequiresDatabaseFact]
+    public async Task Sugiere_los_recurrentes_del_historial_y_deja_de_hacerlo_cuando_se_crean()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var bank = await Open(sp, "Banco", AccountKind.Checking, 100_000);
+        foreach (var date in new[] { "2026-09-05", "2026-10-05", "2026-11-05", "2026-12-05" })
+            await Spend(sp, bank, date, 599, "Netflix");
+        await Spend(sp, bank, "2026-12-08", 300, "Colmado");
+
+        var suggestions = Get<IRecurringSuggestions>(sp);
+        var found = Assert.Single(await suggestions.GetAsync(Today));
+        Assert.Equal(("Netflix", Frequency.Monthly, 599m, new DateOnly(2027, 1, 5)), (found.Name, found.Frequency, found.Amount, found.NextDate));
+
+        await Get<ICommandHandler<CreateRecurringCommand, RecurringTransactionId>>(sp).HandleAsync(new CreateRecurringCommand(
+            found.Type, found.Amount, found.AccountId, found.Frequency, found.NextDate, Description: found.Name, Payee: found.Payee));
+        Assert.Empty(await suggestions.GetAsync(Today));
+    }
+
+    [RequiresDatabaseFact]
+    public async Task Importa_un_extracto_OFX_aplica_reglas_y_repetirlo_no_duplica()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var bank = await Open(sp, "Banco", AccountKind.Checking, 10_000);
+        var food = await Category(sp, "Comida");
+        await Get<ICommandHandler<CreateCategoryRuleCommand, CategoryRuleId>>(sp).HandleAsync(new CreateCategoryRuleCommand("supermercado", food));
+        const string ofx = """
+            <OFX><CURDEF>DOP<BANKTRANLIST>
+            <STMTTRN><DTPOSTED>20261105<TRNAMT>-1250.50<NAME>SUPERMERCADO NACIONAL<MEMO>COMPRA POS</STMTTRN>
+            <STMTTRN><DTPOSTED>20261110<TRNAMT>45000.00<NAME>NOMINA</STMTTRN>
+            <STMTTRN><DTPOSTED>20261112<TRNAMT>-80.00<NAME>FARMACIA</STMTTRN>
+            </BANKTRANLIST></OFX>
+            """;
+        var import = Get<ICommandHandler<ImportTransactionsCommand, ImportResult>>(sp);
+
+        var first = (await import.HandleAsync(new ImportTransactionsCommand(ofx, ImportFormat.Ofx, bank))).Value;
+        Assert.Equal((3, 0), (first.Imported, first.Duplicates));
+        var rows = await Get<IFinanceQueries>(sp).GetTransactionsAsync(new TransactionFilter(AccountId: bank));
+        Assert.Equal("Comida", rows.Single(t => t.Description.StartsWith("SUPERMERCADO")).CategoryName);
+        Assert.Null(rows.Single(t => t.Description == "FARMACIA").CategoryName);
+
+        var second = (await import.HandleAsync(new ImportTransactionsCommand(ofx, ImportFormat.Ofx, bank))).Value;
+        Assert.Equal((0, 3), (second.Imported, second.Duplicates));
+
+        // Un extracto en otra moneda no entra en una cuenta en DOP.
+        var usd = (await import.HandleAsync(new ImportTransactionsCommand(ofx.Replace("DOP", "USD"), ImportFormat.Ofx, bank))).Value;
+        Assert.Equal(0, usd.Imported);
+        Assert.NotEmpty(usd.Errors);
+    }
+}

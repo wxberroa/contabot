@@ -197,6 +197,29 @@ namespace Contabot.Infrastructure.Persistence.Migrations
                     b.ToTable("categories", (string)null);
                 });
 
+            modelBuilder.Entity("Contabot.Domain.Categories.CategoryRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Pattern")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CategoryId");
+
+                    b.HasIndex("Pattern")
+                        .IsUnique();
+
+                    b.ToTable("category_rules", (string)null);
+                });
+
             modelBuilder.Entity("Contabot.Domain.Currencies.CurrencyDefinition", b =>
                 {
                     b.Property<string>("Id")
@@ -519,6 +542,15 @@ namespace Contabot.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("Contabot.Domain.Budgets.Budget", b =>
+                {
+                    b.HasOne("Contabot.Domain.Categories.Category", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Contabot.Domain.Categories.CategoryRule", b =>
                 {
                     b.HasOne("Contabot.Domain.Categories.Category", null)
                         .WithMany()

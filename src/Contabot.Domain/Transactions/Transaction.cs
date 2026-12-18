@@ -136,6 +136,12 @@ public interface ITransactionRepository
     /// <summary>Huellas de los movimientos entre dos fechas (ambas incluidas).</summary>
     Task<IReadOnlyList<TransactionKey>> ListKeysAsync(DateOnly from, DateOnly to, CancellationToken ct = default);
     Task<Transaction?> GetAsync(TransactionId id, CancellationToken ct = default);
+    /// <summary>
+    /// Categoría que ya usas para esa descripción, si hay una claramente dominante (al menos 2 veces y el doble que la siguiente).
+    /// </summary>
+    Task<CategoryId?> MostUsedCategoryAsync(string description, CancellationToken ct = default);
+    /// <summary>Gastos e ingresos sin categoría, los más recientes primero, para poder categorizarlos.</summary>
+    Task<IReadOnlyList<Transaction>> ListUncategorizedAsync(int take, CancellationToken ct = default);
     void Add(Transaction transaction);
     void Remove(Transaction transaction);
     /// <summary>Fecha del movimiento más antiguo de la cuenta (como origen o destino); null si no tiene ninguno.</summary>

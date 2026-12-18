@@ -58,7 +58,7 @@ internal sealed class PreviewImportHandler(IAccountRepository accounts)
 
 internal sealed class ImportTransactionsHandler(
     IAccountRepository accounts, ICategoryRepository categories, ITransactionRepository transactions,
-    ICurrencyRepository currencies, IUnitOfWork uow)
+    ICurrencyRepository currencies, Categories.CategoryResolver categoryResolver, IUnitOfWork uow)
     : ICommandHandler<ImportTransactionsCommand, ImportResult>
 {
     public Task<Result<ImportResult>> HandleAsync(ImportTransactionsCommand c, CancellationToken ct = default) =>
@@ -98,6 +98,7 @@ internal sealed class ImportTransactionsHandler(
             }
 
             var keys = await ExistingKeysAsync(movements, ct);
+            var matcher = await categoryResolver.LoadAsync(ct);
             var categoryIds = new Dictionary<string, CategoryId>(StringComparer.OrdinalIgnoreCase);
             var createdCategories = 0;
             var (imported, duplicates) = (0, 0);
@@ -156,6 +157,9 @@ internal sealed class ImportTransactionsHandler(
                         category = id;
                     }
 
+                    // Sin categoría en el archivo, se aplican tus reglas (el texto del comercio o de la descripción).
+                    if (category is null && row.Kind != ImportKind.Transfer) category = matcher.Match(row.Other, description);
+
                     transactions.Add(Transaction.Record(row.Date, description, Money.Of(row.Amount, mine.Currency), source, destination, category));
                     imported++;
                 }
@@ -181,11 +185,11 @@ internal sealed class ImportTransactionsHandler(
 
 internal static class ImportSupport
 {
-    /// <summary>En formato genérico, el nombre de la cuenta elegida; en Firefly no hace falta.</summary>
+    /// <summary>En formato genérico u OFX, el nombre de la cuenta elegida; en Firefly no hace falta.</summary>
     public static async Task<Result<string?>> GenericAccountNameAsync(
         IAccountRepository accounts, ImportFormat format, AccountId? accountId, CancellationToken ct)
     {
-        if (format != ImportFormat.Generic) return (string?)null;
+        if (format == ImportFormat.Firefly) return (string?)null;
         if (accountId is not { } id) return Error.Validation("Elige la cuenta a la que pertenecen los movimientos.");
         var account = await accounts.GetAsync(id, ct);
         if (account is null || account.Group == AccountGroup.External) return Error.NotFound("La cuenta seleccionada no existe.");

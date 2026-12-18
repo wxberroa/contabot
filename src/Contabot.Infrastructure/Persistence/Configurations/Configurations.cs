@@ -185,3 +185,18 @@ internal sealed class BudgetConfiguration : IEntityTypeConfiguration<Budget>
         b.HasIndex(x => x.CategoryId);
     }
 }
+
+internal sealed class CategoryRuleConfiguration : IEntityTypeConfiguration<CategoryRule>
+{
+    public void Configure(EntityTypeBuilder<CategoryRule> b)
+    {
+        b.ToTable("category_rules");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Pattern).HasMaxLength(CategoryRule.MaxPatternLength).IsRequired();
+        b.Ignore(x => x.DomainEvents);
+
+        // Una regla no sobrevive a su categoría, y no hay dos con el mismo texto.
+        b.HasOne<Category>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(x => x.Pattern).IsUnique();
+    }
+}

@@ -14,7 +14,7 @@
     <div class="tools"><a class="btn text" href="movimientos">Movimientos</a></div>
 </div>
 <p class="intro">
-    Trae tus movimientos desde un archivo CSV. Repetir la importación no duplica nada: se omiten los movimientos que ya existen
+    Trae tus movimientos desde un archivo CSV u OFX/QFX (el extracto que descargas del banco). Repetir la importación no duplica nada: se omiten los movimientos que ya existen
     (misma fecha, importe, cuentas y descripción).
 </p>
 
@@ -22,6 +22,7 @@
     <div class="seg" role="group" aria-label="Formato del archivo">
         <button type="button" class="@(_format == ImportFormat.Firefly ? "on" : null)" @onclick="() => SetFormat(ImportFormat.Firefly)">Firefly III</button>
         <button type="button" class="@(_format == ImportFormat.Generic ? "on" : null)" @onclick="() => SetFormat(ImportFormat.Generic)">CSV de un banco u hoja de cálculo</button>
+        <button type="button" class="@(_format == ImportFormat.Ofx ? "on" : null)" @onclick="() => SetFormat(ImportFormat.Ofx)">Extracto OFX / QFX</button>
     </div>
 
     @if (_format == ImportFormat.Firefly)
@@ -33,10 +34,21 @@
     }
     else
     {
+        @if (_format == ImportFormat.Ofx)
+        {
+            <div class="note gap">
+                Descarga el extracto del banco en formato <b>OFX</b> o <b>QFX</b> (suele llamarse «Money», «Quicken» o «Exportar a OFX»).
+                Todos los movimientos se asignan a la cuenta que elijas; los gastos son los importes negativos. Si el archivo trae una
+                moneda distinta a la de la cuenta, esas filas se rechazan.
+            </div>
+        }
+        else
+        {
         <div class="note gap">
             Columnas reconocidas: <b>fecha</b> e <b>importe</b> (obligatorias; negativo = gasto, positivo = ingreso),
             y opcionalmente <b>descripción</b>, <b>comercio</b> y <b>categoría</b>. Admite coma, punto y coma o tabulador.
         </div>
+        }
         <div class="field">
             <label for="i-acc">Cuenta</label>
             <select id="i-acc" class="in" @bind="_account" @bind:after="Reset">
@@ -52,9 +64,9 @@
     <div class="field top">
         <span class="flbl" id="i-file">Archivo</span>
         <div class="rcpt-box">
-            <label class="btn ghost pick" aria-label="Elegir el archivo CSV">
-                <Ico Name="upload" Size="16" /> @(_busy ? "Leyendo…" : _fileName ?? "Elegir archivo CSV")
-                <InputFile @key="_generation" OnChange="OnPicked" accept=".csv,.txt,text/csv,text/plain" disabled="@_busy" />
+            <label class="btn ghost pick" aria-label="Elegir el archivo">
+                <Ico Name="upload" Size="16" /> @(_busy ? "Leyendo…" : _fileName ?? (_format == ImportFormat.Ofx ? "Elegir archivo OFX" : "Elegir archivo CSV"))
+                <InputFile @key="_generation" OnChange="OnPicked" accept=".csv,.txt,.ofx,.qfx,text/csv,text/plain" disabled="@_busy" />
             </label>
             @if (_fileName is not null)
             {
@@ -180,7 +192,7 @@
         }
     }
 
-    private AccountId? Selected => _format == ImportFormat.Generic && _account is { } a ? new AccountId(a) : null;
+    private AccountId? Selected => _format != ImportFormat.Firefly && _account is { } a ? new AccountId(a) : null;
 
     private async Task Analyze()
     {

@@ -228,7 +228,9 @@ public sealed class NotificationTests : IAsyncLifetime
         _ = (await open.HandleAsync(new OpenAccountCommand("Mastercard", AccountKind.CreditCard, "EUR", 0m, CreditLimit: 1000m, StatementDay: 3, GraceDays: 10))).Value;
         Assert.Equal(0, (await send.HandleAsync(new SendPaymentRemindersCommand())).Value); // aún sin consumos
 
-        await record.HandleAsync(new RecordTransactionCommand(TransactionType.Expense, new DateOnly(2026, 12, 5), 120m, visa, Payee: "Tienda"));
+        // 120 antes del corte (entra en lo que vence el 13/12) y 80 después (va al ciclo siguiente: no se avisa de ello todavía).
+        await record.HandleAsync(new RecordTransactionCommand(TransactionType.Expense, new DateOnly(2026, 11, 28), 120m, visa, Payee: "Tienda"));
+        await record.HandleAsync(new RecordTransactionCommand(TransactionType.Expense, new DateOnly(2026, 12, 5), 80m, visa, Payee: "Otra tienda"));
         Assert.Equal(1, (await send.HandleAsync(new SendPaymentRemindersCommand())).Value);
         var text = Assert.Single(_sender.Sent).Message.Body;
         Assert.Contains("EN 3 DÍAS", text);

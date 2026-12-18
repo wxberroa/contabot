@@ -43,6 +43,8 @@ public static class DependencyInjection
         services.AddScoped<IFinancialInstitutionRepository, FinancialInstitutionRepository>();
         services.AddScoped<IRecurringTransactionRepository, RecurringTransactionRepository>();
         services.AddScoped<IBudgetRepository, BudgetRepository>();
+        services.AddScoped<ICategoryRuleRepository, CategoryRuleRepository>();
+        services.AddScoped<ICategoryRuleQueries, CategoryRuleQueries>();
         services.AddScoped<IRecurringQueries, RecurringQueries>();
         services.AddScoped<IBudgetQueries, BudgetQueries>();
         services.AddScoped<IStatsQueries, StatsQueries>();

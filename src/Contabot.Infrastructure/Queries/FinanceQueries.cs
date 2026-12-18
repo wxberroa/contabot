@@ -53,6 +53,35 @@ internal sealed class FinanceQueries(ContabotDbContext db) : IFinanceQueries
         await db.Categories.AsNoTracking().OrderBy(c => c.Name)
             .Select(c => new CategoryDto(c.Id, c.Name, c.Color)).ToListAsync(ct);
 
+    public async Task<IReadOnlyList<CardStatementDto>> GetCardStatementsAsync(DateOnly today, CancellationToken ct = default)
+    {
+        var cards = await db.Accounts.AsNoTracking()
+            .Where(a => a.Kind == AccountKind.CreditCard && a.IsActive && a.CreditCardTerms != null)
+            .OrderBy(a => a.Name).ToListAsync(ct);
+
+        var result = new List<CardStatementDto>();
+        foreach (var card in cards)
+        {
+            var terms = card.CreditCardTerms!;
+            var statement = CardCycle.LastStatement(terms.StatementDay, today);
+            var due = CardStatement.DueDate(statement, terms.GraceDays);
+
+            // Deuda al cierre del corte: saldo inicial (negativo en una deuda) + entradas - salidas hasta ese día.
+            var inflow = await SumAsync(t => t.DestinationAccountId == card.Id && t.Date <= statement, ct);
+            var outflow = await SumAsync(t => t.SourceAccountId == card.Id && t.Date <= statement, ct);
+            var debt = -BalanceCalculator.SignedBalance(card, Money.Of(inflow, card.Currency), Money.Of(outflow, card.Currency)).Amount;
+
+            var paid = await SumAsync(t => t.DestinationAccountId == card.Id && t.Date > statement && t.Date <= today, ct);
+            var toPay = CardStatement.ToPay(debt, paid);
+            result.Add(new CardStatementDto(card.Id, card.Name, card.Currency.Code, statement, due,
+                Math.Max(0m, debt), paid, toPay, CardStatement.IsOverdue(toPay, due, today)));
+        }
+        return result;
+    }
+
+    private async Task<decimal> SumAsync(System.Linq.Expressions.Expression<Func<Transaction, bool>> where, CancellationToken ct) =>
+        await db.Transactions.AsNoTracking().Where(where).SumAsync(t => (decimal?)t.Amount.Amount, ct) ?? 0m;
+
     public async Task<IReadOnlyList<TransactionDto>> GetTransactionsAsync(TransactionFilter f, CancellationToken ct = default)
     {
         var q = db.Transactions.AsNoTracking().AsQueryable();

@@ -74,6 +74,23 @@ internal sealed class TransactionRepository(ContabotDbContext db) : ITransaction
             .Select(t => new TransactionKey(t.Date, t.Amount.Amount, t.SourceAccountId, t.DestinationAccountId, t.Description))
             .ToListAsync(ct);
 
+    public async Task<CategoryId?> MostUsedCategoryAsync(string description, CancellationToken ct = default)
+    {
+        var lower = (description ?? string.Empty).Trim().ToLower();
+        if (lower.Length == 0) return null;
+        var top = await db.Transactions.AsNoTracking()
+            .Where(t => t.CategoryId != null && t.Type != TransactionType.Transfer && t.Description.ToLower() == lower)
+            .GroupBy(t => t.CategoryId!.Value)
+            .Select(g => new { Id = g.Key, Count = g.Count() })
+            .OrderByDescending(x => x.Count).Take(2).ToListAsync(ct);
+        if (top.Count == 0 || top[0].Count < 2) return null;
+        return top.Count == 1 || top[0].Count >= top[1].Count * 2 ? top[0].Id : null;
+    }
+
+    public async Task<IReadOnlyList<Transaction>> ListUncategorizedAsync(int take, CancellationToken ct = default) =>
+        await db.Transactions.Where(t => t.CategoryId == null && t.Type != TransactionType.Transfer)
+            .OrderByDescending(t => t.Date).ThenByDescending(t => t.Id).Take(take).ToListAsync(ct);
+
     public void Add(Transaction transaction) => db.Transactions.Add(transaction);
     public void Remove(Transaction transaction) => db.Transactions.Remove(transaction);
 
@@ -153,4 +170,19 @@ internal sealed class BudgetRepository(ContabotDbContext db) : IBudgetRepository
 
     public void Add(Budget budget) => db.Budgets.Add(budget);
     public void Remove(Budget budget) => db.Budgets.Remove(budget);
+}
+
+internal sealed class CategoryRuleRepository(ContabotDbContext db) : ICategoryRuleRepository
+{
+    public Task<CategoryRule?> GetAsync(CategoryRuleId id, CancellationToken ct = default) =>
+        db.CategoryRules.FirstOrDefaultAsync(r => r.Id == id, ct);
+
+    public Task<CategoryRule?> FindByPatternAsync(string normalizedPattern, CancellationToken ct = default) =>
+        db.CategoryRules.FirstOrDefaultAsync(r => r.Pattern == normalizedPattern, ct);
+
+    public async Task<IReadOnlyList<CategoryRule>> ListAsync(CancellationToken ct = default) =>
+        await db.CategoryRules.AsNoTracking().OrderBy(r => r.Pattern).ToListAsync(ct);
+
+    public void Add(CategoryRule rule) => db.CategoryRules.Add(rule);
+    public void Remove(CategoryRule rule) => db.CategoryRules.Remove(rule);
 }

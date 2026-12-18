@@ -18,3 +18,4 @@ internal sealed class ReceiptIdConverter() : ValueConverter<ReceiptId, Guid>(id 
 internal sealed class FinancialInstitutionIdConverter() : ValueConverter<FinancialInstitutionId, Guid>(id => id.Value, v => new FinancialInstitutionId(v));
 internal sealed class RecurringTransactionIdConverter() : ValueConverter<RecurringTransactionId, Guid>(id => id.Value, v => new RecurringTransactionId(v));
 internal sealed class BudgetIdConverter() : ValueConverter<BudgetId, Guid>(id => id.Value, v => new BudgetId(v));
+internal sealed class CategoryRuleIdConverter() : ValueConverter<CategoryRuleId, Guid>(id => id.Value, v => new CategoryRuleId(v));
