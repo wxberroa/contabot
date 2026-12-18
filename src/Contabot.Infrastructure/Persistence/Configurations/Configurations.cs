@@ -1,5 +1,6 @@
 using Contabot.Domain.Accounts;
 using Contabot.Domain.Budgets;
+using Contabot.Domain.Goals;
 using Contabot.Domain.Categories;
 using Contabot.Domain.Currencies;
 using Contabot.Domain.Institutions;
@@ -186,6 +187,24 @@ internal sealed class BudgetConfiguration : IEntityTypeConfiguration<Budget>
         // Un presupuesto no puede sobrevivir a su categoría.
         b.HasOne<Category>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Cascade);
         b.HasIndex(x => x.CategoryId);
+    }
+}
+
+internal sealed class GoalConfiguration : IEntityTypeConfiguration<Goal>
+{
+    public void Configure(EntityTypeBuilder<Goal> b)
+    {
+        b.ToTable("goals");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Name).HasMaxLength(Goal.MaxNameLength).IsRequired();
+        b.Property(x => x.TargetDate).HasColumnName("target_date");
+        b.MapMoney(x => x.Target, "target_amount", "target_currency");
+        b.MapMoney(x => x.Saved, "saved_amount", "saved_currency");
+        b.Ignore(x => x.DomainEvents);
+
+        // La cuenta asociada no se puede borrar si una meta la usa (las cuentas solo se cierran).
+        b.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(x => x.Name).IsUnique();
     }
 }
 

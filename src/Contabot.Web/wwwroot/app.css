@@ -452,6 +452,21 @@ a.cc:active { transform: scale(.98); }
     .cf-row .b { display: none; }
 }
 
+/* ---- Metas de ahorro ------------------------------------------------------------------------ */
+.goals { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; padding: 0 24px 24px; }
+.goal { display: flex; flex-direction: column; gap: 10px; padding: 18px; border-radius: 16px; background: var(--bg1); box-shadow: inset 0 0 0 1px var(--line); min-width: 0; }
+.goal header { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.goal h2 { font-size: 15px; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
+.goal .pct { color: var(--t2); font-size: 13px; }
+.goal .amts { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.goal .big { font-size: 22px; font-weight: 600; letter-spacing: -.02em; }
+.goal .status { margin: 0; font-size: 13px; color: var(--t2); line-height: 1.45; }
+.goal footer { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; padding-top: 4px; }
+.goal.done .pct, .goal.done .status { color: var(--acc); }
+.goal.late .status { color: var(--neg); }
+.goal.late .track i { background: var(--neg); }
+@media (max-width: 760px) { .goals { padding: 0 16px 20px; grid-template-columns: minmax(0, 1fr); } }
+
 /* ---- Responsive --------------------------------------------------------------------------- */
 @media (max-width: 760px) {
     .shell { grid-template-columns: minmax(0, 1fr); }

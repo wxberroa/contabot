@@ -1,5 +1,6 @@
 using Contabot.Domain.Accounts;
 using Contabot.Domain.Budgets;
+using Contabot.Domain.Goals;
 using Contabot.Domain.Categories;
 using Contabot.Domain.Currencies;
 using Contabot.Domain.Institutions;
@@ -158,6 +159,20 @@ internal sealed class RecurringTransactionRepository(ContabotDbContext db) : IRe
 
     public void Add(RecurringTransaction item) => db.RecurringTransactions.Add(item);
     public void Remove(RecurringTransaction item) => db.RecurringTransactions.Remove(item);
+}
+
+internal sealed class GoalRepository(ContabotDbContext db) : IGoalRepository
+{
+    public Task<Goal?> GetAsync(GoalId id, CancellationToken ct = default) => db.Goals.FirstOrDefaultAsync(g => g.Id == id, ct);
+
+    public Task<Goal?> FindByNameAsync(string name, CancellationToken ct = default)
+    {
+        var key = name.Trim().ToLower();
+        return db.Goals.FirstOrDefaultAsync(g => g.Name.ToLower() == key, ct);
+    }
+
+    public void Add(Goal goal) => db.Goals.Add(goal);
+    public void Remove(Goal goal) => db.Goals.Remove(goal);
 }
 
 internal sealed class BudgetRepository(ContabotDbContext db) : IBudgetRepository

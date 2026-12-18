@@ -1,4 +1,5 @@
 using Contabot.Domain.Budgets;
+using Contabot.Domain.Goals;
 using Contabot.Domain.Categories;
 using Contabot.Domain.Recurring;
 using Contabot.Domain.Transactions;
@@ -120,4 +121,30 @@ public interface ICashFlowQueries
 {
     /// <summary>Proyección de hoy a los próximos <paramref name="days"/> días en una moneda (por defecto, la de más cuentas).</summary>
     Task<CashFlowOverview> GetAsync(DateOnly today, int days, string? currency = null, CancellationToken ct = default);
+}
+
+/// <summary>Una meta con su avance ya calculado (cuenta asociada o anotado a mano).</summary>
+public sealed record GoalDto(
+    GoalId Id,
+    string Name,
+    string Currency,
+    decimal Target,
+    decimal Saved,
+    DateOnly? TargetDate,
+    AccountId? AccountId,
+    string? AccountName,
+    int? MonthsLeft,
+    decimal? MonthlyNeeded)
+{
+    public decimal Remaining => Math.Max(Target - Saved, 0m);
+    public bool IsComplete => Saved >= Target;
+    /// <summary>Porcentaje cumplido, de 0 a 100.</summary>
+    public int Percent => Target <= 0 ? 0 : (int)Math.Clamp(Math.Floor(Saved / Target * 100m), 0m, 100m);
+    public bool IsLinked => AccountId is not null;
+    public bool IsLate => !IsComplete && MonthsLeft == 0;
+}
+
+public interface IGoalQueries
+{
+    Task<IReadOnlyList<GoalDto>> ListAsync(DateOnly today, CancellationToken ct = default);
 }

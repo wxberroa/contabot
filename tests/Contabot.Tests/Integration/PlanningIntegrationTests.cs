@@ -2,12 +2,14 @@ using Contabot.Application;
 using Contabot.Application.Abstractions;
 using Contabot.Application.Accounts;
 using Contabot.Application.Categories;
+using Contabot.Application.Goals;
 using Contabot.Application.Import;
 using Contabot.Application.Queries;
 using Contabot.Application.Recurring;
 using Contabot.Application.Transactions;
 using Contabot.Domain.Accounts;
 using Contabot.Domain.Categories;
+using Contabot.Domain.Goals;
 using Contabot.Domain.Recurring;
 using Contabot.Domain.Transactions;
 using Contabot.Infrastructure;
@@ -293,6 +295,52 @@ public sealed class PlanningIntegrationTests : IAsyncLifetime
 
         Assert.Equal(today.AddDays(2), flow.FirstNegative);
         Assert.Equal(-200m, flow.Lowest.Balance);
+    }
+
+    [RequiresDatabaseFact]
+    public async Task Las_metas_miden_el_avance_con_una_cuenta_o_con_aportes_anotados()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var savings = await Open(sp, "Ahorro", AccountKind.Savings, 1_200);
+        var card = await Open(sp, "Visa", AccountKind.CreditCard);
+        await Open(sp, "Dólares", AccountKind.Savings, 50, currency: "USD");
+        var create = Get<ICommandHandler<CreateGoalCommand, GoalId>>(sp);
+        var goals = Get<IGoalQueries>(sp);
+        var today = new DateOnly(2026, 12, 18);
+
+        // Con cuenta: el avance es su saldo, y falta lo que queda repartido en los meses hasta la fecha.
+        var trip = (await create.HandleAsync(new CreateGoalCommand("Viaje", 3_000, "DOP", new DateOnly(2027, 12, 18), savings))).Value;
+        var dto = (await goals.ListAsync(today)).Single(g => g.Name == "Viaje");
+        Assert.Equal((1_200m, 3_000m, 12, 150m, "Ahorro"), (dto.Saved, dto.Target, dto.MonthsLeft, dto.MonthlyNeeded, dto.AccountName));
+        Assert.Equal(40, dto.Percent);
+
+        // Sin cuenta: lo anotado a mano, con aportes y retiradas.
+        var manual = (await create.HandleAsync(new CreateGoalCommand("Emergencias", 1_000, "DOP", InitialSaved: 100))).Value;
+        var contribute = Get<ICommandHandler<ContributeGoalCommand, GoalId>>(sp);
+        Assert.True((await contribute.HandleAsync(new ContributeGoalCommand(manual, 400))).IsSuccess);
+        Assert.True((await contribute.HandleAsync(new ContributeGoalCommand(manual, -50))).IsSuccess);
+        Assert.Equal("validation", (await contribute.HandleAsync(new ContributeGoalCommand(manual, -9_999))).Error!.Code);
+        Assert.Equal("validation", (await contribute.HandleAsync(new ContributeGoalCommand(trip, 10))).Error!.Code);   // la mide su cuenta
+        var emergency = (await goals.ListAsync(today)).Single(g => g.Name == "Emergencias");
+        Assert.Equal((450m, 45, null), (emergency.Saved, emergency.Percent, emergency.MonthlyNeeded));
+
+        // Las cumplidas pasan al final, las que tienen fecha van primero.
+        await Get<ICommandHandler<ContributeGoalCommand, GoalId>>(sp).HandleAsync(new ContributeGoalCommand(manual, 600));
+        Assert.Equal(["Viaje", "Emergencias"], (await goals.ListAsync(today)).Select(g => g.Name));
+        Assert.True((await goals.ListAsync(today)).Last().IsComplete);
+
+        // Validaciones: nombre repetido, cuenta que no es tuya o de otra moneda, tarjeta (es deuda).
+        Assert.Equal("conflict", (await create.HandleAsync(new CreateGoalCommand(" viaje ", 10, "DOP"))).Error!.Code);
+        Assert.Equal("validation", (await create.HandleAsync(new CreateGoalCommand("Con tarjeta", 10, "DOP", AccountId: card))).Error!.Code);
+        var usd = (await Get<IFinanceQueries>(sp).GetOwnAccountsAsync()).Single(a => a.Currency == "USD").Id;
+        Assert.Equal("validation", (await create.HandleAsync(new CreateGoalCommand("Otra moneda", 10, "DOP", AccountId: usd))).Error!.Code);
+
+        // Editar y quitar.
+        Assert.True((await Get<ICommandHandler<EditGoalCommand, GoalId>>(sp).HandleAsync(new EditGoalCommand(trip, "Viaje a Japón", 4_000, null, savings))).IsSuccess);
+        Assert.Contains((await goals.ListAsync(today)), g => g.Name == "Viaje a Japón" && g.Target == 4_000m);
+        Assert.True((await Get<ICommandHandler<DeleteGoalCommand, GoalId>>(sp).HandleAsync(new DeleteGoalCommand(trip))).IsSuccess);
+        Assert.DoesNotContain((await goals.ListAsync(today)), g => g.Id == trip);
     }
 
     [RequiresDatabaseFact]
