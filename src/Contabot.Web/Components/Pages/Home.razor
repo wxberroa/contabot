@@ -1,6 +1,7 @@
 @page "/"
 @implements IDisposable
 @inject IFinanceQueries Queries
+@inject IUpcomingQueries Upcoming
 @inject TimeProvider Clock
 @inject AppEvents Events
 @inject IDialogService DialogService
@@ -118,6 +119,35 @@ else
         </section>
     </div>
 
+    @if (_upcoming.Count > 0 || _fixedLeft is not null)
+    {
+        <section class="pane" aria-labelledby="h-up">
+            <div class="pane-h">
+                <span class="lbl" id="h-up">Próximos pagos</span>
+                @if (_fixedLeft is { } left)
+                {
+                    <span class="sub">Fijos que te quedan este mes: <b class="mono">@Fmt.Money(left.Amount, left.Currency)</b> · <a href="recurrentes">Recurrentes</a></span>
+                }
+                else
+                {
+                    <a href="recurrentes">Recurrentes</a>
+                }
+            </div>
+            @if (_upcoming.Count == 0)
+            {
+                <div class="empty">Nada que pagar en los próximos 14 días.</div>
+            }
+            @foreach (var p in _upcoming.Take(6))
+            {
+                <div class="up @(p.IsOverdue ? "late" : null)">
+                    <span class="d">@DueLabel(p)</span>
+                    <span class="n">@p.Name@if (p.Kind == UpcomingKind.Card) { <span class="sub">saldo del último corte</span> }</span>
+                    <span class="m mono">@Fmt.Money(p.Amount, p.Currency)</span>
+                </div>
+            }
+        </section>
+    }
+
     <section class="pane" aria-labelledby="h-tx">
         <div class="pane-h"><span class="lbl" id="h-tx">Últimos movimientos</span><a href="movimientos">Ver todos</a></div>
     </section>
@@ -136,6 +166,17 @@ else
     private string? _currency;
     private IReadOnlyList<AccountDto> _accounts = [];
     private IReadOnlyList<TransactionDto> _recent = [];
+    private IReadOnlyList<UpcomingPayment> _upcoming = [];
+    private FixedLeft? _fixedLeft;
+
+    private string DueLabel(UpcomingPayment p)
+    {
+        var days = p.Date.DayNumber - Today.DayNumber;
+        if (p.IsOverdue) return "Vencida";
+        if (days == 0) return "Hoy";
+        if (days == 1) return "Mañana";
+        return p.Date.ToString("ddd d MMM", System.Globalization.CultureInfo.GetCultureInfo("es-ES"));
+    }
 
     private DateOnly Today => DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
     private string MonthLabel
@@ -163,6 +204,10 @@ else
         _currency = _summary.Currency; // la elección se mantiene al refrescar
         _accounts = await Queries.GetOwnAccountsAsync();
         _recent = await Queries.GetTransactionsAsync(new TransactionFilter(Take: 6, Currency: _currency));
+
+        var plan = await Upcoming.GetAsync(Today, 14);
+        _upcoming = plan.Payments.Where(p => p.Currency == _currency).ToList();
+        _fixedLeft = plan.FixedLeftThisMonth.FirstOrDefault(f => f.Currency == _currency);
     }
 
     private async Task SelectCurrency(string code)

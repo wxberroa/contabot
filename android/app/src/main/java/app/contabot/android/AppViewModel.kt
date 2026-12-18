@@ -9,12 +9,14 @@ import androidx.lifecycle.viewModelScope
 import app.contabot.android.data.Account
 import app.contabot.android.data.Api
 import app.contabot.android.data.Call
+import app.contabot.android.data.Budgets
 import app.contabot.android.data.Category
 import app.contabot.android.data.Fmt
 import app.contabot.android.data.Scope
 import app.contabot.android.data.Stats
 import app.contabot.android.data.Summary
 import app.contabot.android.data.TokenInfo
+import app.contabot.android.data.Upcoming
 import app.contabot.android.data.Tx
 import app.contabot.android.data.TxDraft
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +45,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var categories by mutableStateOf(Res<List<Category>>()); private set
     var summary by mutableStateOf(Res<Summary>()); private set
     var transactions by mutableStateOf(Res<List<Tx>>()); private set
+    var budgets by mutableStateOf(Res<Budgets>()); private set
+    var upcoming by mutableStateOf(Res<Upcoming>()); private set
     var stats by mutableStateOf(Res<Stats>()); private set
     var accountTx by mutableStateOf(Res<List<Tx>>()); private set
 
@@ -78,6 +82,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             token = (info as? Call.Ok)?.value
             (io { api.currencies() } as? Call.Ok)?.let { Fmt.load(it.value) }
             loadAccounts(api); loadCategories(api); loadSummary(api); loadTransactions(api)
+            loadPlanning(api)
         }
     }
 
@@ -86,6 +91,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun loadAccounts(api: Api) { accounts = accounts.copy(loading = true); accounts = result(accounts, io { api.accounts() }) }
     private suspend fun loadCategories(api: Api) { categories = categories.copy(loading = true); categories = result(categories, io { api.categories() }) }
     private suspend fun loadSummary(api: Api) { summary = summary.copy(loading = true); summary = result(summary, io { api.summary(currency = currency) }) }
+    /** Presupuestos y próximos pagos: viven del permiso «Leer el resumen», igual que el resumen. */
+    private suspend fun loadPlanning(api: Api) {
+        budgets = budgets.copy(loading = true); upcoming = upcoming.copy(loading = true)
+        budgets = result(budgets, io { api.budgets(currency = currency ?: summary.data?.currency) })
+        upcoming = result(upcoming, io { api.upcoming(days = 14) })
+    }
+
     private suspend fun loadTransactions(api: Api) {
         transactions = transactions.copy(loading = true)
         transactions = result(transactions, io { api.transactions(search = txSearch, take = PAGE) })
@@ -139,7 +151,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun selectCurrency(code: String) {
         currency = code
         val api = api() ?: return
-        viewModelScope.launch { loadSummary(api); loadStats(api) }
+        viewModelScope.launch { loadSummary(api); loadStats(api); loadPlanning(api) }
     }
 
     fun loadStats(months: Int = statsMonths) {
@@ -192,7 +204,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun reloadAfterChange(api: Api) { loadAccounts(api); loadSummary(api); loadTransactions(api) }
+    private suspend fun reloadAfterChange(api: Api) { loadAccounts(api); loadSummary(api); loadTransactions(api); loadPlanning(api) }
 
     // -- conexión ----------------------------------------------------------------------------------------------------
 
@@ -232,12 +244,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun disconnect() {
         PaymentQueue.get(getApplication()).clearPendingAndReview()
+        AlertLog(getApplication()).clear()
+        AlertsWorker.sync(getApplication(), false)
         store.disconnect()
         connected = false; token = null; tokenInvalid = false; resetData()
     }
 
     private fun resetData() {
-        accounts = Res(); categories = Res(); summary = Res(); transactions = Res(); txMore = false; txSearch = ""; stats = Res(); accountTx = Res(); accountMore = false; currency = null; offline = false
+        accounts = Res(); categories = Res(); summary = Res(); budgets = Res(); upcoming = Res(); transactions = Res(); txMore = false; txSearch = ""; stats = Res(); accountTx = Res(); accountMore = false; currency = null; offline = false
     }
 
     fun setTheme(mode: String) { store.themeMode = mode; themeMode = mode }

@@ -62,6 +62,13 @@ class Api(private val server: String, private val token: String) {
         return get("/api/v1/summary" + if (q.isEmpty()) "" else "?$q") { Summary.from(JSONObject(it)) }
     }
 
+    fun budgets(month: String? = null, currency: String? = null): Call<Budgets> {
+        val q = listOfNotNull(month?.let { "month=$it" }, currency?.let { "currency=$it" }).joinToString("&")
+        return get("/api/v1/budgets" + if (q.isEmpty()) "" else "?$q") { Budgets.from(JSONObject(it)) }
+    }
+
+    fun upcoming(days: Int = 14): Call<Upcoming> = get("/api/v1/upcoming?days=$days") { Upcoming.from(JSONObject(it)) }
+
     fun stats(months: Int, currency: String? = null): Call<Stats> {
         val q = listOfNotNull("months=$months", currency?.let { "currency=$it" }).joinToString("&")
         return get("/api/v1/stats?$q") { Stats.from(JSONObject(it)) }

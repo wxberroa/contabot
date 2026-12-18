@@ -32,6 +32,27 @@ internal static class ApiReportEndpoints
             .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.SummaryRead))
             .WithSummary("Resumen de un mes (por defecto el actual) en una divisa: activos, deudas, patrimonio, ingresos, gastos y gasto por categoría.");
 
+        api.MapGet("/budgets", async (
+                    IBudgetQueries budgets, IFinanceQueries finance, TimeProvider clock, CancellationToken ct, string? month, string? currency) =>
+            {
+                var target = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+                if (!string.IsNullOrWhiteSpace(month) && !TryParseMonth(month, out target))
+                    return ApiEndpoints.Problem(Error.Validation("month debe tener el formato AAAA-MM (por ejemplo 2026-12)."));
+
+                var first = new DateOnly(target.Year, target.Month, 1);
+                // Sin moneda, la misma que elige el resumen (la predeterminada o la más usada).
+                var code = string.IsNullOrWhiteSpace(currency) ? (await finance.GetDashboardAsync(first, null, ct)).Currency : currency;
+                return Results.Ok(ApiBudgets.From(await budgets.GetAsync(first, code, ct)));
+            })
+            .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.SummaryRead))
+            .WithSummary("Presupuestos de un mes (por defecto el actual) en una divisa: límite, gastado y porcentaje por categoría.");
+
+        api.MapGet("/upcoming", async (IUpcomingQueries upcoming, TimeProvider clock, CancellationToken ct, int? days) =>
+                Results.Ok(ApiUpcoming.From(await upcoming.GetAsync(
+                    DateOnly.FromDateTime(clock.GetLocalNow().DateTime), Math.Clamp(days ?? 14, 1, 90), ct))))
+            .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.SummaryRead))
+            .WithSummary("Próximos pagos (1 a 90 días, por defecto 14): recurrentes que tocan y fechas límite de tarjetas con lo que queda por pagar de su corte; más lo fijo que queda este mes.");
+
         return api;
     }
 

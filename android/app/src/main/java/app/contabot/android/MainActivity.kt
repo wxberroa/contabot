@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (vm.connected) { SyncWorker.enqueue(this); SyncWorker.schedulePeriodic(this) }
+        if (vm.connected) { SyncWorker.enqueue(this); SyncWorker.schedulePeriodic(this); AlertsWorker.sync(this, vm.store.alertsEnabled && AlertsWorker.canNotify(this)) }
     }
 
     private fun handleLink(intent: Intent?) {

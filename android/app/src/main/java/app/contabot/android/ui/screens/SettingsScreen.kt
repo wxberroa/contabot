@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.contabot.android.AppViewModel
+import app.contabot.android.AlertsWorker
 import app.contabot.android.PaymentListenerService
 import app.contabot.android.PaymentQueue
 import app.contabot.android.PaymentState
@@ -80,6 +83,11 @@ fun SettingsScreen(vm: AppViewModel, payments: List<QueuedPayment>, onBack: () -
     var pickApps by remember { mutableStateOf(false) }
     var pickAccount by remember { mutableStateOf(false) }
     var confirmDisconnect by remember { mutableStateOf(false) }
+    var alerts by remember { mutableStateOf(store.alertsEnabled && AlertsWorker.canNotify(context)) }
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        alerts = granted; store.alertsEnabled = granted; AlertsWorker.sync(context, granted)
+        if (!granted) vm.message = "Sin el permiso de notificaciones de Android no se pueden mostrar los avisos."
+    }
     val queue = PaymentQueue.get(context)
     val server = store.server ?: ""
 
@@ -138,6 +146,19 @@ fun SettingsScreen(vm: AppViewModel, payments: List<QueuedPayment>, onBack: () -
                         T("Se usa cuando el aviso no indica la tarjeta. Si la indica (••4321), Contabot la busca por sus últimos 4 dígitos.", Type.meta, c.t3, modifier = Modifier.padding(top = 2.dp))
                     }
                     Ico("chevron", c.t3, 18.dp)
+                } }
+            }
+
+            Section("Avisos") {
+                Card { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    T("Presupuestos y pagos", Type.bodyStrong)
+                    T("Una notificación cuando un presupuesto llega al 80 % o al 100 %, y antes de que venza un pago recurrente o la fecha límite de una tarjeta. De 8:00 a 21:00, una sola vez cada aviso.", Type.meta, c.t3)
+                    Segmented(listOf(false to "Desactivados", true to "Activados"), alerts, { want ->
+                        if (!want) { alerts = false; store.alertsEnabled = false; AlertsWorker.sync(context, false) }
+                        else if (AlertsWorker.canNotify(context)) { alerts = true; store.alertsEnabled = true; AlertsWorker.sync(context, true) }
+                        else askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    })
+                    if (!vm.can(Scope.SummaryRead)) Notice("Este token no puede leer el resumen, así que no habrá avisos. Vincula la app otra vez con ese permiso.", Tone.Neutral)
                 } }
             }
 

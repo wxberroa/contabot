@@ -13,11 +13,23 @@ public sealed record ApiAccount(
     decimal Balance, bool IsActive, decimal? CreditLimit, decimal? AvailableCredit, string? Institution = null,
     int? StatementDay = null, int? GraceDays = null, decimal? MonthlyPayment = null, int? TermMonths = null,
     decimal? AnnualRate = null, Guid? InstitutionId = null, DateOnly? OpeningDate = null, decimal OpeningBalance = 0m,
-    string? AccountNumber = null)
+    string? AccountNumber = null, ApiCardStatement? Statement = null)
 {
-    public static ApiAccount From(AccountDto a) =>
+    public static ApiAccount From(AccountDto a, CardStatementDto? statement = null) =>
         new(a.Id.Value, a.Name, a.Kind.ToString(), a.Group.ToString(), a.Currency, a.SignedBalance, a.IsActive, a.CreditLimit, a.AvailableCredit, a.InstitutionName,
-            a.StatementDay, a.GraceDays, a.MonthlyPayment, a.TermMonths, a.AnnualRate, a.InstitutionId?.Value, a.OpeningDate, Math.Abs(a.OpeningBalance), a.AccountNumber);
+            a.StatementDay, a.GraceDays, a.MonthlyPayment, a.TermMonths, a.AnnualRate, a.InstitutionId?.Value, a.OpeningDate, Math.Abs(a.OpeningBalance), a.AccountNumber,
+            statement is null ? null : ApiCardStatement.From(statement));
+}
+
+/// <summary>
+/// Último corte de una tarjeta con día de corte y días para pagar. <c>toPay</c> es lo que falta por pagar de ese corte
+/// (no incluye lo gastado después); <c>overdue</c>, si ya pasó la fecha límite con saldo pendiente.
+/// </summary>
+public sealed record ApiCardStatement(
+    DateOnly StatementDate, DateOnly DueDate, decimal StatementBalance, decimal PaidSince, decimal ToPay, bool Overdue)
+{
+    public static ApiCardStatement From(CardStatementDto s) =>
+        new(s.StatementDate, s.DueDate, s.StatementBalance, s.PaidSince, s.ToPay, s.IsOverdue);
 }
 
 public sealed record ApiCategory(Guid Id, string Name, string? Color)
@@ -93,7 +105,7 @@ public sealed record ApiSummary(
     public static ApiSummary From(DashboardSummary d, DateOnly month) =>
         new($"{month.Year:0000}-{month.Month:00}", d.Currency, d.Assets, d.Debts, d.NetWorth,
             d.MonthIncome, d.MonthExpenses, d.MonthIncome - d.MonthExpenses,
-            d.SpendingByCategory, d.Liabilities.Select(ApiAccount.From).ToList(), d.CurrenciesInUse);
+            d.SpendingByCategory, d.Liabilities.Select(a => ApiAccount.From(a)).ToList(), d.CurrenciesInUse);
 }
 
 /// <summary>Moneda activa con su símbolo y decimales, para que un cliente formatee igual que la web.</summary>
@@ -104,3 +116,38 @@ public sealed record ApiCurrency(string Code, string Name, string Symbol, int De
 
 /// <summary>Qué token está usando el cliente: su nombre y los permisos que tiene HOY (ya recortados al rol de su dueño).</summary>
 public sealed record ApiTokenInfo(string Name, IReadOnlyList<string> Scopes);
+
+/// <param name="Percent">Porcentaje del límite ya gastado (puede pasar de 100).</param>
+public sealed record ApiBudgetLine(Guid CategoryId, string Category, decimal Limit, decimal Spent, decimal Remaining, decimal Percent)
+{
+    public static ApiBudgetLine From(BudgetLine b) =>
+        new(b.CategoryId.Value, b.Category, b.Limit, b.Spent, b.Remaining, b.Limit > 0 ? Math.Round(b.Spent * 100 / b.Limit, 1) : 0m);
+}
+
+public sealed record ApiUnbudgeted(Guid CategoryId, string Category, decimal Spent);
+
+/// <summary>Presupuestos de un mes en una divisa, con lo gastado de cada categoría, y el gasto de las categorías sin presupuesto.</summary>
+public sealed record ApiBudgets(string Month, string Currency, IReadOnlyList<ApiBudgetLine> Budgets, IReadOnlyList<ApiUnbudgeted> Unbudgeted)
+{
+    public static ApiBudgets From(BudgetOverview o) =>
+        new($"{o.Month.Year:0000}-{o.Month.Month:00}", o.Currency, o.Budgets.Select(ApiBudgetLine.From).ToList(),
+            o.Unbudgeted.Select(u => new ApiUnbudgeted(u.CategoryId.Value, u.Category, u.Spent)).ToList());
+}
+
+/// <param name="Kind">recurring (un recurrente que toca) o card (fecha límite de una tarjeta, con lo que queda por pagar de su corte).</param>
+/// <param name="Overdue">Solo tarjetas: la fecha límite ya pasó y sigue habiendo saldo del corte sin pagar.</param>
+public sealed record ApiUpcomingPayment(DateOnly Date, string Name, decimal Amount, string Currency, string Kind, string? Account, bool Overdue)
+{
+    public static ApiUpcomingPayment From(UpcomingPayment p) =>
+        new(p.Date, p.Name, p.Amount, p.Currency, p.Kind == UpcomingKind.Card ? "card" : "recurring", p.Account, p.IsOverdue);
+}
+
+public sealed record ApiFixedLeft(string Currency, decimal Amount, int Count);
+
+/// <summary>Pagos de hoy a los próximos días y lo que falta por salir este mes por recurrentes (por divisa).</summary>
+public sealed record ApiUpcoming(DateOnly Start, DateOnly End, IReadOnlyList<ApiUpcomingPayment> Payments, IReadOnlyList<ApiFixedLeft> FixedLeftThisMonth)
+{
+    public static ApiUpcoming From(UpcomingOverview o) =>
+        new(o.From, o.To, o.Payments.Select(ApiUpcomingPayment.From).ToList(),
+            o.FixedLeftThisMonth.Select(f => new ApiFixedLeft(f.Currency, f.Amount, f.Count)).ToList());
+}

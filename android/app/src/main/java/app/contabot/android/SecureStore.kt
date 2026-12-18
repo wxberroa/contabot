@@ -44,6 +44,11 @@ class SecureStore(context: Context) {
         get() = prefs.getString(KEY_THEME, null) ?: "system"
         set(value) { prefs.edit().putString(KEY_THEME, value).apply() }
 
+    /** Avisos propios del móvil: presupuestos al 80/100 % y pagos próximos. Apagado hasta que la persona lo active (pide permiso de notificaciones). */
+    var alertsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_ALERTS, false)
+        set(value) { prefs.edit().putBoolean(KEY_ALERTS, value).apply() }
+
     /** Aplicaciones cuyas notificaciones se leen. Por defecto, solo Google Wallet. */
     var watchedPackages: Set<String>
         get() = prefs.getStringSet(KEY_PACKAGES, null) ?: setOf(GOOGLE_WALLET)
@@ -88,5 +93,6 @@ class SecureStore(context: Context) {
         private const val KEY_ACCOUNT_NAME = "default_account_name"
         private const val KEY_PACKAGES = "watched_packages"
         private const val KEY_THEME = "theme_mode"
+        private const val KEY_ALERTS = "alerts_enabled"
     }
 }
