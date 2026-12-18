@@ -1,0 +1,135 @@
+@page "/metas"
+@implements IDisposable
+@using Contabot.Application.Goals
+@inject UserSession Session
+@inject IGoalQueries Queries
+@inject ICommandHandler<DeleteGoalCommand, GoalId> Delete
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject TimeProvider Clock
+@inject AppEvents Events
+
+<PageTitle>Metas · Contabot</PageTitle>
+
+<div class="ph">
+    <h1>Metas de ahorro</h1>
+    <div class="tools">
+        @if (Session.CanWrite)
+        {
+            <button class="btn" type="button" @onclick="() => OpenDialog(null)"><Ico Name="plus" Size="16" /> Nueva meta</button>
+        }
+    </div>
+</div>
+
+<PlanTabs />
+
+@if (_goals is null)
+{
+    <Skeleton />
+}
+else if (_goals.Count == 0)
+{
+    <div class="empty edge">
+        Aún no hay metas. Pon un monto, una fecha y una cuenta de ahorro, y verás cuánto apartar cada mes para llegar.
+        @if (Session.CanWrite)
+        {
+            <div><button class="btn" type="button" @onclick="() => OpenDialog(null)"><Ico Name="plus" Size="16" /> Crear la primera</button></div>
+        }
+    </div>
+}
+else
+{
+    <div class="goals">
+        @foreach (var g in _goals)
+        {
+            var goal = g;
+            <article class="goal @(goal.IsComplete ? "done" : null) @(goal.IsLate ? "late" : null)" aria-label="@goal.Name">
+                <header>
+                    <h2>@goal.Name</h2>
+                    <span class="pct mono">@goal.Percent%</span>
+                </header>
+                <div class="amts">
+                    <span class="mono big">@Fmt.Money(goal.Saved, goal.Currency)</span>
+                    <span class="sub">de <span class="mono">@Fmt.Money(goal.Target, goal.Currency)</span></span>
+                </div>
+                <span class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@goal.Percent" aria-label="Avance de @goal.Name">
+                    <i style="width:@goal.Percent.ToString(System.Globalization.CultureInfo.InvariantCulture)%"></i>
+                </span>
+                <p class="status">@Status(goal)</p>
+                <footer>
+                    @if (Session.CanWrite)
+                    {
+                        @if (!goal.IsLinked)
+                        {
+                            <button class="btn btn-sm" type="button" @onclick="() => Contribute(goal)">Aportar / retirar</button>
+                        }
+                        <button class="btn btn-sm text" type="button" @onclick="() => OpenDialog(goal)">Editar</button>
+                        <button class="btn btn-sm text danger" type="button" @onclick="() => Remove(goal)">Quitar</button>
+                    }
+                </footer>
+            </article>
+        }
+    </div>
+}
+
+@code {
+    private IReadOnlyList<GoalDto>? _goals;
+
+    private DateOnly Today => DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Events.DataChanged += OnDataChanged;
+        await Load();
+    }
+
+    private async Task Load() => _goals = await Queries.ListAsync(Today);
+
+    private string Status(GoalDto g)
+    {
+        var es = System.Globalization.CultureInfo.GetCultureInfo("es-ES");
+        if (g.IsComplete) return "¡Meta cumplida!";
+        var parts = new List<string> { $"Faltan {Fmt.Money(g.Remaining, g.Currency)}" };
+        if (g.TargetDate is { } date)
+        {
+            if (g.IsLate) parts.Add($"la fecha ({date.ToString("d MMM yyyy", es)}) ya pasó");
+            else
+            {
+                parts.Add($"para el {date.ToString("d MMM yyyy", es)}");
+                if (g.MonthlyNeeded is { } m) parts.Add($"aparta {Fmt.Money(m, g.Currency)} al mes durante {g.MonthsLeft} {(g.MonthsLeft == 1 ? "mes" : "meses")}");
+            }
+        }
+        if (g.AccountName is { } account) parts.Add($"medida con «{account}»");
+        return string.Join(" · ", parts);
+    }
+
+    private async Task OpenDialog(GoalDto? goal)
+    {
+        var parameters = new DialogParameters<GoalDialog> { { x => x.Goal, goal } };
+        var dialog = await DialogService.ShowAsync<GoalDialog>(goal is null ? "Nueva meta" : "Editar meta", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
+        if (await dialog.Result is { Canceled: false }) Events.NotifyDataChanged();
+    }
+
+    private async Task Contribute(GoalDto goal)
+    {
+        var parameters = new DialogParameters<GoalContributeDialog> { { x => x.Goal, goal } };
+        var dialog = await DialogService.ShowAsync<GoalContributeDialog>("Aportar a la meta", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
+        if (await dialog.Result is { Canceled: false }) Events.NotifyDataChanged();
+    }
+
+    private async Task Remove(GoalDto goal)
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync("Quitar meta",
+            $"¿Quitar la meta «{goal.Name}»? Tu dinero y tus cuentas no se tocan.", yesText: "Quitar", cancelText: "Cancelar");
+        if (confirmed != true) return;
+
+        var result = await Delete.HandleAsync(new DeleteGoalCommand(goal.Id));
+        if (result.IsFailure) Snackbar.Add(result.Error!.Message, Severity.Error);
+        else Events.NotifyDataChanged();
+    }
+
+    private void OnDataChanged() => _ = InvokeAsync(async () => { await Load(); StateHasChanged(); });
+    public void Dispose() => Events.DataChanged -= OnDataChanged;
+}

@@ -19,6 +19,8 @@ public enum ChannelKind
     Telegram = 2,
     /// <summary>POST con un JSON a la URL que indiques (n8n, Home Assistant, ntfy, Discord…).</summary>
     Webhook = 3,
+    /// <summary>La app de Android, por una conexión en tiempo real (SignalR) con este servidor. Sin ajustes.</summary>
+    App = 4,
 }
 
 /// <summary>Un campo de configuración de un canal. Los secretos nunca se devuelven a la pantalla.</summary>

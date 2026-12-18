@@ -1,0 +1,22 @@
+@* Enlace de la barra lateral a «Planificar»: se ve activo en cualquiera de sus páginas (presupuestos, flujo, metas, reglas). *@
+@implements IDisposable
+@inject NavigationManager Navigation
+
+<a class="nv @(IsActive ? "on" : null)" href="presupuestos" title="Planificar" aria-label="Planificar" aria-current="@(IsActive ? "page" : null)"><Ico Name="target" /></a>
+
+@code {
+    private static readonly string[] Pages = ["presupuestos", "flujo", "metas", "reglas"];
+
+    private bool IsActive
+    {
+        get
+        {
+            var path = new Uri(Navigation.Uri).AbsolutePath.Trim('/');
+            return Pages.Any(p => path.Equals(p, StringComparison.OrdinalIgnoreCase) || path.StartsWith(p + "/", StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) => InvokeAsync(StateHasChanged);
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+}

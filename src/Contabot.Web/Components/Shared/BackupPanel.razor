@@ -1,0 +1,86 @@
+@* Respaldo completo y restauración. Solo administradores: el archivo incluye usuarios, tokens y secretos (va cifrado). *@
+@using Contabot.Application.Respaldo
+@inject ICommandHandler<RestoreBackupCommand, RestoreSummary> Restore
+@inject ICurrencyQueries Currencies
+@inject NavigationManager Navigation
+@inject UserSession Session
+@inject AppEvents Events
+
+@if (Session.IsAdmin)
+{
+    <section class="box flat" aria-labelledby="h-backup">
+        <h2 id="h-backup">Respaldo completo</h2>
+        <p class="muted lead">
+            Todo en un solo archivo: cuentas, movimientos, recurrentes, presupuestos, metas, reglas, monedas, entidades, comprobantes,
+            notificaciones (con sus claves), usuarios con sus contraseñas, roles y tokens de API. Va cifrado con una contraseña que eliges tú;
+            sin ella nadie puede leerlo, y tampoco yo podría recuperarlo.
+        </p>
+        <form method="post" action="exportar/respaldo" class="backup-form">
+            <AntiforgeryToken />
+            <div class="field">
+                <label for="bk-pass">Contraseña del respaldo (mínimo 10 caracteres)</label>
+                <input id="bk-pass" class="in" type="password" name="passphrase" minlength="10" required autocomplete="new-password" />
+            </div>
+            <button class="btn" type="submit"><Ico Name="upload" Size="16" /> Descargar respaldo</button>
+        </form>
+    </section>
+
+    <section class="box flat" aria-labelledby="h-restore">
+        <h2 id="h-restore">Restaurar un respaldo</h2>
+        <div class="note gap">
+            Restaurar <b>reemplaza todo</b> lo que hay en esta instalación (también los usuarios: entrarás con los del respaldo).
+            Sirve un respaldo de esta versión o de una anterior (lo nuevo toma sus valores por defecto); uno de una versión más nueva no. Si algo falla, no se cambia nada.
+        </div>
+        <label class="btn ghost pick" for="bk-file">
+            <Ico Name="upload" Size="16" /> @(_fileName ?? "Elegir archivo .ctbk")
+            <InputFile id="bk-file" OnChange="OnPicked" accept=".ctbk" disabled="@_busy" />
+        </label>
+        <div class="field">
+            <label for="rs-pass">Contraseña del respaldo</label>
+            <input id="rs-pass" class="in" type="password" autocomplete="off" @bind="_pass" @bind:event="oninput" />
+        </div>
+        <div class="field">
+            <label for="rs-ok">Escribe RESTAURAR para confirmar</label>
+            <input id="rs-ok" class="in" autocomplete="off" @bind="_confirm" @bind:event="oninput" />
+        </div>
+        @if (_error is not null) { <div class="note warn" role="alert">@_error</div> }
+        <button class="btn danger" type="button" disabled="@(!CanRestore)" @onclick="DoRestore">@(_busy ? "Restaurando…" : "Restaurar y reemplazar todo")</button>
+    </section>
+}
+
+@code {
+    private const long MaxBytes = 512L * 1024 * 1024;
+    private byte[]? _file;
+    private string? _fileName, _error;
+    private string _pass = string.Empty, _confirm = string.Empty;
+    private bool _busy;
+
+    private bool CanRestore => !_busy && _file is not null && _pass.Length > 0 && _confirm.Trim() == "RESTAURAR";
+
+    protected override Task OnInitializedAsync() => Session.LoadAsync();
+
+    private async Task OnPicked(InputFileChangeEventArgs e)
+    {
+        _error = null; _file = null; _fileName = null;
+        try
+        {
+            await using var stream = e.File.OpenReadStream(MaxBytes);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            _file = ms.ToArray();
+            _fileName = e.File.Name;
+        }
+        catch (IOException) { _error = "El archivo es demasiado grande."; }
+    }
+
+    private async Task DoRestore()
+    {
+        _busy = true; _error = null;
+        var result = await Restore.HandleAsync(new RestoreBackupCommand(_file!, _pass));
+        _busy = false;
+        if (result.IsFailure) { _error = result.Error!.Message; return; }
+
+        Fmt.Load(await Currencies.ListAsync());  // símbolos y decimales de las monedas restauradas
+        Navigation.NavigateTo("login", forceLoad: true); // las sesiones de antes ya no valen: se entra con los usuarios del respaldo
+    }
+}

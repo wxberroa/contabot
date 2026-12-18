@@ -1,0 +1,53 @@
+@* Anotar un aporte o una retirada en una meta manual. *@
+@using Contabot.Application.Goals
+@inject ICommandHandler<ContributeGoalCommand, GoalId> Contribute
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <div class="rcpt-head"><span>@Goal.Name</span><span class="sub inline">@Fmt.Money(Goal.Saved, Goal.Currency) de @Fmt.Money(Goal.Target, Goal.Currency)</span></div>
+        <div class="chips" role="group" aria-label="Tipo">
+            <button type="button" class="chip @(!_withdraw ? "on" : null)" aria-pressed="@(!_withdraw)" @onclick="() => _withdraw = false">Aportar</button>
+            <button type="button" class="chip @(_withdraw ? "on" : null)" aria-pressed="@_withdraw" @onclick="() => _withdraw = true">Retirar</button>
+        </div>
+        <div class="field">
+            <label for="gc-amt">Importe (@Fmt.Symbol(Goal.Currency))</label>
+            <input id="gc-amt" class="in mono" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" autofocus
+                   @bind="_text" @bind:event="oninput" @onkeydown="OnKey" />
+        </div>
+        <div class="note">Esto solo anota el avance de la meta: no mueve dinero entre tus cuentas.</div>
+    </DialogContent>
+    <DialogActions>
+        <div class="dlg-actions">
+            <button class="btn ghost" type="button" @onclick="() => Dialog.Cancel()">Cancelar</button>
+            <button class="btn" type="button" @onclick="Save" disabled="@_saving">@(_withdraw ? "Retirar" : "Aportar")</button>
+        </div>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public GoalDto Goal { get; set; } = default!;
+
+    private string? _text;
+    private bool _withdraw, _saving;
+
+    private async Task OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await Save();
+    }
+
+    private async Task Save()
+    {
+        if (_saving) return;
+        if (!Fmt.TryParseAmount(_text, out var amount) || amount <= 0) { Snackbar.Add("Indica un importe mayor que cero.", Severity.Warning); return; }
+
+        _saving = true;
+        var result = await Contribute.HandleAsync(new ContributeGoalCommand(Goal.Id, _withdraw ? -amount : amount));
+        _saving = false;
+
+        if (result.IsFailure) { Snackbar.Add(result.Error!.Message, Severity.Error); return; }
+        Snackbar.Add(_withdraw ? "Retirada anotada." : "Aporte anotado.", Severity.Success);
+        Dialog.Close(DialogResult.Ok(true));
+    }
+}

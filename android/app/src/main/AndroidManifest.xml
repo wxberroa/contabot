@@ -3,6 +3,12 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Android 13+: los avisos de presupuestos y pagos (opcionales; se piden al activarlos en Ajustes). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Avisos en tiempo real: un servicio en primer plano (con su aviso fijo y discreto) mantiene la conexión con tu servidor. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Solo Android 8 y 9: guardar descargas (recibos) en la carpeta Descargas. -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 
@@ -39,6 +45,24 @@
                 <data android:scheme="contabot" android:host="connect" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".LiveService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Conexión permanente con el servidor propio del usuario para entregar sus avisos financieros al instante, sin servicios de terceros." />
+        </service>
+
+        <receiver android:name=".LiveBootReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver android:name=".SnoozeReceiver" android:exported="false" />
 
         <service
             android:name=".PaymentListenerService"

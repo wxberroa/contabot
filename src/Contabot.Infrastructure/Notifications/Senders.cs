@@ -15,7 +15,7 @@ namespace Contabot.Infrastructure.Notifications;
 /// Envía por el canal que corresponda. Nunca lanza: cualquier fallo vuelve como <see cref="SendOutcome"/> con un motivo
 /// legible. Los mensajes de error no incluyen URLs ni secretos (la URL de Telegram contiene el token del bot).
 /// </summary>
-internal sealed class NotificationSender : INotificationSender
+internal sealed class NotificationSender(IAppPush? appPush = null) : INotificationSender
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(20);
 
@@ -35,6 +35,7 @@ internal sealed class NotificationSender : INotificationSender
                 ChannelKind.Smtp or ChannelKind.SmtpRelay => await SendMailAsync(kind, settings, message, ct),
                 ChannelKind.Telegram => await SendTelegramAsync(settings, message, ct),
                 ChannelKind.Webhook => await SendWebhookAsync(settings, message, ct),
+                ChannelKind.App => appPush is null ? SendOutcome.Fail("La conexión con la app no está disponible.") : await appPush.PublishAsync(message, ct),
                 _ => SendOutcome.Fail("Tipo de canal no soportado."),
             };
         }

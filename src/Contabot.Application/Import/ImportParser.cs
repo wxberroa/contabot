@@ -10,6 +10,8 @@ public enum ImportFormat
     Firefly,
     /// <summary>CSV de un banco o una hoja de cálculo: fecha, descripción e importe (negativo = gasto) sobre una cuenta elegida.</summary>
     Generic,
+    /// <summary>Extracto OFX/QFX descargado del banco, sobre una cuenta elegida.</summary>
+    Ofx,
 }
 
 public enum ImportKind
@@ -36,6 +38,8 @@ public static class ImportParser
 
     public static ParsedImport Parse(string csv, ImportFormat format, string? genericAccountName = null)
     {
+        if (format == ImportFormat.Ofx) return OfxParser.Parse(csv, genericAccountName);
+
         var table = Csv.Parse(csv);
         if (table.Count < 2) return new ParsedImport([], [new ImportError(1, "El archivo no tiene filas de datos.")], 0);
         if (table.Count - 1 > MaxRows)

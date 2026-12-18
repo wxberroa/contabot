@@ -64,3 +64,12 @@ internal sealed class BudgetQueries(ContabotDbContext db) : IBudgetQueries
             .Select(a => a.Currency).Distinct().ToListAsync(ct))
         .Select(c => c.Code).Order().ToList();
 }
+
+internal sealed class CategoryRuleQueries(ContabotDbContext db) : ICategoryRuleQueries
+{
+    public async Task<IReadOnlyList<RuleDto>> ListAsync(CancellationToken ct = default) =>
+        await (from r in db.CategoryRules.AsNoTracking()
+               join c in db.Categories on r.CategoryId equals c.Id
+               orderby c.Name, r.Pattern
+               select new RuleDto(r.Id, r.Pattern, c.Id, c.Name)).ToListAsync(ct);
+}

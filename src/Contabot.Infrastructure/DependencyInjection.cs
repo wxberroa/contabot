@@ -4,6 +4,7 @@ using Contabot.Application.Users;
 using Contabot.Domain;
 using Contabot.Domain.Accounts;
 using Contabot.Domain.Budgets;
+using Contabot.Domain.Goals;
 using Contabot.Domain.Categories;
 using Contabot.Domain.Currencies;
 using Contabot.Domain.Institutions;
@@ -43,8 +44,12 @@ public static class DependencyInjection
         services.AddScoped<IFinancialInstitutionRepository, FinancialInstitutionRepository>();
         services.AddScoped<IRecurringTransactionRepository, RecurringTransactionRepository>();
         services.AddScoped<IBudgetRepository, BudgetRepository>();
+        services.AddScoped<IGoalRepository, GoalRepository>();
+        services.AddScoped<ICategoryRuleRepository, CategoryRuleRepository>();
+        services.AddScoped<ICategoryRuleQueries, CategoryRuleQueries>();
         services.AddScoped<IRecurringQueries, RecurringQueries>();
         services.AddScoped<IBudgetQueries, BudgetQueries>();
+        services.AddScoped<IGoalQueries, GoalQueries>();
         services.AddScoped<IStatsQueries, StatsQueries>();
         services.AddScoped<IInstitutionQueries, InstitutionQueries>();
         services.AddScoped<IFinanceQueries, FinanceQueries>();
@@ -57,6 +62,7 @@ public static class DependencyInjection
         services.AddSingleton<INotificationSender, NotificationSender>();
         services.AddScoped<IIdempotencyStore, IdempotencyStore>();
         services.AddScoped<IOnboarding, OnboardingService>();
+        services.AddScoped<Contabot.Application.Respaldo.IBackupStore, BackupStore>();
         return services;
     }
 

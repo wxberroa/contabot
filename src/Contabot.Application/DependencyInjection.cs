@@ -26,6 +26,10 @@ public static class DependencyInjection
 
         services.AddScoped<Notifications.INotifier, Notifications.Notifier>();
         services.AddScoped<Notifications.PaymentSchedule>();
+        services.AddScoped<Queries.IUpcomingQueries, Planning.UpcomingQueries>();
+        services.AddScoped<Queries.ICashFlowQueries, Planning.CashFlowQueries>();
+        services.AddScoped<Queries.IRecurringSuggestions, Planning.RecurringSuggestions>();
+        services.AddScoped<Categories.CategoryResolver>();
         return services;
     }
 

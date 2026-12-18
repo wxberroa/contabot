@@ -53,13 +53,28 @@ else
                 </div>
                 @if (a.StatementDay is { } cut)
                 {
-                    <div class="fact"><span class="lbl">Último corte</span><span class="v">@Date(CardCycle.LastStatement(cut, Today))</span><span class="sub">Cada día @cut</span></div>
-                    @if (a.GraceDays is { } grace)
+                    var due = a.GraceDays is { } grace ? CardCycle.NextDueDate(cut, grace, Today) : (DateOnly?)null;
+                    @if (_statement is { } st)
                     {
-                        var due = CardCycle.NextDueDate(cut, grace, Today);
-                        var days = due.DayNumber - Today.DayNumber;
-                        <div class="fact"><span class="lbl">Fecha límite de pago</span><span class="v">@Date(due)</span>
-                            <span class="sub @(debt > 0 && days <= 5 ? "bad" : null)">@(debt == 0 ? "Sin deuda pendiente" : days == 0 ? "Vence hoy" : days == 1 ? "Vence mañana" : $"Faltan {days} días")</span></div>
+                        // Lo que el banco cobra en la fecha límite es el saldo del último corte, no toda la deuda: lo gastado después es del ciclo siguiente.
+                        var late = Today.DayNumber - st.DueDate.DayNumber;
+                        var days = due is { } d ? d.DayNumber - Today.DayNumber : 0;
+                        <div class="fact"><span class="lbl">Saldo del corte</span><span class="v mono">@Fmt.Money(st.StatementBalance, a.Currency)</span>
+                            <span class="sub">Corte del @Date(st.StatementDate) · cada día @cut</span></div>
+                        <div class="fact"><span class="lbl">Abonado desde el corte</span><span class="v mono pos-v">@Fmt.Money(st.PaidSince, a.Currency)</span>
+                            <span class="sub">Pagos y devoluciones</span></div>
+                        <div class="fact"><span class="lbl">Por pagar del corte</span><span class="v mono @(st.ToPay > 0 ? "neg" : null)">@Fmt.Money(st.ToPay, a.Currency)</span>
+                            <span class="sub @(st.IsOverdue ? "bad" : null)">@(st.ToPay == 0 ? "Al día: el corte está pagado" : st.IsOverdue ? $"Venció hace {late} {(late == 1 ? "día" : "días")}" : null)</span></div>
+                        <div class="fact"><span class="lbl">Fecha límite de pago</span><span class="v">@Date(st.ToPay > 0 ? st.DueDate : due ?? st.DueDate)</span>
+                            <span class="sub @(st.ToPay > 0 && days <= 5 ? "bad" : null)">@(st.ToPay > 0 ? (st.IsOverdue ? "Págala cuanto antes" : st.DueDate == Today ? "Vence hoy" : $"Faltan {(st.DueDate.DayNumber - Today.DayNumber)} días") : "Siguiente fecha límite")</span></div>
+                    }
+                    else
+                    {
+                        <div class="fact"><span class="lbl">Último corte</span><span class="v">@Date(CardCycle.LastStatement(cut, Today))</span><span class="sub">Cada día @cut</span></div>
+                        @if (due is { } d2)
+                        {
+                            <div class="fact"><span class="lbl">Fecha límite de pago</span><span class="v">@Date(d2)</span></div>
+                        }
                     }
                 }
                 else
@@ -70,13 +85,19 @@ else
             else if (a.Kind is AccountKind.Loan or AccountKind.Mortgage)
             {
                 var paid = AccountRows.PaidPercent(a);
+                var principal = a.LoanOriginalPrincipal ?? Math.Abs(a.OpeningBalance);
                 <div class="fact"><span class="lbl">Deuda actual</span><span class="v mono neg">@Fmt.Money(debt, a.Currency)</span></div>
-                <div class="fact"><span class="lbl">Cuota mensual</span><span class="v mono">@(a.MonthlyPayment is { } fee ? Fmt.Money(fee, a.Currency) : "—")</span></div>
-                <div class="fact"><span class="lbl">Plazo</span><span class="v">@(a.TermMonths is { } m ? $"{m} cuotas" : "—")</span></div>
+                <div class="fact"><span class="lbl">Cuota mensual</span><span class="v mono">@(a.MonthlyPayment is { } fee ? Fmt.Money(fee, a.Currency) : "—")</span>
+                    @if (a.LoanPaymentDay is { } payDay) { <span class="sub">Cada día @payDay</span> }</div>
+                <div class="fact"><span class="lbl">Plazo</span><span class="v">@(a.TermMonths is { } m ? $"{m} cuotas" : "—")</span>
+                    @if (a.LoanStartDate is { } started && a.TermMonths is { } months)
+                    {
+                        <span class="sub">@Date(started) → @Date(LoanSchedule.InstallmentDate(started, a.LoanPaymentDay, months))</span>
+                    }</div>
                 <div class="fact"><span class="lbl">Interés anual</span><span class="v mono">@(a.AnnualRate is { } r ? $"{r:0.##} %" : "—")</span></div>
                 @if (paid is { } pp)
                 {
-                    <div class="fact wide"><span class="lbl">Pagado</span><span class="v mono">@pp% <span class="sub inline">@Fmt.Money(Math.Abs(a.OpeningBalance) - debt, a.Currency) de @Fmt.Money(Math.Abs(a.OpeningBalance), a.Currency)</span></span>
+                    <div class="fact wide"><span class="lbl">Pagado</span><span class="v mono">@pp% <span class="sub inline">@Fmt.Money(principal - debt, a.Currency) de @Fmt.Money(principal, a.Currency)</span></span>
                         <span class="usage paid-bar" role="img" aria-label="@pp% pagado"><i style="width:@(pp.ToString(System.Globalization.CultureInfo.InvariantCulture))%"></i></span></div>
                 }
             }
@@ -95,6 +116,11 @@ else
             }
         </div>
     </div>
+
+    @if (a.Kind is AccountKind.Loan or AccountKind.Mortgage)
+    {
+        <LoanPanel A="a" Today="Today" />
+    }
 
     <div class="ph sub-h"><h2>Historial</h2></div>
     <div class="chips" role="group" aria-label="Filtrar historial">
@@ -127,6 +153,7 @@ else
     private bool _loaded;
     private Hist _filter = Hist.All;
     private decimal _in, _out;
+    private CardStatementDto? _statement;
 
     private DateOnly Today => DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
 
@@ -160,6 +187,9 @@ else
             _all = await Queries.GetTransactionsAsync(new TransactionFilter(AccountId: _account.Id, Take: 500));
             _in = _all.Where(t => !IsOut(t)).Sum(t => t.Amount);
             _out = _all.Where(IsOut).Sum(t => t.Amount);
+            _statement = _account.Kind == AccountKind.CreditCard
+                ? (await Queries.GetCardStatementsAsync(Today)).FirstOrDefault(c => c.AccountId.Value == Id)
+                : null;
         }
         _loaded = true;
     }

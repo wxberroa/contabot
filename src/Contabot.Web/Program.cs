@@ -115,6 +115,10 @@ builder.Services.AddSingleton<OnboardingGate>();
 // Tras cambiar el rol de alguien o su contraseña, su sesión se invalida en como mucho un minuto.
 builder.Services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.FromMinutes(1));
 builder.Services.AddScoped<Contabot.Application.Notifications.ISecretProtector, DataProtectionSecretProtector>();
+// Avisos en tiempo real hacia la app de Android (canal «App Android»), por SignalR en /api/v1/live.
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<Contabot.Web.Api.AppPush>();
+builder.Services.AddSingleton<Contabot.Application.Notifications.IAppPush>(sp => sp.GetRequiredService<Contabot.Web.Api.AppPush>());
 builder.Services.AddHostedService<RecurringWorker>();
 builder.Services.AddHostedService<PaymentReminderWorker>();
 
@@ -161,7 +165,9 @@ app.UseAntiforgery();
 
 app.MapStaticAssets().AllowAnonymous();
 app.MapContabotApi();
+app.MapHub<Contabot.Web.Api.LiveHub>("/api/v1/live");
 app.MapReceiptFiles();
+app.MapExports();
 app.MapOpenApi("/api/openapi.json"); // requiere sesión de usuario (política por defecto)
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 

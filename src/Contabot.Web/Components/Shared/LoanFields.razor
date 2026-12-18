@@ -1,0 +1,104 @@
+@* Datos de un préstamo o hipoteca: monto original, inicio, plazo/fin, interés, cuota y día de pago. Lo usan «Nueva cuenta» y «Editar». *@
+<div class="field">
+    <label for="@($"{Prefix}-prin")">Monto original del préstamo</label>
+    <input id="@($"{Prefix}-prin")" class="in" type="text" inputmode="decimal" autocomplete="off" placeholder="Lo que te prestaron al principio"
+           @bind="Form.PrincipalText" @bind:event="oninput" />
+    <span class="sub hint">No es lo que debes hoy (eso va arriba): es el capital con el que empezó el préstamo.</span>
+</div>
+<div class="field">
+    <label for="@($"{Prefix}-start")">Fecha de inicio</label>
+    <input id="@($"{Prefix}-start")" class="in" type="date" value="@Form.Start?.ToString("yyyy-MM-dd")" @onchange="OnStart" />
+</div>
+<div class="field">
+    <label for="@($"{Prefix}-term")">Plazo (meses)</label>
+    <input id="@($"{Prefix}-term")" class="in" type="number" min="1" max="@LoanTerms.MaxTermMonths" value="@Form.TermMonths" @onchange="OnTerm" />
+</div>
+<div class="field">
+    <label for="@($"{Prefix}-end")">Fecha de finalización</label>
+    <input id="@($"{Prefix}-end")" class="in" type="date" value="@Form.End?.ToString("yyyy-MM-dd")" @onchange="OnEnd" disabled="@(Form.Start is null)" />
+    <span class="sub hint">@(Form.Start is null ? "Pon la fecha de inicio y el plazo, o la fecha de fin, y la otra se calcula." : "Cambia el plazo o esta fecha: la otra se ajusta sola.")</span>
+</div>
+<div class="field">
+    <label for="@($"{Prefix}-rate")">Interés anual %</label>
+    <input id="@($"{Prefix}-rate")" class="in" type="text" inputmode="decimal" autocomplete="off" @bind="Form.RateText" @bind:event="oninput" />
+</div>
+<div class="field">
+    <label for="@($"{Prefix}-fee")">Cuota mensual</label>
+    <input id="@($"{Prefix}-fee")" class="in" type="text" inputmode="decimal" autocomplete="off" @bind="Form.FeeText" @bind:event="oninput" />
+    @if (Form.SuggestedFee() is { } suggested)
+    {
+        <span class="sub hint">Con esos datos la cuota sería de @Fmt.Money(suggested, Currency).
+            <button class="btn btn-sm text" type="button" @onclick="UseSuggested">Usar</button></span>
+    }
+</div>
+<div class="field">
+    <label for="@($"{Prefix}-day")">Día de pago (1-31)</label>
+    <input id="@($"{Prefix}-day")" class="in" type="number" min="1" max="31" placeholder="@(Form.Start?.Day.ToString() ?? "")" @bind="Form.PaymentDay" @bind:event="oninput" />
+    <span class="sub hint">Opcional. Sin él se usa el día de la fecha de inicio.</span>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public LoanForm Form { get; set; } = default!;
+    [Parameter, EditorRequired] public string Prefix { get; set; } = "l";
+    [Parameter, EditorRequired] public string Currency { get; set; } = "EUR";
+
+    private void OnStart(ChangeEventArgs e)
+    {
+        Form.Start = DateOnly.TryParse(e.Value?.ToString(), out var d) ? d : null;
+        Form.SyncEndFromTerm();
+    }
+
+    private void OnTerm(ChangeEventArgs e)
+    {
+        Form.TermMonths = int.TryParse(e.Value?.ToString(), out var n) && n > 0 ? n : null;
+        Form.SyncEndFromTerm();
+    }
+
+    private void OnEnd(ChangeEventArgs e)
+    {
+        Form.End = DateOnly.TryParse(e.Value?.ToString(), out var d) ? d : null;
+        Form.SyncTermFromEnd();
+    }
+
+    private void UseSuggested()
+    {
+        if (Form.SuggestedFee() is { } fee) Form.FeeText = fee.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("es-ES"));
+    }
+
+    /// <summary>Estado del formulario de préstamo; el plazo y la fecha de fin se mantienen sincronizados.</summary>
+    public sealed class LoanForm
+    {
+        public string? PrincipalText, FeeText, RateText;
+        public DateOnly? Start, End;
+        public int? TermMonths, PaymentDay;
+
+        public void SyncEndFromTerm() =>
+            End = Start is { } s && TermMonths is { } n ? LoanSchedule.InstallmentDate(s, PaymentDay, n) : End;
+
+        public void SyncTermFromEnd()
+        {
+            if (Start is { } s && End is { } e)
+                TermMonths = Math.Clamp((e.Year - s.Year) * 12 + e.Month - s.Month, 1, LoanTerms.MaxTermMonths);
+        }
+
+        /// <summary>Cuota que sale del monto, la tasa y el plazo, si están los tres.</summary>
+        public decimal? SuggestedFee()
+        {
+            if (!Fmt.TryParseAmount(PrincipalText ?? "", out var principal) || principal <= 0 || TermMonths is not { } n) return null;
+            var rate = 0m;
+            if (!string.IsNullOrWhiteSpace(RateText) && !Fmt.TryParseAmount(RateText, out rate)) return null;
+            return LoanSchedule.Payment(principal, rate, n);
+        }
+
+        public static LoanForm From(AccountDto a) => new()
+        {
+            PrincipalText = a.LoanOriginalPrincipal?.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("es-ES")),
+            FeeText = a.MonthlyPayment?.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("es-ES")),
+            RateText = a.AnnualRate?.ToString("0.####", System.Globalization.CultureInfo.GetCultureInfo("es-ES")),
+            Start = a.LoanStartDate,
+            TermMonths = a.TermMonths,
+            PaymentDay = a.LoanPaymentDay,
+            End = a.LoanStartDate is { } s && a.TermMonths is { } n ? LoanSchedule.InstallmentDate(s, a.LoanPaymentDay, n) : null,
+        };
+    }
+}

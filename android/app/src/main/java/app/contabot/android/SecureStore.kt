@@ -44,6 +44,26 @@ class SecureStore(context: Context) {
         get() = prefs.getString(KEY_THEME, null) ?: "system"
         set(value) { prefs.edit().putString(KEY_THEME, value).apply() }
 
+    /** Avisos propios del móvil: presupuestos al 80/100 % y pagos próximos. Apagado hasta que la persona lo active (pide permiso de notificaciones). */
+    var alertsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_ALERTS, false)
+        set(value) { prefs.edit().putBoolean(KEY_ALERTS, value).apply() }
+
+    /** Conexión en tiempo real con el servidor (SignalR) para recibir sus avisos al instante. Apagada por defecto. */
+    var liveEnabled: Boolean
+        get() = prefs.getBoolean(KEY_LIVE, false)
+        set(value) { prefs.edit().putBoolean(KEY_LIVE, value).apply() }
+
+    /** Último aviso del servidor ya mostrado (id = milisegundos Unix). 0 = aún ninguno. */
+    var liveLastId: Long
+        get() = prefs.getLong(KEY_LIVE_LAST, 0L)
+        set(value) { prefs.edit().putLong(KEY_LIVE_LAST, value).apply() }
+
+    /** Avisar cuando un pago leído de una notificación queda registrado, con atajo para categorizarlo. Activado por defecto. */
+    var paymentNotices: Boolean
+        get() = prefs.getBoolean(KEY_PAY_NOTICE, true)
+        set(value) { prefs.edit().putBoolean(KEY_PAY_NOTICE, value).apply() }
+
     /** Aplicaciones cuyas notificaciones se leen. Por defecto, solo Google Wallet. */
     var watchedPackages: Set<String>
         get() = prefs.getStringSet(KEY_PACKAGES, null) ?: setOf(GOOGLE_WALLET)
@@ -88,5 +108,9 @@ class SecureStore(context: Context) {
         private const val KEY_ACCOUNT_NAME = "default_account_name"
         private const val KEY_PACKAGES = "watched_packages"
         private const val KEY_THEME = "theme_mode"
+        private const val KEY_ALERTS = "alerts_enabled"
+        private const val KEY_LIVE = "live_enabled"
+        private const val KEY_LIVE_LAST = "live_last_id"
+        private const val KEY_PAY_NOTICE = "payment_notices"
     }
 }

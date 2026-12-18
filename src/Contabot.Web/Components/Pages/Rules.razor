@@ -1,0 +1,123 @@
+@page "/reglas"
+@using Contabot.Application.Categories
+@implements IDisposable
+@inject UserSession Session
+@inject ICategoryRuleQueries Queries
+@inject IFinanceQueries Finance
+@inject ICommandHandler<CreateCategoryRuleCommand, CategoryRuleId> Create
+@inject ICommandHandler<DeleteCategoryRuleCommand, CategoryRuleId> Delete
+@inject ICommandHandler<ApplyCategoryRulesCommand, int> Apply
+@inject ISnackbar Snackbar
+@inject AppEvents Events
+
+<PageTitle>Reglas · Contabot</PageTitle>
+
+<div class="ph">
+    <h1>Reglas de categoría</h1>
+    <div class="tools">
+        <a class="btn text" href="presupuestos">Presupuestos</a>
+        @if (Session.CanWrite)
+        {
+            <button class="btn ghost" type="button" @onclick="ApplyToHistory" disabled="@(_busy || _rules.Count == 0)">Aplicar a movimientos sin categoría</button>
+        }
+    </div>
+</div>
+<p class="intro">
+    «Si el comercio o la descripción contiene <b>supermercado</b>, la categoría es <b>Comida</b>.» Se aplica a los movimientos nuevos que
+    llegan sin categoría: los que registras, los que lee la app del móvil y los que importas. Lo que elijas a mano siempre manda.
+    Además, si ya categorizaste varias veces el mismo comercio con la misma categoría, Contabot la repite solo.
+</p>
+
+@if (Session.CanWrite && _categories.Count > 0)
+{
+    <div class="pane rule-new">
+        <div class="field">
+            <label for="r-text">Si contiene</label>
+            <input id="r-text" class="in" type="text" maxlength="@CategoryRule.MaxPatternLength" placeholder="supermercado nacional" @bind="_pattern" @bind:event="oninput" />
+        </div>
+        <div class="field">
+            <label for="r-cat">Categoría</label>
+            <select id="r-cat" class="in" @bind="_category">
+                <option value="">Elegir categoría…</option>
+                @foreach (var c in _categories) { <option value="@c.Id.Value">@c.Name</option> }
+            </select>
+        </div>
+        <button class="btn" type="button" @onclick="Add" disabled="@(_busy || _category is null || (_pattern?.Trim().Length ?? 0) < CategoryRule.MinPatternLength)"><Ico Name="plus" Size="16" /> Añadir regla</button>
+    </div>
+}
+
+@if (_loaded && _rules.Count == 0)
+{
+    <div class="empty edge">Aún no hay reglas. Añade la primera arriba, por ejemplo «uber» → Transporte.</div>
+}
+else if (_rules.Count > 0)
+{
+    <div class="tbl">
+        <div class="th rl" role="presentation"><span>Si contiene</span><span>Categoría</span><span></span></div>
+        @foreach (var r in _rules)
+        {
+            var rule = r;
+            <div class="td rl">
+                <span class="mono">@rule.Pattern</span>
+                <span>@rule.CategoryName</span>
+                <span class="acts">
+                    @if (Session.CanWrite) { <button class="btn btn-sm text danger" type="button" @onclick="() => Remove(rule)">Eliminar</button> }
+                </span>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private IReadOnlyList<RuleDto> _rules = [];
+    private IReadOnlyList<CategoryDto> _categories = [];
+    private string? _pattern;
+    private Guid? _category;
+    private bool _loaded, _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Events.DataChanged += OnDataChanged;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        _rules = await Queries.ListAsync();
+        _categories = await Finance.GetCategoriesAsync();
+        _loaded = true;
+    }
+
+    private void OnDataChanged() => _ = InvokeAsync(async () => { await Load(); StateHasChanged(); });
+
+    private async Task Add()
+    {
+        if (_category is not { } category) return;
+        _busy = true;
+        var result = await Create.HandleAsync(new CreateCategoryRuleCommand(_pattern ?? string.Empty, new CategoryId(category)));
+        _busy = false;
+        if (result.IsFailure) { Snackbar.Add(result.Error!.Message, Severity.Error); return; }
+        _pattern = null;
+        await Load();
+    }
+
+    private async Task Remove(RuleDto rule)
+    {
+        var result = await Delete.HandleAsync(new DeleteCategoryRuleCommand(rule.Id));
+        if (result.IsFailure) Snackbar.Add(result.Error!.Message, Severity.Error);
+        else await Load();
+    }
+
+    private async Task ApplyToHistory()
+    {
+        _busy = true;
+        var result = await Apply.HandleAsync(new ApplyCategoryRulesCommand());
+        _busy = false;
+        if (result.IsFailure) { Snackbar.Add(result.Error!.Message, Severity.Error); return; }
+        Snackbar.Add(result.Value == 0 ? "Ningún movimiento sin categoría coincide con tus reglas."
+            : $"{result.Value} {(result.Value == 1 ? "movimiento categorizado" : "movimientos categorizados")}.", Severity.Success);
+        if (result.Value > 0) Events.NotifyDataChanged();
+    }
+
+    public void Dispose() => Events.DataChanged -= OnDataChanged;
+}

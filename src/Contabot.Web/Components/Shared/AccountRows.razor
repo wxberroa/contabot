@@ -55,7 +55,7 @@ else
     /// <summary>Cuánto del préstamo está pagado: (inicial − deuda actual) / inicial. Solo préstamos con saldo inicial.</summary>
     public static int? PaidPercent(AccountDto a)
     {
-        var initial = Math.Abs(a.OpeningBalance); // en una deuda el saldo inicial llega con signo negativo
+        var initial = a.LoanOriginalPrincipal ?? Math.Abs(a.OpeningBalance); // sin monto original, el saldo inicial
         return a.Kind is AccountKind.Loan or AccountKind.Mortgage && initial > 0
             ? (int)Math.Clamp(Math.Round((initial - Math.Max(0, -a.SignedBalance)) / initial * 100), 0, 100)
             : null;

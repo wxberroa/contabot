@@ -1,5 +1,6 @@
 using Contabot.Domain.Accounts;
 using Contabot.Domain.Budgets;
+using Contabot.Domain.Goals;
 using Contabot.Domain.Categories;
 using Contabot.Domain.Currencies;
 using Contabot.Domain.Institutions;
@@ -60,6 +61,9 @@ internal sealed class AccountConfiguration : IEntityTypeConfiguration<Account>
         {
             t.Property(p => p.TermMonths).HasColumnName("loan_term_months");
             t.Property(p => p.AnnualRate).HasColumnName("loan_annual_rate").HasPrecision(7, 4);
+            t.Property(p => p.OriginalPrincipal).HasColumnName("loan_original_principal").HasPrecision(18, 2);
+            t.Property(p => p.StartDate).HasColumnName("loan_start_date");
+            t.Property(p => p.PaymentDay).HasColumnName("loan_payment_day");
             t.ComplexProperty(p => p.MonthlyPayment, m =>
             {
                 m.Property(p => p.Amount).HasColumnName("loan_monthly_payment").HasPrecision(18, 2);
@@ -183,5 +187,38 @@ internal sealed class BudgetConfiguration : IEntityTypeConfiguration<Budget>
         // Un presupuesto no puede sobrevivir a su categoría.
         b.HasOne<Category>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Cascade);
         b.HasIndex(x => x.CategoryId);
+    }
+}
+
+internal sealed class GoalConfiguration : IEntityTypeConfiguration<Goal>
+{
+    public void Configure(EntityTypeBuilder<Goal> b)
+    {
+        b.ToTable("goals");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Name).HasMaxLength(Goal.MaxNameLength).IsRequired();
+        b.Property(x => x.TargetDate).HasColumnName("target_date");
+        b.MapMoney(x => x.Target, "target_amount", "target_currency");
+        b.MapMoney(x => x.Saved, "saved_amount", "saved_currency");
+        b.Ignore(x => x.DomainEvents);
+
+        // La cuenta asociada no se puede borrar si una meta la usa (las cuentas solo se cierran).
+        b.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(x => x.Name).IsUnique();
+    }
+}
+
+internal sealed class CategoryRuleConfiguration : IEntityTypeConfiguration<CategoryRule>
+{
+    public void Configure(EntityTypeBuilder<CategoryRule> b)
+    {
+        b.ToTable("category_rules");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Pattern).HasMaxLength(CategoryRule.MaxPatternLength).IsRequired();
+        b.Ignore(x => x.DomainEvents);
+
+        // Una regla no sobrevive a su categoría, y no hay dos con el mismo texto.
+        b.HasOne<Category>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(x => x.Pattern).IsUnique();
     }
 }

@@ -23,17 +23,25 @@ public static class ApiEndpoints
             .AllowAnonymous()
             .WithSummary("Identifica este servidor como Contabot y su versión de API. No requiere autenticación ni expone datos.");
 
-        api.MapGet("/accounts", async (IFinanceQueries queries, CancellationToken ct) =>
-                (await queries.GetOwnAccountsAsync(ct)).Select(ApiAccount.From))
+        api.MapGet("/accounts", async (IFinanceQueries queries, TimeProvider clock, CancellationToken ct) =>
+            {
+                var statements = (await queries.GetCardStatementsAsync(DateOnly.FromDateTime(clock.GetLocalNow().DateTime), ct))
+                    .ToDictionary(s => s.AccountId);
+                return (await queries.GetOwnAccountsAsync(ct)).Select(a => ApiAccount.From(a, statements.GetValueOrDefault(a.Id)));
+            })
             .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.AccountsRead))
-            .WithSummary("Cuentas propias con su saldo. Las deudas (tarjetas, préstamos) tienen saldo negativo.");
+            .WithSummary("Cuentas propias con su saldo. Las deudas (tarjetas, préstamos) tienen saldo negativo. Las tarjetas con corte configurado traen su estado (statement).");
 
-        api.MapGet("/accounts/{id:guid}", async (Guid id, IFinanceQueries queries, CancellationToken ct) =>
-                (await queries.GetOwnAccountsAsync(ct)).FirstOrDefault(a => a.Id.Value == id) is { } account
-                    ? Results.Ok(ApiAccount.From(account))
-                    : Problem(Error.NotFound("La cuenta no existe.")))
+        api.MapGet("/accounts/{id:guid}", async (Guid id, IFinanceQueries queries, TimeProvider clock, CancellationToken ct) =>
+            {
+                if ((await queries.GetOwnAccountsAsync(ct)).FirstOrDefault(a => a.Id.Value == id) is not { } account)
+                    return Problem(Error.NotFound("La cuenta no existe."));
+                var statement = (await queries.GetCardStatementsAsync(DateOnly.FromDateTime(clock.GetLocalNow().DateTime), ct))
+                    .FirstOrDefault(s => s.AccountId.Value == id);
+                return Results.Ok(ApiAccount.From(account, statement));
+            })
             .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.AccountsRead))
-            .WithSummary("Una cuenta propia con su saldo y sus condiciones (límite, día de corte, cuota…).");
+            .WithSummary("Una cuenta propia con su saldo y sus condiciones (límite, día de corte, cuota…) y, en tarjetas, lo que falta por pagar del último corte.");
 
         api.MapGet("/currencies", async (ICurrencyQueries currencies, CancellationToken ct) =>
                 (await currencies.ListAsync(ct)).Where(c => c.IsEnabled).Select(ApiCurrency.From))

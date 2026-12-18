@@ -26,7 +26,10 @@ public sealed record AccountDto(
     string? InstitutionName = null,
     DateOnly? OpeningDate = null,
     decimal OpeningBalance = 0m,
-    string? AccountNumber = null);
+    string? AccountNumber = null,
+    decimal? LoanOriginalPrincipal = null,
+    DateOnly? LoanStartDate = null,
+    int? LoanPaymentDay = null);
 
 public sealed record CategoryDto(CategoryId Id, string Name, string? Color);
 
@@ -56,6 +59,21 @@ public sealed record TransactionFilter(
     TransactionId? Id = null,
     int Skip = 0);
 
+/// <summary>
+/// Estado del último corte de una tarjeta con día de corte y días para pagar configurados.
+/// <see cref="ToPay"/> es lo que falta por pagar del corte (no incluye lo gastado después); <see cref="IsOverdue"/> si ya pasó la fecha límite.
+/// </summary>
+public sealed record CardStatementDto(
+    AccountId AccountId,
+    string Name,
+    string Currency,
+    DateOnly StatementDate,
+    DateOnly DueDate,
+    decimal StatementBalance,
+    decimal PaidSince,
+    decimal ToPay,
+    bool IsOverdue);
+
 public sealed record CategorySpending(string Category, string? Color, decimal Amount);
 
 public sealed record DashboardSummary(
@@ -74,6 +92,8 @@ public interface IFinanceQueries
     /// <summary>Cuentas propias (activos y deudas) con su saldo calculado.</summary>
     Task<IReadOnlyList<AccountDto>> GetOwnAccountsAsync(CancellationToken ct = default);
     Task<IReadOnlyList<CategoryDto>> GetCategoriesAsync(CancellationToken ct = default);
+    /// <summary>Último corte de cada tarjeta activa con día de corte y días para pagar, con lo que queda por pagar de él.</summary>
+    Task<IReadOnlyList<CardStatementDto>> GetCardStatementsAsync(DateOnly today, CancellationToken ct = default);
     Task<IReadOnlyList<TransactionDto>> GetTransactionsAsync(TransactionFilter filter, CancellationToken ct = default);
     /// <summary>
     /// Resumen en UNA moneda (sin tipos de cambio no se pueden sumar divisas). Sin <paramref name="currency"/>,

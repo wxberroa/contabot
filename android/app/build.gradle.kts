@@ -58,5 +58,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")        // cola con reintentos y red
     implementation("com.journeyapps:zxing-android-embedded:4.3.0") // escáner de QR (ZXing, Apache-2.0)
+    // Avisos en tiempo real desde tu servidor: cliente SignalR de Java (MIT; trae OkHttp, RxJava, Gson y SLF4J).
+    implementation("com.microsoft.signalr:signalr:10.0.0")
     testImplementation("junit:junit:4.13.2")
 }

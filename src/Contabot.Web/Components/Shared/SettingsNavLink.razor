@@ -1,0 +1,31 @@
+@* Enlace único de la barra lateral a «Configuración»: activo en cualquiera de sus pestañas. *@
+@implements IDisposable
+@inject NavigationManager Navigation
+
+@if (Mobile)
+{
+    <a class="tb @(IsActive ? "on" : null)" href="perfil" aria-current="@(IsActive ? "page" : null)"><Ico Name="gear" /><span>Ajustes</span></a>
+}
+else
+{
+    <a class="nv @(IsActive ? "on" : null)" href="perfil" title="Configuración" aria-label="Configuración" aria-current="@(IsActive ? "page" : null)"><Ico Name="gear" /></a>
+}
+
+@code {
+    [Parameter] public bool Mobile { get; set; }
+
+    private static readonly string[] Pages = ["perfil", "seguridad", "usuarios", "notificaciones", "importar"];
+
+    private bool IsActive
+    {
+        get
+        {
+            var path = new Uri(Navigation.Uri).AbsolutePath.Trim('/');
+            return Pages.Any(p => path.Equals(p, StringComparison.OrdinalIgnoreCase) || path.StartsWith(p + "/", StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) => InvokeAsync(StateHasChanged);
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+}

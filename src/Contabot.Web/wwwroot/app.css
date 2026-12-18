@@ -405,6 +405,70 @@ a.cc:active { transform: scale(.98); }
 .fact .usage { margin: 6px 0 0; }
 .pos-v { color: var(--acc); }
 
+/* ---- Préstamo: amortización y simulador ----------------------------------------------------- */
+.loan .facts { padding: 0 24px; }
+.loan .empty.edge { margin: 0 24px; }
+.sim { margin: 16px 24px 4px; padding: 16px; border-radius: 14px; background: var(--bg1); box-shadow: inset 0 0 0 1px var(--line); display: flex; flex-direction: column; gap: 10px; }
+.sim .q { font-weight: 600; }
+.sim .amount { justify-content: flex-start; margin: 0; padding: 8px 14px; }
+.sim .amount input { font: 600 24px/1.1 var(--font); width: 8ch; text-align: left; }
+.sim .amount span { font-size: 14px; }
+.sim-out { font-size: 14px; color: var(--t2); line-height: 1.5; }
+.sim-out b { color: var(--t1); font-weight: 600; }
+.sim-out b.pos-v { color: var(--acc); }
+.amort { margin: 4px 24px 0; border-top: 1px solid var(--line); max-height: 420px; overflow: auto; }
+.ar { display: grid; grid-template-columns: 40px minmax(72px, 1fr) repeat(4, minmax(72px, 1fr)); gap: 10px; padding: 0 8px; align-items: center; min-height: 36px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.ar.hd { position: sticky; top: 0; background: var(--bg); font-size: 11px; color: var(--t3); text-transform: uppercase; letter-spacing: .06em; min-height: 32px; }
+.ar .r { text-align: right; }
+.ar.past { color: var(--t3); }
+.amort-note { margin: 10px 24px 0; text-align: left; }
+@media (max-width: 760px) {
+    .loan .facts, .sim, .amort, .amort-note, .loan .empty.edge { margin-left: 16px; margin-right: 16px; padding-left: unset; padding-right: unset; }
+    .loan .facts { padding: 0; }
+    .sim { padding: 14px; }
+    .ar { grid-template-columns: 28px minmax(0, 1fr) repeat(3, minmax(0, 1.1fr)); gap: 6px; padding: 0 4px; font-size: 12px; }
+    .ar .c-fee { display: none; }
+}
+
+/* ---- Planificación: pestañas y flujo de caja ------------------------------------------------ */
+.plan-tabs { padding-top: 0; }
+.plan-tabs .chip { text-decoration: none; display: inline-flex; align-items: center; flex: none; }
+.cf-home { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 4px 20px 16px; }
+.cf-low { display: flex; flex-direction: column; gap: 2px; }
+.cf-low b { font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+.cf-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cf-note { margin: 14px 24px 24px; text-align: left; }
+.note.edge.warn { margin: 4px 24px 12px; }
+.cf-list { margin: 0 24px; border-top: 1px solid var(--line); }
+.cf-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) 120px 120px; gap: 12px; align-items: center; min-height: 44px; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+.cf-row .d { color: var(--t3); font-size: 13px; text-transform: capitalize; }
+.cf-row .n { display: flex; flex-direction: column; min-width: 0; }
+.cf-row .n .sub { font-size: 12px; }
+.cf-row .m, .cf-row .b { text-align: right; white-space: nowrap; }
+.cf-row .b { color: var(--t2); }
+.cf-row.low { background: color-mix(in srgb, var(--neg) 7%, transparent); }
+@media (max-width: 760px) {
+    .cf-strip { grid-template-columns: 1fr 1fr; }
+    .cf-list, .cf-note, .note.edge.warn { margin-left: 16px; margin-right: 16px; }
+    .cf-row { grid-template-columns: 64px minmax(0, 1fr) auto; }
+    .cf-row .b { display: none; }
+}
+
+/* ---- Metas de ahorro ------------------------------------------------------------------------ */
+.goals { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; padding: 0 24px 24px; }
+.goal { display: flex; flex-direction: column; gap: 10px; padding: 18px; border-radius: 16px; background: var(--bg1); box-shadow: inset 0 0 0 1px var(--line); min-width: 0; }
+.goal header { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.goal h2 { font-size: 15px; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
+.goal .pct { color: var(--t2); font-size: 13px; }
+.goal .amts { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.goal .big { font-size: 22px; font-weight: 600; letter-spacing: -.02em; }
+.goal .status { margin: 0; font-size: 13px; color: var(--t2); line-height: 1.45; }
+.goal footer { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; padding-top: 4px; }
+.goal.done .pct, .goal.done .status { color: var(--acc); }
+.goal.late .status { color: var(--neg); }
+.goal.late .track i { background: var(--neg); }
+@media (max-width: 760px) { .goals { padding: 0 16px 20px; grid-template-columns: minmax(0, 1fr); } }
+
 /* ---- Responsive --------------------------------------------------------------------------- */
 @media (max-width: 760px) {
     .shell { grid-template-columns: minmax(0, 1fr); }
@@ -818,3 +882,22 @@ h1[tabindex="-1"]:focus { outline: none; }
     .td.nc .acts { grid-column: 1 / -1; justify-content: flex-start; }
     .row2 { grid-template-columns: 1fr; gap: 0; }
 }
+
+/* Próximos pagos (Resumen) */
+.up { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 36px; border-top: 1px solid var(--line); }
+.up .d { font-size: 12px; color: var(--t3); text-transform: capitalize; }
+.up .n { display: flex; flex-direction: column; min-width: 0; font-size: 13px; }
+.up .n .sub { font-size: 11px; color: var(--t3); }
+.up .m { text-align: right; font-size: 13px; }
+.up.late .d, .up.late .m { color: var(--neg); font-weight: 600; }
+.pane-h b { font-weight: 600; color: var(--t1); }
+@media (max-width: 720px) { .up { grid-template-columns: 74px minmax(0, 1fr) auto; } }
+
+/* Reglas de categoría */
+.rule-new { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; }
+.th.rl, .td.rl { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; }
+@media (max-width: 720px) { .rule-new { grid-template-columns: 1fr; } .th.rl, .td.rl { grid-template-columns: minmax(0, 1fr) auto; } .th.rl span:nth-child(2) { display: none; } }
+
+/* Configuración: título de sección dentro de una pestaña */
+.sec-title { margin: 8px 24px 0; font-size: 14px; font-weight: 600; }
+@media (max-width: 760px) { .sec-title { margin-left: 16px; margin-right: 16px; } }

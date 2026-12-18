@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import app.contabot.android.Alerts
 import app.contabot.android.AppViewModel
 import app.contabot.android.data.Fmt
 import app.contabot.android.data.Scope
@@ -101,6 +103,8 @@ private fun SummaryBody(vm: AppViewModel, s: Summary, onAccount: (String) -> Uni
         }
     }
 
+    PlanningSections(vm, s.currency)
+
     if (s.byCategory.isNotEmpty()) {
         Column(Modifier.padding(horizontal = 20.dp).padding(top = 24.dp)) {
             SectionHeader("Gasto del mes por categoría")
@@ -141,6 +145,64 @@ fun Metric(label: String, value: String, modifier: Modifier = Modifier, negative
             Lbl(label)
             Money(value, Type.value, if (negative) c.neg else if (positive) c.acc else c.t1)
             if (sub != null) T(sub, Type.meta, c.t3)
+        }
+    }
+}
+
+
+/** Próximos pagos (con lo fijo que queda del mes) y presupuestos al límite, en la moneda del resumen. */
+@Composable
+private fun PlanningSections(vm: AppViewModel, currency: String) {
+    val c = CTheme.c
+    val today = LocalDate.now()
+    val payments = vm.upcoming.data?.payments.orEmpty().filter { it.currency == currency }.take(5)
+    val fixed = vm.upcoming.data?.fixedLeft.orEmpty().firstOrNull { it.currency == currency }
+    if (payments.isNotEmpty() || fixed != null) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(top = 24.dp)) {
+            SectionHeader("Próximos pagos")
+            if (fixed != null) Card(Modifier.fillMaxWidth(), padding = 14.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Lbl("Fijos que te quedan este mes"); T("${fixed.count} ${if (fixed.count == 1) "pago" else "pagos"} recurrentes", Type.meta, c.t3, Modifier.padding(top = 2.dp)) }
+                    Money(Fmt.money(fixed.amount, currency), Type.title)
+                }
+            }
+            if (payments.isEmpty()) T("Nada que pagar en los próximos 14 días.", Type.body, c.t3, Modifier.padding(top = 10.dp))
+            payments.forEachIndexed { i, p ->
+                if (i > 0) Hairline()
+                val days = java.time.temporal.ChronoUnit.DAYS.between(today, p.date)
+                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        T(p.name, Type.bodyStrong, maxLines = 1)
+                        T(
+                            when { p.overdue -> "Vencido"; days == 0L -> "Hoy"; days == 1L -> "Mañana"; else -> Fmt.day(p.date) } + if (p.isCard) " · saldo del último corte" else "",
+                            Type.meta, if (p.overdue) c.neg else c.t3, maxLines = 1,
+                        )
+                    }
+                    Money(Fmt.money(p.amount, p.currency), Type.bodyStrong, if (p.overdue) c.neg else c.t1)
+                }
+            }
+        }
+    }
+
+    val lines = vm.budgets.data?.takeIf { it.currency == currency }?.lines.orEmpty().sortedByDescending { it.percent }.take(4)
+    if (lines.isNotEmpty()) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(top = 24.dp)) {
+            SectionHeader("Presupuestos del mes")
+            lines.forEach { b ->
+                val tone = if (b.percent >= Alerts.WARN_PERCENT) c.neg else c.acc
+                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            T(b.category, Type.body, maxLines = 1)
+                            T("${Fmt.money(b.spent, currency)} de ${Fmt.money(b.limit, currency)}", Type.meta, c.t3, maxLines = 1)
+                        }
+                        Money("${b.percent.toInt()} %", Type.bodyStrong, if (b.percent >= 80) tone else c.t1)
+                    }
+                    Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(c.bg2)) {
+                        Box(Modifier.fillMaxWidth((b.percent / 100.0).toFloat().coerceIn(0f, 1f)).height(4.dp).clip(RoundedCornerShape(2.dp)).background(tone))
+                    }
+                }
+            }
         }
     }
 }

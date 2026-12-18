@@ -1,8 +1,12 @@
 @page "/recurrentes"
 @inject UserSession Session
 @using Contabot.Application.Recurring
+@using Contabot.Application.Planning
 @implements IDisposable
 @inject IRecurringQueries Queries
+@inject IRecurringSuggestions Suggestions
+@inject ICommandHandler<CreateRecurringCommand, RecurringTransactionId> Create
+@inject TimeProvider Clock
 @inject ICommandHandler<SetRecurringActiveCommand, RecurringTransactionId> SetActive
 @inject ICommandHandler<DeleteRecurringCommand, RecurringTransactionId> Delete
 @inject IDialogService DialogService
@@ -25,6 +29,37 @@
     Alquiler, suscripciones, nómina… Define el movimiento una vez y se crea solo cada semana, mes o año.
     Los movimientos que ya se crearon no cambian si luego editas o eliminas el recurrente.
 </p>
+
+@if (_suggestions.Count > 0)
+{
+    <section aria-labelledby="h-sug">
+        <div class="pane-h pad"><span class="lbl" id="h-sug">Detectados en tu historial</span>
+            <span class="sub">Se repiten con regularidad y aún no son recurrentes</span></div>
+        <div class="tbl">
+            @foreach (var sg in _suggestions)
+            {
+                var sug = sg;
+                <div class="td rc">
+                    <span>
+                        @sug.Name
+                        <span class="sub">@Fmt.FrequencyLabel(sug.Frequency) · @sug.Occurrences veces · última @sug.LastDate.ToString("dd/MM/yyyy") · @sug.AccountName</span>
+                    </span>
+                    <span class="c-x muted">@sug.NextDate.ToString("dd/MM/yyyy")</span>
+                    <span class="mono r @(sug.Type == TransactionType.Expense ? "neg" : "pos")">
+                        @(sug.Type == TransactionType.Expense ? "−" : "+")@Fmt.Abs(sug.Amount, sug.Currency)
+                    </span>
+                    <span class="acts">
+                        @if (Session.CanWrite)
+                        {
+                            <button class="btn btn-sm" type="button" @onclick="() => Accept(sug)" disabled="@_busy">Crear recurrente</button>
+                        }
+                        <button class="btn btn-sm text" type="button" @onclick="() => Hide(sug)">Ocultar</button>
+                    </span>
+                </div>
+            }
+        </div>
+    </section>
+}
 
 @if (_items is null)
 {
@@ -69,6 +104,12 @@ else
 
 @code {
     private IReadOnlyList<RecurringDto>? _items;
+    private IReadOnlyList<RecurringSuggestion> _suggestions = [];
+    // «Ocultar» dura mientras la pantalla esté abierta: no hay dónde guardar lo descartado y no merece una tabla propia.
+    private readonly HashSet<string> _hidden = [];
+    private bool _busy;
+
+    private static string KeyOf(RecurringSuggestion s) => $"{s.Type}|{s.AccountId.Value}|{RecurringDetector.Key(s.Name)}";
 
     protected override async Task OnInitializedAsync()
     {
@@ -76,7 +117,32 @@ else
         await Load();
     }
 
-    private async Task Load() => _items = await Queries.ListAsync();
+    private async Task Load()
+    {
+        _items = await Queries.ListAsync();
+        _suggestions = (await Suggestions.GetAsync(DateOnly.FromDateTime(Clock.GetLocalNow().DateTime)))
+            .Where(s => !_hidden.Contains(KeyOf(s))).ToList();
+    }
+
+    private async Task Accept(RecurringSuggestion s)
+    {
+        _busy = true;
+        var result = await Create.HandleAsync(new CreateRecurringCommand(s.Type, s.Amount, s.AccountId, s.Frequency, s.NextDate,
+            Description: s.Name, Payee: s.Payee, CategoryId: s.CategoryId));
+        _busy = false;
+        if (result.IsFailure) Snackbar.Add(result.Error!.Message, Severity.Error);
+        else
+        {
+            Snackbar.Add($"«{s.Name}» ahora es recurrente: la próxima vez es el {s.NextDate:dd/MM/yyyy}.", Severity.Success);
+            Events.NotifyDataChanged();
+        }
+    }
+
+    private void Hide(RecurringSuggestion s)
+    {
+        _hidden.Add(KeyOf(s));
+        _suggestions = _suggestions.Where(x => KeyOf(x) != KeyOf(s)).ToList();
+    }
 
     private void OnDataChanged() => _ = InvokeAsync(async () => { await Load(); StateHasChanged(); });
 

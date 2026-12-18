@@ -1,0 +1,158 @@
+@* Préstamo o hipoteca: lo que falta, comparación con la tabla original, simulador de pago extra y tabla de amortización. *@
+@{
+    var es = System.Globalization.CultureInfo.GetCultureInfo("es-ES");
+}
+<section class="loan" aria-label="Amortización del préstamo">
+    <div class="ph sub-h"><h2>Amortización</h2></div>
+
+    @if (_remaining is null)
+    {
+        <div class="empty edge">Faltan datos para calcular. Pulsa «Editar» y completa la cuota, el plazo y el interés anual.</div>
+    }
+    else
+    {
+        <div class="facts loan-facts">
+            @if (Debt <= 0)
+            {
+                <div class="fact wide"><span class="lbl">Estado</span><span class="v pos-v">Préstamo saldado</span></div>
+            }
+            else if (!_remaining.PaysOff)
+            {
+                <div class="fact wide"><span class="lbl">Atención</span><span class="v neg">La cuota no cubre los intereses</span>
+                    <span class="sub">Con @Fmt.Money(A.MonthlyPayment ?? 0m, A.Currency) al mes la deuda no baja. Revisa la cuota o el interés.</span></div>
+            }
+            else
+            {
+                <div class="fact"><span class="lbl">Próxima cuota</span><span class="v">@Date(_remaining.Rows[0].Date)</span>
+                    <span class="sub mono">@Fmt.Money(_remaining.Rows[0].Payment, A.Currency)</span></div>
+                <div class="fact"><span class="lbl">Terminas de pagar</span><span class="v">@Date(_remaining.PayoffDate!.Value)</span>
+                    <span class="sub">@Cuotas(_remaining.Months) por pagar</span></div>
+                <div class="fact"><span class="lbl">Intereses que te faltan</span><span class="v mono neg">@Fmt.Money(_remaining.TotalInterest, A.Currency)</span>
+                    <span class="sub">@Fmt.Money(_remaining.TotalPaid, A.Currency) en total hasta saldarlo</span></div>
+                @if (_original is { PaysOff: true } orig)
+                {
+                    <div class="fact"><span class="lbl">Intereses del préstamo</span><span class="v mono">@Fmt.Money(orig.TotalInterest, A.Currency)</span>
+                        <span class="sub">Sobre @Fmt.Money(Principal!.Value, A.Currency) prestados</span></div>
+                }
+                @if (_scheduled is { } sched)
+                {
+                    var diff = sched - Debt;
+                    <div class="fact wide"><span class="lbl">Según la tabla original</span>
+                        <span class="v mono">@Fmt.Money(sched, A.Currency)</span>
+                        <span class="sub @(diff < -1 ? "bad" : null)">@Compare(diff)</span></div>
+                }
+            }
+        </div>
+
+        @if (Debt > 0 && _remaining.PaysOff)
+        {
+            <div class="sim">
+                <label class="q" for="loan-extra">¿Y si pagas más cada mes?</label>
+                <div class="amount">
+                    <input id="loan-extra" class="mono" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" @bind="ExtraText" @bind:event="oninput" />
+                    <span>@Fmt.Symbol(A.Currency) extra al mes</span>
+                </div>
+                @if (_withExtra is { } fast && _extra > 0)
+                {
+                    @if (fast.PaysOff)
+                    {
+                        var months = _remaining.Months - fast.Months;
+                        var saved = _remaining.TotalInterest - fast.TotalInterest;
+                        <div class="sim-out">
+                            Terminarías el <b>@Date(fast.PayoffDate!.Value)</b>,
+                            <b>@Cuotas(Math.Max(months, 0))</b> antes, y ahorrarías <b class="pos-v mono">@Fmt.Money(Math.Max(saved, 0), A.Currency)</b> en intereses.
+                        </div>
+                    }
+                }
+                <div class="hint-text">Se suma a cada cuota y va directo a capital. Pregunta a tu banco si cobra comisión por pagos adelantados.</div>
+            </div>
+        }
+
+        @if (_remaining.Rows.Count > 0)
+        {
+            <div class="chips" role="group" aria-label="Tabla">
+                <button type="button" class="chip @(!_showOriginal ? "on" : null)" aria-pressed="@(!_showOriginal)" @onclick="() => _showOriginal = false">Lo que falta</button>
+                @if (_original is { Rows.Count: > 0 })
+                {
+                    <button type="button" class="chip @(_showOriginal ? "on" : null)" aria-pressed="@_showOriginal" @onclick="() => _showOriginal = true">Tabla original</button>
+                }
+                <button type="button" class="chip" aria-expanded="@_open" @onclick="() => _open = !_open">@(_open ? "Ocultar tabla" : "Ver tabla")</button>
+            </div>
+            @if (_open)
+            {
+                var rows = (_showOriginal ? _original! : (_withExtra is { PaysOff: true } && _extra > 0 ? _withExtra : _remaining)).Rows;
+                <div class="amort" role="table" aria-label="Tabla de amortización">
+                    <div class="ar hd" role="row"><span role="columnheader">#</span><span role="columnheader">Fecha</span><span class="r c-fee" role="columnheader">Cuota</span><span class="r" role="columnheader">Interés</span><span class="r" role="columnheader">Capital</span><span class="r" role="columnheader">Saldo</span></div>
+                    @foreach (var r in rows)
+                    {
+                        <div class="ar rw @(r.Date <= Today ? "past" : null)" role="row">
+                            <span class="mono" role="cell">@r.Number</span>
+                            <span role="cell">@r.Date.ToString("d MMM yy", es)</span>
+                            <span class="r mono c-fee" role="cell">@Fmt.Num(r.Payment, A.Currency)</span>
+                            <span class="r mono" role="cell">@Fmt.Num(r.Interest, A.Currency)</span>
+                            <span class="r mono" role="cell">@Fmt.Num(r.Principal, A.Currency)</span>
+                            <span class="r mono" role="cell">@Fmt.Num(r.Balance, A.Currency)</span>
+                        </div>
+                    }
+                </div>
+                <div class="hint-text amort-note">Cálculo estimado: interés mensual = saldo × tasa anual ÷ 12. Tu banco puede contar los días reales o sumar seguros y comisiones, y su cuota diferir unos céntimos.</div>
+            }
+        }
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public AccountDto A { get; set; } = default!;
+    [Parameter, EditorRequired] public DateOnly Today { get; set; }
+
+    private LoanProjection? _remaining, _original, _withExtra;
+    private decimal? _scheduled;
+    private string? _extraText;
+    private decimal _extra;
+    private bool _open, _showOriginal;
+
+    private decimal Debt => Math.Max(0, -A.SignedBalance);
+    private decimal? Principal => A.LoanOriginalPrincipal;
+
+    protected override void OnParametersSet()
+    {
+        _remaining = _original = _withExtra = null;
+        _scheduled = null;
+        if (A.MonthlyPayment is not { } fee || A.TermMonths is null) return;
+
+        var day = A.LoanPaymentDay ?? A.LoanStartDate?.Day;
+        var first = day is { } d ? LoanSchedule.NextPaymentDate(Today, d) : Today.AddMonths(1);
+        _remaining = LoanSchedule.Project(Debt, A.AnnualRate, fee, first, day ?? first.Day);
+
+        if (A.LoanOriginalPrincipal is { } principal && A.LoanStartDate is { } start)
+        {
+            _original = LoanSchedule.Project(principal, A.AnnualRate, fee, LoanSchedule.InstallmentDate(start, A.LoanPaymentDay, 1),
+                A.LoanPaymentDay ?? start.Day);
+            _scheduled = LoanSchedule.ScheduledBalance(_original, principal, Today);
+        }
+        Recompute();
+    }
+
+    private string? ExtraText
+    {
+        get => _extraText;
+        set { _extraText = value; Recompute(); }
+    }
+
+    private void Recompute()
+    {
+        _extra = Fmt.TryParseAmount(_extraText, out var e) && e > 0 ? e : 0m;
+        var day = A.LoanPaymentDay ?? A.LoanStartDate?.Day;
+        var first = day is { } d ? LoanSchedule.NextPaymentDate(Today, d) : Today.AddMonths(1);
+        _withExtra = _extra > 0 && A.MonthlyPayment is { } fee
+            ? LoanSchedule.Project(Debt, A.AnnualRate, fee, first, day ?? first.Day, _extra)
+            : null;
+    }
+
+    private static string Date(DateOnly d) => d.ToString("d MMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("es-ES"));
+    private static string Cuotas(int n) => n == 1 ? "1 cuota" : $"{n} cuotas";
+
+    private string Compare(decimal diff) => Math.Abs(diff) < 1 ? "Vas al día con la tabla."
+        : diff > 0 ? $"Debes {Fmt.Money(diff, A.Currency)} menos que lo previsto: vas adelantado."
+        : $"Debes {Fmt.Money(-diff, A.Currency)} más que lo previsto: faltan pagos o los registros no incluyen todo lo pagado.";
+}

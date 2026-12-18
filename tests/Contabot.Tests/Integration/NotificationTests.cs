@@ -228,7 +228,9 @@ public sealed class NotificationTests : IAsyncLifetime
         _ = (await open.HandleAsync(new OpenAccountCommand("Mastercard", AccountKind.CreditCard, "EUR", 0m, CreditLimit: 1000m, StatementDay: 3, GraceDays: 10))).Value;
         Assert.Equal(0, (await send.HandleAsync(new SendPaymentRemindersCommand())).Value); // aún sin consumos
 
-        await record.HandleAsync(new RecordTransactionCommand(TransactionType.Expense, new DateOnly(2026, 12, 5), 120m, visa, Payee: "Tienda"));
+        // 120 antes del corte (entra en lo que vence el 13/12) y 80 después (va al ciclo siguiente: no se avisa de ello todavía).
+        await record.HandleAsync(new RecordTransactionCommand(TransactionType.Expense, new DateOnly(2026, 11, 28), 120m, visa, Payee: "Tienda"));
+        await record.HandleAsync(new RecordTransactionCommand(TransactionType.Expense, new DateOnly(2026, 12, 5), 80m, visa, Payee: "Otra tienda"));
         Assert.Equal(1, (await send.HandleAsync(new SendPaymentRemindersCommand())).Value);
         var text = Assert.Single(_sender.Sent).Message.Body;
         Assert.Contains("EN 3 DÍAS", text);
@@ -272,6 +274,34 @@ public sealed class NotificationTests : IAsyncLifetime
         Assert.Contains("LÍMITE ALCANZADO", body);
         Assert.DoesNotContain("CERCA", body);
         Assert.Equal(0, (await send.HandleAsync(new SendBudgetAlertsCommand())).Value);
+    }
+
+    [RequiresDatabaseFact]
+    public async Task El_saldo_previsto_en_negativo_avisa_una_vez_por_fecha_y_solo_si_esta_activado()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var (sp, bank) = await Prepare(scope);                                              // 1000 EUR disponibles
+        var send = sp.GetRequiredService<ICommandHandler<SendCashFlowAlertsCommand, int>>();
+        var create = sp.GetRequiredService<ICommandHandler<Contabot.Application.Recurring.CreateRecurringCommand, Contabot.Domain.Recurring.RecurringTransactionId>>();
+
+        Assert.Equal(0, (await send.HandleAsync(new SendCashFlowAlertsCommand())).Value);   // nada previsto
+
+        await create.HandleAsync(new Contabot.Application.Recurring.CreateRecurringCommand(
+            TransactionType.Expense, 1500m, bank, Contabot.Domain.Recurring.Frequency.Monthly, new DateOnly(2026, 12, 20),
+            Description: "Alquiler", Payee: "Casero"));
+
+        Assert.Equal(1, (await send.HandleAsync(new SendCashFlowAlertsCommand())).Value);
+        var message = Assert.Single(_sender.Sent).Message;
+        Assert.Contains("saldo previsto en negativo", message.Title);
+        Assert.Contains("-500.00 EUR", message.Body);                                        // 1000 − 1500
+        Assert.Equal("home", message.Route);
+
+        Assert.Equal(0, (await send.HandleAsync(new SendCashFlowAlertsCommand())).Value);   // misma fecha: sin repetir
+
+        await sp.GetRequiredService<ICommandHandler<SetNotificationEnabledCommand, bool>>()
+            .HandleAsync(new SetNotificationEnabledCommand(NotificationType.CashFlowAlerts, false));
+        _clock.Set(new DateTimeOffset(2026, 12, 11, 9, 0, 0, TimeSpan.Zero));
+        Assert.Equal(0, (await send.HandleAsync(new SendCashFlowAlertsCommand())).Value);   // desactivado
     }
 
     [RequiresDatabaseFact]

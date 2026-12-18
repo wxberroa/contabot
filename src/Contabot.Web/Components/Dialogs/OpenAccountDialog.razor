@@ -90,9 +90,7 @@
             }
             else if (_kind is AccountKind.Loan or AccountKind.Mortgage)
             {
-                <div class="field"><label for="a-fee">Cuota mensual</label><input id="a-fee" class="in" type="text" inputmode="decimal" autocomplete="off" @bind="_feeText" @bind:event="oninput" /></div>
-                <div class="field"><label for="a-term">Plazo (meses)</label><input id="a-term" class="in" type="number" min="1" @bind="_termMonths" @bind:event="oninput" /></div>
-                <div class="field"><label for="a-rate">Interés anual %</label><input id="a-rate" class="in" type="text" inputmode="decimal" autocomplete="off" @bind="_rateText" @bind:event="oninput" /></div>
+                <LoanFields Form="_loan" Prefix="a" Currency="@_currency" />
             }
         </div>
     </DialogContent>
@@ -116,10 +114,10 @@
     private IReadOnlyList<CurrencyDto> _currencies = [];
     private IReadOnlyList<InstitutionDto> _institutions = [];
     private AccountKind _kind = AccountKind.Checking;
-    private string? _openingText, _limitText, _feeText, _rateText;
+    private string? _openingText, _limitText;
+    private readonly LoanFields.LoanForm _loan = new();
     private int _statementDay = 1;
     private int _graceDays = CreditCardTerms.TypicalGraceDays;
-    private int? _termMonths;
     private bool _saving;
     private DateOnly _openingDate;
     private string? _number;
@@ -192,7 +190,8 @@
         if (_missingBalance) return;
 
         if (!TryOptional(_openingText, out var opening) || !TryOptional(_limitText, out var limit)
-            || !TryOptional(_feeText, out var fee) || !TryOptional(_rateText, out var rate))
+            || !TryOptional(_loan.FeeText, out var fee) || !TryOptional(_loan.RateText, out var rate)
+            || !TryOptional(_loan.PrincipalText, out var principal))
         {
             Snackbar.Add("Revisa los importes: usa solo números, por ejemplo 1250,50.", Severity.Warning);
             return;
@@ -206,9 +205,10 @@
 
         _saving = true;
         var result = await Open.HandleAsync(new OpenAccountCommand(
-            _name, _kind, _currency, opening ?? 0m, limit, _statementDay, _graceDays, fee, _termMonths, rate,
+            _name, _kind, _currency, opening ?? 0m, limit, _statementDay, _graceDays, fee, _loan.TermMonths, rate,
             _institution.ExistingId, _institution.NameToCreate, _openingDate,
-            Fmt.NumberLabel(_kind) is null ? null : _number));
+            Fmt.NumberLabel(_kind) is null ? null : _number,
+            principal, _loan.Start, _loan.PaymentDay));
         _saving = false;
 
         if (result.IsFailure)

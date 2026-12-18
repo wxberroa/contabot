@@ -2,6 +2,7 @@ using Contabot.Application.Abstractions;
 using Contabot.Domain;
 using Contabot.Domain.Accounts;
 using Contabot.Domain.Budgets;
+using Contabot.Domain.Goals;
 using Contabot.Domain.Categories;
 using Contabot.Domain.Currencies;
 using Contabot.Domain.Institutions;
@@ -30,6 +31,8 @@ public sealed class ContabotDbContext(
     public DbSet<FinancialInstitution> Institutions => Set<FinancialInstitution>();
     public DbSet<RecurringTransaction> RecurringTransactions => Set<RecurringTransaction>();
     public DbSet<Budget> Budgets => Set<Budget>();
+    public DbSet<Goal> Goals => Set<Goal>();
+    public DbSet<CategoryRule> CategoryRules => Set<CategoryRule>();
     public DbSet<NotificationChannel> NotificationChannels => Set<NotificationChannel>();
     internal DbSet<AppSetting> Settings => Set<AppSetting>();
 
@@ -46,6 +49,8 @@ public sealed class ContabotDbContext(
         builder.Properties<RecurringTransactionId>().HaveConversion<RecurringTransactionIdConverter>();
         builder.Properties<NotificationChannelId>().HaveConversion<Contabot.Infrastructure.Notifications.NotificationChannelIdConverter>();
         builder.Properties<BudgetId>().HaveConversion<BudgetIdConverter>();
+        builder.Properties<GoalId>().HaveConversion<GoalIdConverter>();
+        builder.Properties<CategoryRuleId>().HaveConversion<CategoryRuleIdConverter>();
         builder.Properties<Currency>().HaveConversion<CurrencyConverter>().HaveMaxLength(3);
     }
 

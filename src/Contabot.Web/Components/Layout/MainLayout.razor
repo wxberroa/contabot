@@ -18,14 +18,9 @@
         <NavLink class="nv" ActiveClass="on" href="cuentas" title="Cuentas" aria-label="Cuentas"><Ico Name="card" /></NavLink>
         <NavLink class="nv" ActiveClass="on" href="movimientos" title="Movimientos" aria-label="Movimientos"><Ico Name="swap" /></NavLink>
         <NavLink class="nv" ActiveClass="on" href="estadisticas" title="Estadísticas" aria-label="Estadísticas"><Ico Name="chart" /></NavLink>
-        <NavLink class="nv" ActiveClass="on" href="importar" title="Importar" aria-label="Importar"><Ico Name="upload" /></NavLink>
         <NavLink class="nv" ActiveClass="on" href="recurrentes" title="Recurrentes" aria-label="Recurrentes"><Ico Name="repeat" /></NavLink>
-        <NavLink class="nv" ActiveClass="on" href="presupuestos" title="Presupuestos" aria-label="Presupuestos"><Ico Name="target" /></NavLink>
-        @if (Session.IsAdmin)
-        {
-            <NavLink class="nv" ActiveClass="on" href="notificaciones" title="Notificaciones" aria-label="Notificaciones"><Ico Name="bell" /></NavLink>
-            <NavLink class="nv" ActiveClass="on" href="usuarios" title="Usuarios" aria-label="Usuarios"><Ico Name="users" /></NavLink>
-        }
+        <PlanNavLink />
+        <SettingsNavLink />
         <div class="grow"></div>
         <NavLink class="avatar" ActiveClass="on" href="perfil" title="@($"{Session.DisplayName} · {AppRoles.Label(Session.Role)}")" aria-label="Mi perfil">@Session.Initial</NavLink>
         <button class="icon-btn" type="button" @onclick="ToggleTheme" title="Cambiar tema" aria-label="Cambiar tema">
@@ -71,7 +66,7 @@
             }
         </div>
         <NavLink class="tb" ActiveClass="on" href="movimientos"><Ico Name="swap" /><span>Movim.</span></NavLink>
-        <NavLink class="tb" ActiveClass="on" href="perfil"><Ico Name="user" /><span>Perfil</span></NavLink>
+        <SettingsNavLink Mobile="true" />
     </nav>
 </div>
 

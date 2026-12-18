@@ -16,7 +16,7 @@ sealed interface ServerCheck {
 
 sealed interface IngestResult {
     /** Creado (201) o ya existía (200, reintento): en ambos casos el pago está en Contabot. */
-    data class Done(val replayed: Boolean) : IngestResult
+    data class Done(val replayed: Boolean, val transactionId: String? = null) : IngestResult
     /** El servidor lo rechaza y reintentar no lo arregla (cuenta no encontrada, ambigua, datos…). */
     data class Rejected(val code: String, val message: String) : IngestResult
     /** El token ya no vale (revocado, caducado o sin permiso). */
@@ -85,8 +85,8 @@ class ContabotApi(private val server: String, private val token: String? = null)
         }
         val status = conn.responseCode
         when (status) {
-            200 -> IngestResult.Done(replayed = true)
-            201 -> IngestResult.Done(replayed = false)
+            200 -> IngestResult.Done(replayed = true, transactionId = createdId(conn))
+            201 -> IngestResult.Done(replayed = false, transactionId = createdId(conn))
             401, 403 -> IngestResult.Unauthorized(problem(conn).second.ifBlank { "El token ya no es válido." })
             400, 404, 409, 422 -> problem(conn).let { (code, msg) -> IngestResult.Rejected(code, msg) }
             429 -> IngestResult.Retry("Demasiadas peticiones; se reintentará.")
@@ -95,6 +95,10 @@ class ContabotApi(private val server: String, private val token: String? = null)
     } catch (e: IOException) {
         IngestResult.Retry(e.message ?: "Sin conexión")
     }
+
+    private fun createdId(conn: HttpURLConnection): String? = try {
+        JSONObject(conn.inputStream.bufferedReader().use { it.readText() }).optString("id").ifBlank { null }
+    } catch (e: Exception) { null }
 
     private fun problem(conn: HttpURLConnection): Pair<String, String> = try {
         val stream = conn.errorStream ?: return "" to ""

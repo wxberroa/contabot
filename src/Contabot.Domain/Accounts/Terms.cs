@@ -38,27 +38,49 @@ public sealed record CreditCardTerms
     }
 }
 
-/// <summary>Condiciones de un préstamo o hipoteca. Objeto de valor.</summary>
+/// <summary>
+/// Condiciones de un préstamo o hipoteca. Objeto de valor.
+/// Además de la cuota y el plazo guarda cómo nació el préstamo (monto original, fecha de inicio, día de pago) para poder
+/// calcular la tabla de amortización y compararla con lo que de verdad se ha pagado. Todo lo nuevo es opcional: un préstamo
+/// creado solo con cuota y plazo sigue funcionando.
+/// </summary>
 public sealed record LoanTerms
 {
     public Money MonthlyPayment { get; private set; } = default!;
     public int TermMonths { get; private set; }
     public decimal? AnnualRate { get; private set; }
+    /// <summary>Lo que te prestaron al principio (no lo que debes hoy, que sale del saldo de la cuenta).</summary>
+    public decimal? OriginalPrincipal { get; private set; }
+    /// <summary>Día en que se desembolsó el préstamo: la primera cuota cae un mes después.</summary>
+    public DateOnly? StartDate { get; private set; }
+    /// <summary>Día del mes en que se paga la cuota (1-31). Sin él se usa el día de la fecha de inicio.</summary>
+    public int? PaymentDay { get; private set; }
+
+    public const int MaxTermMonths = 1200;
+
+    /// <summary>Fecha de la última cuota, si se conoce el inicio.</summary>
+    public DateOnly? EndDate => StartDate is { } start ? LoanSchedule.InstallmentDate(start, PaymentDay, TermMonths) : null;
 
     private LoanTerms() { } // EF Core
 
-    private LoanTerms(Money monthlyPayment, int termMonths, decimal? annualRate)
+    private LoanTerms(Money monthlyPayment, int termMonths, decimal? annualRate, decimal? originalPrincipal, DateOnly? startDate, int? paymentDay)
     {
         MonthlyPayment = monthlyPayment;
         TermMonths = termMonths;
         AnnualRate = annualRate;
+        OriginalPrincipal = originalPrincipal;
+        StartDate = startDate;
+        PaymentDay = paymentDay;
     }
 
-    public static LoanTerms Of(Money monthlyPayment, int termMonths, decimal? annualRate = null)
+    public static LoanTerms Of(Money monthlyPayment, int termMonths, decimal? annualRate = null,
+        decimal? originalPrincipal = null, DateOnly? startDate = null, int? paymentDay = null)
     {
         if (monthlyPayment.IsNegative) throw new DomainException("La cuota no puede ser negativa.");
-        if (termMonths <= 0) throw new DomainException("El plazo debe ser positivo.");
+        if (termMonths is <= 0 or > MaxTermMonths) throw new DomainException($"El plazo debe estar entre 1 y {MaxTermMonths} meses.");
         if (annualRate is < 0) throw new DomainException("El interés no puede ser negativo.");
-        return new LoanTerms(monthlyPayment, termMonths, annualRate);
+        if (originalPrincipal is <= 0) throw new DomainException("El monto original debe ser mayor que cero.");
+        if (paymentDay is < 1 or > 31) throw new DomainException("El día de pago debe estar entre 1 y 31.");
+        return new LoanTerms(monthlyPayment, termMonths, annualRate, originalPrincipal, startDate, paymentDay);
     }
 }

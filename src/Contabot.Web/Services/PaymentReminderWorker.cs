@@ -42,6 +42,7 @@ public sealed class PaymentReminderWorker(IServiceScopeFactory scopes, TimeProvi
             var sent = 0;
             sent += await RunAsync<SendPaymentRemindersCommand>(scope, new SendPaymentRemindersCommand(), ct);
             sent += await RunAsync<SendBudgetAlertsCommand>(scope, new SendBudgetAlertsCommand(), ct);
+            sent += await RunAsync<SendCashFlowAlertsCommand>(scope, new SendCashFlowAlertsCommand(), ct);
             sent += await RunAsync<SendWeeklySummaryCommand>(scope, new SendWeeklySummaryCommand(), ct);
             if (sent > 0) logger.LogInformation("Avisos: {Count} enviados.", sent);
         }

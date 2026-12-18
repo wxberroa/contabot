@@ -33,6 +33,7 @@ internal sealed class RecordTransactionHandler(
     IAccountRepository accounts,
     ITransactionRepository transactions,
     IIdempotencyStore idempotency,
+    Categories.CategoryResolver categoryResolver,
     IUnitOfWork uow)
     : ICommandHandler<RecordTransactionCommand, RecordedTransaction>
 {
@@ -86,11 +87,16 @@ internal sealed class RecordTransactionHandler(
                 return Error.Validation("Tipo de movimiento no válido.");
         }
 
+        // Sin categoría elegida, se usan tus reglas y lo que ya haces con ese comercio.
+        var category = c.CategoryId;
+        if (category is null && c.Type != TransactionType.Transfer)
+            category = await categoryResolver.ResolveAsync(c.Payee, c.Description, ct);
+
         var transaction = Transaction.Record(
             c.Date,
             string.IsNullOrWhiteSpace(c.Description) ? c.Payee : c.Description,
             Money.Of(c.Amount, own.Currency),
-            source, destination, c.CategoryId);
+            source, destination, category);
 
         transactions.Add(transaction);
         if (c.Idempotency is { } key && fingerprint is not null)

@@ -30,7 +30,11 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
 
         for (payment in queue.pending()) {
             when (val result = api.ingest(payment)) {
-                is IngestResult.Done -> queue.update(payment.id) { it.copy(state = PaymentState.SENT, message = null) }
+                is IngestResult.Done -> {
+                    queue.update(payment.id) { it.copy(state = PaymentState.SENT, message = null) }
+                    // Solo la primera vez: un reintento (replayed) ya avisó.
+                    if (!result.replayed) result.transactionId?.let { Notices.paymentRecorded(applicationContext, payment, it) }
+                }
                 is IngestResult.Rejected -> queue.update(payment.id) {
                     it.copy(state = PaymentState.REVIEW, message = result.message.ifBlank { "El servidor lo rechazó." })
                 }

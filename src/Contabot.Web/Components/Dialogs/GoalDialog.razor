@@ -1,0 +1,123 @@
+@* Crear o editar una meta de ahorro. Se mide con una cuenta (su saldo) o a mano (aportes). *@
+@using Contabot.Application.Goals
+@inject ICommandHandler<CreateGoalCommand, GoalId> Create
+@inject ICommandHandler<EditGoalCommand, GoalId> Edit
+@inject IFinanceQueries Finance
+@inject ICurrencyQueries CurrencyQueries
+@inject ISnackbar Snackbar
+@inject TimeProvider Clock
+
+<MudDialog>
+    <DialogContent>
+        <div class="field">
+            <label for="g-name">Nombre</label>
+            <input id="g-name" class="in" type="text" maxlength="@Contabot.Domain.Goals.Goal.MaxNameLength" placeholder="Vacaciones, fondo de emergencia…" autofocus @bind="_name" @bind:event="oninput" />
+        </div>
+        @if (Goal is null)
+        {
+            <div class="field">
+                <label for="g-cur">Moneda</label>
+                <select id="g-cur" class="in" value="@_currency" @onchange="OnCurrency">
+                    @foreach (var c in _currencies)
+                    {
+                        <option value="@c.Code">@c.Code · @c.Name</option>
+                    }
+                </select>
+            </div>
+        }
+        <div class="field">
+            <label for="g-target">Quiero juntar (@Fmt.Symbol(_currency))</label>
+            <input id="g-target" class="in mono" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" @bind="_targetText" @bind:event="oninput" />
+        </div>
+        <div class="field">
+            <label for="g-date">Para el</label>
+            <input id="g-date" class="in" type="date" min="@Today.ToString("yyyy-MM-dd")" @bind="_date" />
+            <span class="sub hint">Opcional. Con fecha te decimos cuánto apartar cada mes.</span>
+        </div>
+        <div class="field">
+            <label for="g-acc">Medir con</label>
+            <select id="g-acc" class="in" @bind="_account">
+                <option value="">Aportes que yo anoto</option>
+                @foreach (var a in Accounts)
+                {
+                    <option value="@a.Id.Value">@a.Name · @Fmt.Money(a.SignedBalance, a.Currency)</option>
+                }
+            </select>
+            <span class="sub hint">@(string.IsNullOrEmpty(_account)
+                ? "Tú sumas y restas lo ahorrado con «Aportar»."
+                : "El avance es el saldo de esa cuenta. Si la usas para varias metas, cada una mostrará el mismo saldo: mejor una cuenta por meta.")</span>
+        </div>
+        @if (Goal is null && string.IsNullOrEmpty(_account))
+        {
+            <div class="field">
+                <label for="g-saved">Ya llevo</label>
+                <input id="g-saved" class="in mono" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" @bind="_savedText" @bind:event="oninput" />
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <div class="dlg-actions">
+            <button class="btn ghost" type="button" @onclick="() => Dialog.Cancel()">Cancelar</button>
+            <button class="btn" type="button" @onclick="Save" disabled="@_saving">Guardar</button>
+        </div>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    /// <summary>Si se indica, se edita esa meta.</summary>
+    [Parameter] public GoalDto? Goal { get; set; }
+
+    private string _name = string.Empty, _currency = "EUR", _account = string.Empty;
+    private string? _targetText, _savedText;
+    private DateOnly? _date;
+    private bool _saving;
+    private IReadOnlyList<CurrencyDto> _currencies = [];
+    private IReadOnlyList<AccountDto> _all = [];
+
+    private DateOnly Today => DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
+    private IEnumerable<AccountDto> Accounts => _all.Where(a => a.Group == AccountGroup.Asset && a.IsActive && a.Currency == _currency);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _all = await Finance.GetOwnAccountsAsync();
+        _currencies = (await CurrencyQueries.ListAsync()).Where(c => c.IsEnabled).ToList();
+        if (Goal is { } g)
+        {
+            _name = g.Name;
+            _currency = g.Currency;
+            _targetText = g.Target.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("es-ES"));
+            _date = g.TargetDate;
+            _account = g.AccountId?.Value.ToString() ?? string.Empty;
+        }
+        else
+        {
+            _currency = (_currencies.FirstOrDefault(c => c.IsDefault) ?? _currencies.FirstOrDefault())?.Code ?? "EUR";
+        }
+    }
+
+    private void OnCurrency(ChangeEventArgs e)
+    {
+        _currency = e.Value?.ToString() ?? _currency;
+        _account = string.Empty; // las cuentas elegibles son las de esa moneda
+    }
+
+    private async Task Save()
+    {
+        if (_saving) return;
+        if (!Fmt.TryParseAmount(_targetText, out var target) || target <= 0) { Snackbar.Add("Indica cuánto quieres juntar (mayor que cero).", Severity.Warning); return; }
+        var saved = 0m;
+        if (!string.IsNullOrWhiteSpace(_savedText) && !Fmt.TryParseAmount(_savedText, out saved)) { Snackbar.Add("Revisa «Ya llevo»: usa solo números.", Severity.Warning); return; }
+        AccountId? account = Guid.TryParse(_account, out var id) ? new AccountId(id) : null;
+
+        _saving = true;
+        var result = Goal is { } g
+            ? await Edit.HandleAsync(new EditGoalCommand(g.Id, _name, target, _date, account))
+            : await Create.HandleAsync(new CreateGoalCommand(_name, target, _currency, _date, account, saved));
+        _saving = false;
+
+        if (result.IsFailure) { Snackbar.Add(result.Error!.Message, Severity.Error); return; }
+        Snackbar.Add("Meta guardada.", Severity.Success);
+        Dialog.Close(DialogResult.Ok(true));
+    }
+}

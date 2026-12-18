@@ -23,6 +23,8 @@ data class Account(
     val monthlyPayment: BigDecimal?,
     val termMonths: Int?,
     val accountNumber: String?,
+    /** Tarjetas con corte configurado: lo que falta por pagar del último corte. */
+    val statement: CardStatement? = null,
 ) {
     val isLiability get() = group == "Liability"
     val isCard get() = kind == "CreditCard"
@@ -45,6 +47,24 @@ data class Account(
             creditLimit = o.moneyOrNull("creditLimit"), availableCredit = o.moneyOrNull("availableCredit"),
             institution = o.strOrNull("institution"), statementDay = o.intOrNull("statementDay"), graceDays = o.intOrNull("graceDays"),
             monthlyPayment = o.moneyOrNull("monthlyPayment"), termMonths = o.intOrNull("termMonths"), accountNumber = o.strOrNull("accountNumber"),
+            statement = o.optJSONObject("statement")?.let(CardStatement::from),
+        )
+    }
+}
+
+/** Último corte de una tarjeta: [toPay] es lo que falta por pagar de él (lo gastado después va al ciclo siguiente). */
+data class CardStatement(
+    val statementDate: LocalDate,
+    val dueDate: LocalDate,
+    val statementBalance: BigDecimal,
+    val paidSince: BigDecimal,
+    val toPay: BigDecimal,
+    val overdue: Boolean,
+) {
+    companion object {
+        fun from(o: JSONObject) = CardStatement(
+            LocalDate.parse(o.getString("statementDate")), LocalDate.parse(o.getString("dueDate")),
+            o.money("statementBalance"), o.money("paidSince"), o.money("toPay"), o.optBoolean("overdue"),
         )
     }
 }
@@ -105,6 +125,37 @@ data class Summary(
             netWorth = o.money("netWorth"), income = o.money("monthIncome"), expenses = o.money("monthExpenses"), net = o.money("monthNet"),
             byCategory = o.optJSONArray("spendingByCategory").list { CategorySpend(it.optString("category"), it.money("amount")) },
             currencies = o.optJSONArray("currenciesInUse").strings(),
+        )
+    }
+}
+
+/** Presupuesto de una categoría en el mes. [percent] puede pasar de 100. */
+data class BudgetLine(val categoryId: String, val category: String, val limit: BigDecimal, val spent: BigDecimal, val remaining: BigDecimal, val percent: Double)
+
+data class Budgets(val month: String, val currency: String, val lines: List<BudgetLine>) {
+    companion object {
+        fun from(o: JSONObject) = Budgets(
+            month = o.optString("month"), currency = o.optString("currency"),
+            lines = o.optJSONArray("budgets").list {
+                BudgetLine(it.getString("categoryId"), it.optString("category"), it.money("limit"), it.money("spent"), it.money("remaining"), it.optDouble("percent", 0.0))
+            },
+        )
+    }
+}
+
+/** Un pago próximo: un recurrente que toca o la fecha límite de una tarjeta (con lo que queda por pagar de su corte). */
+data class UpcomingPayment(val date: LocalDate, val name: String, val amount: BigDecimal, val currency: String, val isCard: Boolean, val account: String?, val overdue: Boolean)
+
+data class FixedLeft(val currency: String, val amount: BigDecimal, val count: Int)
+
+data class Upcoming(val payments: List<UpcomingPayment>, val fixedLeft: List<FixedLeft>) {
+    companion object {
+        fun from(o: JSONObject) = Upcoming(
+            payments = o.optJSONArray("payments").list {
+                UpcomingPayment(LocalDate.parse(it.getString("date")), it.optString("name"), it.money("amount"), it.optString("currency"),
+                    it.optString("kind") == "card", it.strOrNull("account"), it.optBoolean("overdue"))
+            },
+            fixedLeft = o.optJSONArray("fixedLeftThisMonth").list { FixedLeft(it.optString("currency"), it.money("amount"), it.optInt("count")) },
         )
     }
 }
