@@ -115,4 +115,57 @@ public class TransactionTests
         Assert.Throws<DomainException>(() => expense.Amend(new DateOnly(2026, 12, 9), Eur(5m), "x", null, account, _shop));
         Assert.Equal(new DateOnly(2026, 12, 12), expense.Date);
     }
+
+    // ---- Transferencias entre monedas (p. ej. pagar una tarjeta en USD desde una cuenta en pesos) ----
+
+    private static readonly Currency Dop = Currency.Of("DOP");
+    private static readonly Currency Usd = Currency.Of("USD");
+    private readonly Account _pesos = Account.Open("Pesos", AccountKind.Checking, Dop, Money.Of(10_000m, Dop));
+    private readonly Account _tarjetaUsd = Account.Open("Visa USD", AccountKind.CreditCard, Usd, Money.Of(250m, Usd));
+
+    [Fact]
+    public void Pagar_una_tarjeta_en_dolares_desde_pesos_guarda_lo_que_sale_y_lo_que_entra()
+    {
+        var tx = Transaction.Record(Day, "Pago", Money.Of(6920m, Dop), _pesos, _tarjetaUsd, destinationAmount: 100m);
+
+        Assert.Equal(TransactionType.Transfer, tx.Type);
+        Assert.Equal(6920m, tx.Amount.Amount);
+        Assert.Equal(Dop, tx.Amount.Currency);
+        Assert.Equal(100m, tx.DestinationAmount);
+    }
+
+    [Fact]
+    public void Entre_monedas_distintas_hace_falta_el_importe_de_destino()
+    {
+        Assert.Throws<DomainException>(() => Transaction.Record(Day, "x", Money.Of(6920m, Dop), _pesos, _tarjetaUsd));
+        Assert.Throws<DomainException>(() => Transaction.Record(Day, "x", Money.Of(6920m, Dop), _pesos, _tarjetaUsd, destinationAmount: 0m));
+        Assert.Throws<DomainException>(() => Transaction.Record(Day, "x", Money.Of(6920m, Dop), _pesos, _tarjetaUsd, destinationAmount: 1.234m));
+    }
+
+    [Fact]
+    public void El_importe_que_sale_debe_estar_en_la_moneda_del_origen()
+    {
+        Assert.Throws<DomainException>(() => Transaction.Record(Day, "x", Money.Of(100m, Usd), _pesos, _tarjetaUsd, destinationAmount: 6920m));
+    }
+
+    [Fact]
+    public void Con_la_misma_moneda_no_se_admite_importe_de_destino()
+    {
+        Assert.Throws<DomainException>(() => Transaction.Record(Day, "x", Eur(10m), _a, _b, destinationAmount: 10m));
+    }
+
+    [Fact]
+    public void Un_gasto_o_ingreso_no_lleva_importe_de_destino()
+    {
+        Assert.Throws<DomainException>(() => Transaction.Record(Day, "x", Eur(10m), _a, _shop, destinationAmount: 10m));
+    }
+
+    [Fact]
+    public void Corregir_la_tasa_actualiza_lo_que_entra()
+    {
+        var tx = Transaction.Record(Day, "Pago", Money.Of(6920m, Dop), _pesos, _tarjetaUsd, destinationAmount: 100m);
+        tx.Amend(Day, Money.Of(7000m, Dop), "Pago", null, _pesos, _tarjetaUsd, 100m);
+        Assert.Equal(7000m, tx.Amount.Amount);
+        Assert.Equal(100m, tx.DestinationAmount);
+    }
 }

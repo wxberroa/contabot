@@ -88,6 +88,7 @@ A native app (Jetpack Compose, no WebView) that follows the same visual language
 
 - **Expense, income and transfer**, with quick capture (press <kbd>N</kbd>), payees created on first use, categories, filters and search.
 - **Receipts**: attach a photo or PDF to an expense (up to 5, 10 MB each; on a phone “Take a photo” opens the camera). The type is checked by the file's content, not its extension.
+- **Transfers between currencies** (e.g. paying a USD credit card from a peso account): you give the rate as “1 USD = 69.20 DOP” (the left currency is always 1; the household default currency goes on the right) or the exact amount the bank charged; Contabot stores both amounts, as Firefly III does with its foreign amount, and each account moves by its own. Exported and imported through `foreign_amount` / `foreign_currency_code`, and exposed in the API as `destinationAmount`.
 - **Recurring transactions** (rent, subscriptions, salary…): weekly, monthly or yearly, with an optional end date. A background job creates them on the due day and catches up on missed ones. Contabot also **detects recurring payments you never registered** (same payee, similar amount, regular interval) and offers to turn them into recurring items; the dashboard shows **upcoming payments** and how much in fixed expenses is left this month.
 - **Category rules**: “if the description contains X, use category Y” (accent- and case-insensitive, longest pattern wins), applied on import and on demand to uncategorised transactions.
 - **CSV and OFX import** with a preview: OFX/QFX bank statements (SGML or XML) and CSV. Category rules are applied to new rows. CSV understands the **Firefly III** export (accounts, payees and categories are created as needed) and generic bank/spreadsheet CSVs. All-or-nothing and **idempotent** (re-importing skips what already exists). Up to 5 MB / 20,000 rows.
@@ -180,6 +181,7 @@ curl -H "Authorization: Bearer ctb_…" http://localhost:8080/api/v1/accounts
 |---|---|---|
 | `GET /api/v1/server-info` | public | `{"app":"contabot","apiVersion":1}`: lets a client check that an address is a Contabot before sending credentials |
 | `GET /api/v1/token` | any token | Name and current scopes of the calling token (the app uses it to know what to show) |
+| `GET /api/v1/updates` | any token | Installed server version and the latest published ones (server and Android APK), so the app can tell you there is a new version |
 | `GET /api/v1/currencies` | `accounts:read` | Currencies with symbol and decimals |
 | `GET /api/v1/accounts` · `/{id}` | `accounts:read` | Accounts and balances (debts negative) with their terms (limit, statement day, payment…) |
 | `POST /api/v1/accounts` | `accounts:write` | Create an account (`checking`, `savings`, `cash`, `investment`, `creditCard`, `loan`, `mortgage`) |
@@ -233,6 +235,7 @@ Use the **HTTP Request** node and reuse one credential across nodes:
 - **Redirects**: after signing in only local routes are followed (`LocalRedirect`), against open redirects. Sign-out is a POST with an antiforgery token.
 - **Tokens belong to their owner**: each person sees and revokes only their own — not even an administrator can access others' — and the owner comes from the session, not a parameter. A token never exceeds its owner's role, and loses scopes instantly if the owner is demoted; deleting a user deletes their tokens.
 - **Cookies** are `HttpOnly`, `SameSite=Lax`. If you expose the app outside your network, put it behind an **HTTPS** proxy.
+- **Update notices (notify only)**: every 12 hours the server asks the public GitHub releases API whether a newer version exists and shows a notice to administrators (Settings) and, through `/api/v1/updates`, in the Android app — which only ever talks to your server. Nothing about your installation is sent, nothing is installed automatically, and `Updates__Check=false` turns it off.
 - Users and tokens live in an `identity` schema, separate from financial data (a different `DbContext`).
 
 ## Architecture (DDD + layers)

@@ -12,7 +12,8 @@ namespace Contabot.Application.Transactions;
 /// <summary>
 /// Alta de movimiento pensada para captura rápida.
 /// Gasto: AccountId → comercio (Payee). Ingreso: fuente (Payee) → AccountId.
-/// Transferencia: AccountId → TargetAccountId (aquí entran pagar tarjetas y amortizar préstamos).
+/// Transferencia: AccountId → TargetAccountId (aquí entran pagar tarjetas y amortizar préstamos). Si las dos cuentas son de
+/// monedas distintas, <see cref="Amount"/> es lo que sale del origen y <see cref="DestinationAmount"/> lo que recibe el destino.
 /// Con <see cref="Idempotency"/>, repetir la misma petición devuelve el mismo movimiento en vez de duplicarlo.
 /// </summary>
 public sealed record RecordTransactionCommand(
@@ -24,7 +25,8 @@ public sealed record RecordTransactionCommand(
     string? Payee = null,
     AccountId? TargetAccountId = null,
     CategoryId? CategoryId = null,
-    IdempotencyKey? Idempotency = null);
+    IdempotencyKey? Idempotency = null,
+    decimal? DestinationAmount = null);
 
 /// <param name="Replayed">true si era una repetición y no se creó nada nuevo.</param>
 public sealed record RecordedTransaction(TransactionId Id, bool Replayed);
@@ -96,7 +98,7 @@ internal sealed class RecordTransactionHandler(
             c.Date,
             string.IsNullOrWhiteSpace(c.Description) ? c.Payee : c.Description,
             Money.Of(c.Amount, own.Currency),
-            source, destination, category);
+            source, destination, category, destinationAmount: c.DestinationAmount);
 
         transactions.Add(transaction);
         if (c.Idempotency is { } key && fingerprint is not null)
@@ -115,7 +117,8 @@ internal sealed class RecordTransactionHandler(
     private static string Fingerprint(RecordTransactionCommand c)
     {
         var canonical = string.Join('|', c.Type, c.Date.ToString("O"), c.Amount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
-            c.AccountId.Value, c.TargetAccountId?.Value, c.CategoryId?.Value, c.Payee?.Trim(), c.Description?.Trim());
+            c.AccountId.Value, c.TargetAccountId?.Value, c.CategoryId?.Value, c.Payee?.Trim(), c.Description?.Trim(),
+            c.DestinationAmount?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
     }
 }

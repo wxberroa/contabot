@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.contabot.android.data.Account
 import app.contabot.android.data.Api
+import app.contabot.android.data.AppUpdate
 import app.contabot.android.data.Call
 import app.contabot.android.data.Budgets
 import app.contabot.android.data.Category
@@ -46,6 +47,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var tokenInvalid by mutableStateOf(false); private set
     var offline by mutableStateOf(false); private set
 
+    /** Aviso de versión nueva (solo informativo); null mientras no se sepa. Un fallo aquí no molesta a nadie. */
+    var update by mutableStateOf<AppUpdate?>(null); private set
     var accounts by mutableStateOf(Res<List<Account>>()); private set
     var categories by mutableStateOf(Res<List<Category>>()); private set
     var summary by mutableStateOf(Res<Summary>()); private set
@@ -86,6 +89,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (!handle(info)) return@launch
             token = (info as? Call.Ok)?.value
             (io { api.currencies() } as? Call.Ok)?.let { Fmt.load(it.value) }
+            (io { api.updates() } as? Call.Ok)?.let { update = it.value }
             loadAccounts(api); loadCategories(api); loadSummary(api); loadTransactions(api)
             loadPlanning(api)
         }
@@ -256,7 +260,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun resetData() {
-        accounts = Res(); categories = Res(); summary = Res(); budgets = Res(); upcoming = Res(); transactions = Res(); txMore = false; txSearch = ""; stats = Res(); accountTx = Res(); accountMore = false; currency = null; offline = false
+        update = null; accounts = Res(); categories = Res(); summary = Res(); budgets = Res(); upcoming = Res(); transactions = Res(); txMore = false; txSearch = ""; stats = Res(); accountTx = Res(); accountMore = false; currency = null; offline = false
     }
 
     fun setTheme(mode: String) { store.themeMode = mode; themeMode = mode }

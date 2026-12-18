@@ -520,6 +520,11 @@ namespace Contabot.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("DestinationAccountId")
                         .HasColumnType("uuid");
 
+                    b.Property<decimal?>("DestinationAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("destination_amount");
+
                     b.Property<Guid?>("GroupId")
                         .HasColumnType("uuid");
 

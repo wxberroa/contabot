@@ -95,6 +95,7 @@ internal sealed class TransactionConfiguration : IEntityTypeConfiguration<Transa
         b.Property(x => x.Description).HasMaxLength(250);
         b.Property(x => x.Type).HasConversion<string>().HasMaxLength(10);
         b.MapMoney(x => x.Amount, "amount", "currency");
+        b.Property(x => x.DestinationAmount).HasColumnName("destination_amount").HasPrecision(18, 2);
         b.Ignore(x => x.DomainEvents);
 
         // Los agregados se referencian solo por Id: sin propiedades de navegación.

@@ -21,14 +21,14 @@
 
         <div class="amount">
             <input class="mono @(_type == TransactionType.Expense ? "neg" : _type == TransactionType.Income ? "pos" : null)"
-                   type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="Importe" autofocus @bind="_amountText" @bind:event="oninput" />
-            <span>@Fmt.Symbol(CurrentCurrency)</span>
+                   type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="Importe" autofocus @bind="_amountText" @bind:event="oninput" @bind:after="Recalc" />
+            <span>@Fmt.Symbol(AmountCurrency)</span>
         </div>
 
         <div>
             <div class="field">
                 <label for="q-acc">@(_type == TransactionType.Income ? "Ingresa en" : "Desde")</label>
-                <select id="q-acc" class="in" @bind="_account" @bind:after="() => _target = null">
+                <select id="q-acc" class="in" @bind="_account" @bind:after="AccountChanged">
                     @foreach (var a in Choices)
                     {
                         <option value="@a.Id.Value">@a.Name · @Fmt.Kind(a.Kind)@(_multiCurrency ? " · " + a.Currency : null)@(a.IsActive ? null : " · cerrada")</option>
@@ -40,15 +40,33 @@
             {
                 <div class="field">
                     <label for="q-to">Hacia</label>
-                    <select id="q-to" class="in" @bind="_target">
+                    <select id="q-to" class="in" @bind="_target" @bind:after="Recalc">
                         <option value="">Elegir cuenta…</option>
-                        @foreach (var a in _accounts.Where(x => x.Id.Value != _account && x.Currency == CurrentCurrency))
+                        @foreach (var a in TargetChoices)
                         {
-                            <option value="@a.Id.Value">@a.Name · @Fmt.Kind(a.Kind)</option>
+                            <option value="@a.Id.Value">@a.Name · @Fmt.Kind(a.Kind)@(_multiCurrency ? " · " + a.Currency : null)</option>
                         }
                     </select>
                 </div>
-                <div class="note">Para pagar una tarjeta o amortizar un préstamo, elige la deuda como destino.@(_multiCurrency ? " Solo se muestran cuentas en " + CurrentCurrency + ": aún no hay conversión entre monedas." : null)</div>
+                @if (Converting)
+                {
+                    <div class="fx" role="group" aria-label="Conversión de moneda">
+                        <div class="fx-row">
+                            <span class="fx-l mono">1 @LeftCurrency =</span>
+                            <input class="in mono" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00"
+                                   aria-label="Cuánto vale 1 @LeftCurrency en @RightCurrency" @bind="_rateText" @bind:event="oninput" @bind:after="RateChanged" />
+                            <span class="fx-r">@RightCurrency</span>
+                        </div>
+                        <div class="fx-row">
+                            <span class="fx-l">@OtherLabel</span>
+                            <input class="in mono" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00"
+                                   aria-label="@OtherLabel" @bind="_otherText" @bind:event="oninput" @bind:after="OtherChanged" />
+                            <span class="fx-r">@RightCurrency</span>
+                        </div>
+                        <span class="hint">Escribe cuánto vale una unidad de @LeftCurrency en @RightCurrency, o el importe exacto que cobra el banco.</span>
+                    </div>
+                }
+                <div class="note">Para pagar una tarjeta o amortizar un préstamo, elige la deuda como destino. Si es de otra moneda, indica la tasa de cambio.</div>
             }
             else
             {
@@ -136,6 +154,7 @@
     private DateOnly _date;
     private bool _saving;
     private bool _multiCurrency;
+    private string? _rateText, _otherText;
     private readonly List<ReceiptPicker.PickedFile> _receipts = [];
 
     /// <summary>Un movimiento no puede ser anterior a la apertura de ninguna de las cuentas propias que toca.</summary>
@@ -155,6 +174,62 @@
         : _accounts.Where(a => a.Currency == Editing.Currency
             && (a.IsActive || a.Id == Editing.SourceAccountId || a.Id == Editing.DestinationAccountId));
 
+    private AccountDto? Source => _accounts.FirstOrDefault(a => a.Id.Value == _account);
+    private AccountDto? Target => _type == TransactionType.Transfer ? _accounts.FirstOrDefault(a => a.Id.Value == _target) : null;
+
+    private IEnumerable<AccountDto> TargetChoices => _accounts.Where(a => a.Id.Value != _account
+        && (Editing is null || a.IsActive || a.Id == Editing.DestinationAccountId));
+
+    /// <summary>Transferencia entre cuentas de monedas distintas: hay que dar la tasa o el importe que llega.</summary>
+    private bool Converting => Source is { } s && Target is { } t && s.Currency != t.Currency;
+
+    /// <summary>La moneda de la izquierda vale siempre 1: la que NO es la predeterminada (p. ej. 1 USD = 69,20 DOP). Sin predeterminada entre las dos, la del destino.</summary>
+    private string LeftCurrency => Source is null || Target is null ? CurrentCurrency
+        : Source.Currency == Fmt.DefaultCurrency ? Target.Currency
+        : Target.Currency == Fmt.DefaultCurrency ? Source.Currency
+        : Target.Currency;
+
+    private string RightCurrency => Source is null || Target is null ? CurrentCurrency
+        : LeftCurrency == Source.Currency ? Target.Currency : Source.Currency;
+
+    /// <summary>El importe principal va en la moneda de la izquierda cuando hay conversión; si no, en la de la cuenta.</summary>
+    private string AmountCurrency => Converting ? LeftCurrency : CurrentCurrency;
+
+    private string OtherLabel => Source is not null && RightCurrency == Source.Currency ? $"Sale de «{Source.Name}»" : $"Recibe «{Target?.Name}»";
+
+    private static readonly System.Globalization.CultureInfo Es = System.Globalization.CultureInfo.GetCultureInfo("es-ES");
+
+    private void AccountChanged() { _target = null; _rateText = _otherText = null; }
+
+    /// <summary>Con el importe o la tasa cambiados, el otro lado se calcula (redondeado a 2 decimales).</summary>
+    private void Recalc()
+    {
+        if (!Converting) return;
+        if (Fmt.TryParseAmount(_amountText, out var amount) && Fmt.TryParseAmount(_rateText, out var rate) && amount > 0 && rate > 0)
+            _otherText = Math.Round(amount * rate, 2).ToString("0.00", Es);
+    }
+
+    private void RateChanged() => Recalc();
+
+    /// <summary>Si se escribe el importe exacto que cobra el banco, la tasa se deduce de él.</summary>
+    private void OtherChanged()
+    {
+        if (Fmt.TryParseAmount(_amountText, out var amount) && Fmt.TryParseAmount(_otherText, out var other) && amount > 0 && other > 0)
+            _rateText = Math.Round(other / amount, 4).ToString("0.####", Es);
+    }
+
+    /// <summary>Lo que sale del origen y lo que entra en el destino, según qué moneda es la de la izquierda.</summary>
+    private bool TryConversion(decimal amount, out decimal sourceAmount, out decimal? destinationAmount)
+    {
+        sourceAmount = amount; destinationAmount = null;
+        if (!Converting) return true;
+        if (!Fmt.TryParseAmount(_otherText, out var other) || other <= 0) return false;
+        var leftIsSource = LeftCurrency == Source!.Currency;
+        sourceAmount = leftIsSource ? amount : other;
+        destinationAmount = leftIsSource ? other : amount;
+        return true;
+    }
+
     private string CurrentCurrency => _accounts.FirstOrDefault(a => a.Id.Value == _account)?.Currency ?? "EUR";
 
     protected override async Task OnInitializedAsync()
@@ -173,7 +248,7 @@
     {
         _type = t.Type;
         _date = t.Date;
-        _amountText = t.Amount.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("es-ES"));
+        _amountText = t.Amount.ToString("0.00", Es);
         _category = t.CategoryId?.Value;
         switch (t.Type)
         {
@@ -183,6 +258,16 @@
         }
         // Al crear, una nota vacía se rellena con el comercio: si son iguales, aquí la nota estaba vacía.
         _description = string.Equals(t.Description, _payee, StringComparison.Ordinal) ? null : t.Description;
+
+        if (t.DestinationAmount is { } received && Converting)
+        {
+            // Se muestra con la moneda de la izquierda como principal, igual que al crear.
+            var leftIsSource = LeftCurrency == Source!.Currency;
+            var (left, right) = leftIsSource ? (t.Amount, received) : (received, t.Amount);
+            _amountText = left.ToString("0.00", Es);
+            _otherText = right.ToString("0.00", Es);
+            _rateText = Math.Round(right / left, 4).ToString("0.####", Es);
+        }
     }
 
     private void AddPending(ReceiptPicker.PickedFile file) => _receipts.Add(file);
@@ -191,6 +276,9 @@
     {
         if (_account is not { } account) { Snackbar.Add("Selecciona una cuenta.", Severity.Warning); return; }
         if (!Fmt.TryParseAmount(_amountText, out var amount) || amount <= 0) { Snackbar.Add("Indica un importe mayor que cero.", Severity.Warning); return; }
+        if (_type == TransactionType.Transfer && _target is null) { Snackbar.Add("Selecciona la cuenta de destino.", Severity.Warning); return; }
+        if (!TryConversion(amount, out var sourceAmount, out var destinationAmount)) { Snackbar.Add("Indica la tasa de cambio o el importe que recibe el destino.", Severity.Warning); return; }
+        amount = sourceAmount;
 
         if (Editing is { } editing)
         {
@@ -198,7 +286,7 @@
             var edited = await EditTx.HandleAsync(new EditTransactionCommand(
                 editing.Id, _date, amount, new AccountId(account), _description, _payee,
                 _type == TransactionType.Transfer && _target is { } target ? new AccountId(target) : null,
-                _category is { } cat ? new CategoryId(cat) : null));
+                _category is { } cat ? new CategoryId(cat) : null, destinationAmount));
             _saving = false;
 
             if (edited.IsFailure) { Snackbar.Add(edited.Error!.Message, Severity.Error); return; }
@@ -212,7 +300,8 @@
             _type, _date, amount, new AccountId(account),
             _description, _payee,
             _type == TransactionType.Transfer && _target is { } t ? new AccountId(t) : null,
-            _type == TransactionType.Expense && _category is { } c ? new CategoryId(c) : null));
+            _type == TransactionType.Expense && _category is { } c ? new CategoryId(c) : null,
+            DestinationAmount: destinationAmount));
         _saving = false;
 
         if (result.IsFailure)

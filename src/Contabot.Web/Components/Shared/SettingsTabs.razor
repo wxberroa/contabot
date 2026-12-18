@@ -1,6 +1,8 @@
 @* Pestañas de Configuración: seguridad, usuarios, notificaciones y datos. Usuarios y notificaciones solo para administradores. *@
 @inject UserSession Session
 
+<UpdateNotice />
+
 <nav class="chips plan-tabs" aria-label="Configuración">
     <NavLink class="chip" ActiveClass="on" href="perfil">Cuenta y seguridad</NavLink>
     @if (Session.IsAdmin)

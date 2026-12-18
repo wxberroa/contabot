@@ -36,6 +36,12 @@ public sealed class Transaction : AggregateRoot<TransactionId>
     public AccountId DestinationAccountId { get; private set; }
     public CategoryId? CategoryId { get; private set; }
 
+    /// <summary>
+    /// Solo en una transferencia entre cuentas propias de monedas distintas: lo que RECIBE el destino, en la moneda del destino
+    /// (<see cref="Amount"/> es lo que SALE del origen, en la moneda del origen). La tasa es simplemente uno entre el otro.
+    /// </summary>
+    public decimal? DestinationAmount { get; private set; }
+
     /// <summary>Agrupa partes de un mismo pago (p. ej. capital + intereses de una cuota).</summary>
     public Guid? GroupId { get; private set; }
 
@@ -50,9 +56,10 @@ public sealed class Transaction : AggregateRoot<TransactionId>
         Account source,
         Account destination,
         CategoryId? categoryId = null,
-        Guid? groupId = null)
+        Guid? groupId = null,
+        decimal? destinationAmount = null)
     {
-        Validate(date, amount, source, destination);
+        Validate(date, amount, source, destination, destinationAmount);
 
         var transaction = new Transaction
         {
@@ -60,6 +67,7 @@ public sealed class Transaction : AggregateRoot<TransactionId>
             Date = date,
             Description = (description ?? string.Empty).Trim(),
             Amount = amount,
+            DestinationAmount = destinationAmount,
             SourceAccountId = source.Id,
             DestinationAccountId = destination.Id,
             CategoryId = categoryId,
@@ -71,7 +79,7 @@ public sealed class Transaction : AggregateRoot<TransactionId>
     }
 
     /// <summary>Invariantes que debe cumplir un movimiento al crearse y también al modificarse.</summary>
-    internal static void Validate(DateOnly date, Money amount, Account source, Account destination)
+    internal static void Validate(DateOnly date, Money amount, Account source, Account destination, decimal? destinationAmount = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(destination);
@@ -88,8 +96,24 @@ public sealed class Transaction : AggregateRoot<TransactionId>
             throw new DomainException("Una cuenta de ingreso solo puede ser origen.");
 
         var own = new[] { source, destination }.Where(a => a.Group != AccountGroup.External).ToList();
-        if (own.Any(a => a.Currency != amount.Currency))
-            throw new DomainException("El importe debe estar en la divisa de las cuentas. Las conversiones no están soportadas todavía.");
+        var converts = own.Count == 2 && source.Currency != destination.Currency;
+        if (converts)
+        {
+            // Transferencia entre monedas: sale `amount` del origen y entra `destinationAmount` en el destino.
+            if (amount.Currency != source.Currency)
+                throw new DomainException("El importe que sale debe estar en la moneda de la cuenta de origen.");
+            if (destinationAmount is not { } received || received <= 0)
+                throw new DomainException("Indica cuánto recibe la cuenta de destino (o la tasa de cambio).");
+            if (decimal.Round(received, 2) != received)
+                throw new DomainException("Los importes admiten como máximo 2 decimales.");
+        }
+        else
+        {
+            if (own.Any(a => a.Currency != amount.Currency))
+                throw new DomainException("El importe debe estar en la divisa de las cuentas.");
+            if (destinationAmount is not null)
+                throw new DomainException("Solo una transferencia entre cuentas de monedas distintas lleva importe de destino.");
+        }
 
         foreach (var a in own)
             if (a.OpeningDate is { } opened && date < opened)
@@ -100,16 +124,17 @@ public sealed class Transaction : AggregateRoot<TransactionId>
     /// Corrige el movimiento: mismas reglas que al crearlo. No cambia el tipo (gasto, ingreso, transferencia) ni la
     /// moneda; sí la fecha, el importe, el comercio/origen, las cuentas propias, la categoría y la descripción.
     /// </summary>
-    public void Amend(DateOnly date, Money amount, string? description, CategoryId? categoryId, Account source, Account destination)
+    public void Amend(DateOnly date, Money amount, string? description, CategoryId? categoryId, Account source, Account destination, decimal? destinationAmount = null)
     {
-        Validate(date, amount, source, destination);
+        Validate(date, amount, source, destination, destinationAmount);
         if (DeduceType(source, destination) != Type)
             throw new DomainException("No se puede cambiar el tipo de un movimiento: elimínalo y créalo de nuevo.");
         if (amount.Currency != Amount.Currency)
-            throw new DomainException("No se puede cambiar la moneda de un movimiento.");
+            throw new DomainException("No se puede cambiar la moneda de un movimiento. Si cambias de cuenta, que sea de la misma moneda.");
 
         Date = date;
         Amount = amount;
+        DestinationAmount = destinationAmount;
         Description = (description ?? string.Empty).Trim();
         CategoryId = categoryId;
         SourceAccountId = source.Id;

@@ -201,6 +201,15 @@ fun SettingsScreen(vm: AppViewModel, payments: List<QueuedPayment>, onBack: () -
             }
 
             Section("Cuenta") {
+                val installed = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() }
+                vm.update?.newerThan(installed)?.let { latest ->
+                    Card {
+                        T("Hay una versión nueva de la app: $latest", Type.body, c.t1)
+                        T("Tienes la ${installed ?: "?"}. Descárgala e instálala sobre esta: conserva tus datos.", Type.meta, c.t3)
+                        val link = vm.update?.apkUrl ?: vm.update?.releaseUrl
+                        if (link != null) GhostButton("Descargar", { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) } })
+                    }
+                }
                 GhostButton("Abrir Contabot en el navegador", { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(server))) } })
                 GhostButton("Cambiar de servidor", { confirmDisconnect = true }, danger = true)
                 val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "" }

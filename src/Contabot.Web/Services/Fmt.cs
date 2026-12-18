@@ -16,8 +16,17 @@ public static class Fmt
     private static volatile IReadOnlyDictionary<string, (string Symbol, int Decimals)> _catalog =
         new Dictionary<string, (string, int)>();
 
-    public static void Load(IEnumerable<CurrencyDto> currencies) =>
-        _catalog = currencies.ToDictionary(c => c.Code, c => (c.Symbol, c.DecimalPlaces));
+    private static volatile string? _default;
+
+    /// <summary>Moneda predeterminada del hogar (la «de la derecha» al dar una tasa de cambio); null si no hay.</summary>
+    public static string? DefaultCurrency => _default;
+
+    public static void Load(IEnumerable<CurrencyDto> currencies)
+    {
+        var list = currencies.ToList();
+        _catalog = list.ToDictionary(c => c.Code, c => (c.Symbol, c.DecimalPlaces));
+        _default = list.FirstOrDefault(c => c.IsDefault)?.Code;
+    }
 
     /// <summary>Símbolo de la moneda según el catálogo; si no está, su código.</summary>
     public static string Symbol(string currency) => _catalog.TryGetValue(currency, out var c) ? c.Symbol : currency;

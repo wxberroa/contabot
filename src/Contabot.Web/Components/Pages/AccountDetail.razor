@@ -185,7 +185,7 @@ else
         if (_account is not null)
         {
             _all = await Queries.GetTransactionsAsync(new TransactionFilter(AccountId: _account.Id, Take: 500));
-            _in = _all.Where(t => !IsOut(t)).Sum(t => t.Amount);
+            _in = _all.Where(t => !IsOut(t)).Sum(t => t.DestinationAmount ?? t.Amount);
             _out = _all.Where(IsOut).Sum(t => t.Amount);
             _statement = _account.Kind == AccountKind.CreditCard
                 ? (await Queries.GetCardStatementsAsync(Today)).FirstOrDefault(c => c.AccountId.Value == Id)
