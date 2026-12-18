@@ -86,7 +86,7 @@
         {
             _name = g.Name;
             _currency = g.Currency;
-            _targetText = g.Target.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("es-ES"));
+            _targetText = g.Target.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture);
             _date = g.TargetDate;
             _account = g.AccountId?.Value.ToString() ?? string.Empty;
         }

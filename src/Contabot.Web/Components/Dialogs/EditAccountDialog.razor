@@ -75,7 +75,7 @@
     [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
     [Parameter, EditorRequired] public AccountDto Account { get; set; } = default!;
 
-    private static readonly System.Globalization.CultureInfo Es = System.Globalization.CultureInfo.GetCultureInfo("es-ES");
+    private static System.Globalization.CultureInfo Es => System.Globalization.CultureInfo.CurrentCulture;
 
     private readonly InstitutionPicker.InstitutionChoice _institution = new();
     private IReadOnlyList<InstitutionDto> _institutions = [];

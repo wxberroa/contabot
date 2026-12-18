@@ -87,7 +87,7 @@ else
 
     private string Status(GoalDto g)
     {
-        var es = System.Globalization.CultureInfo.GetCultureInfo("es-ES");
+        var es = System.Globalization.CultureInfo.CurrentCulture;
         if (g.IsComplete) return "¡Meta cumplida!";
         var parts = new List<string> { $"Faltan {Fmt.Money(g.Remaining, g.Currency)}" };
         if (g.TargetDate is { } date)

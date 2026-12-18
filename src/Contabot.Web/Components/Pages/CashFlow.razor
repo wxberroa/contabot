@@ -115,7 +115,7 @@ else
         _currency = _flow.Currency;
         // Etiquetas escasas (unas cinco, sin pegarse al borde): el resto va solo en el tooltip.
         var step = Math.Max(1, (_flow.Days.Count - 1) / 4);
-        var es = System.Globalization.CultureInfo.GetCultureInfo("es-ES");
+        var es = System.Globalization.CultureInfo.CurrentCulture;
         _labels = _flow.Days.Select((d, i) => i % step == 0 ? d.Date.ToString("d MMM", es) : string.Empty).ToList();
         _longs = _flow.Days.Select(d => d.Date.ToString("dddd d MMM yyyy", es)).ToList();
     }
@@ -125,7 +125,7 @@ else
     private void OnDataChanged() => _ = InvokeAsync(async () => { await Load(); StateHasChanged(); });
     public void Dispose() => Events.DataChanged -= OnDataChanged;
 
-    private static string Date(DateOnly d) => d.ToString("ddd d MMM", System.Globalization.CultureInfo.GetCultureInfo("es-ES"));
+    private static string Date(DateOnly d) => d.ToString("ddd d MMM", System.Globalization.CultureInfo.CurrentCulture);
 
     private static string KindLabel(CashFlowKind k) => k switch
     {

@@ -170,7 +170,7 @@ else
         _ => _all,
     };
 
-    private static string Date(DateOnly d) => d.ToString("d MMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("es-ES"));
+    private static string Date(DateOnly d) => d.ToString("d MMM yyyy", System.Globalization.CultureInfo.CurrentCulture);
 
     protected override async Task OnParametersSetAsync()
     {

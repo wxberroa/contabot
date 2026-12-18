@@ -6,11 +6,12 @@
 @inject IUserSetup UserSetup
 @inject NavigationManager Navigation
 @inject ILogger<Login> Logger
+@inject Microsoft.AspNetCore.Http.IHttpContextAccessor Http
 
-<PageTitle>Entrar · Contabot</PageTitle>
+<PageTitle>@T["Entrar"] · Contabot</PageTitle>
 
-<h1 class="auth-title">Qué bueno verte de nuevo</h1>
-<p class="auth-hint">Entra para ver cómo van tus cuentas.</p>
+<h1 class="auth-title">@T["Qué bueno verte de nuevo"]</h1>
+<p class="auth-hint">@T["Entra para ver cómo van tus cuentas."]</p>
 
 <EditForm Model="Input!" FormName="login" OnValidSubmit="SignIn" method="post" class="auth-form">
     <DataAnnotationsValidator />
@@ -20,22 +21,22 @@
         <div class="auth-error" role="alert">@_error</div>
     }
 
-    <label for="email">Correo</label>
+    <label for="email">@T["Correo"]</label>
     <InputText id="email" @bind-Value="Input!.Email" type="email" autocomplete="username" placeholder="tu@correo.com" autofocus />
     <ValidationMessage For="() => Input!.Email" class="auth-field-error" />
 
-    <label for="password">Contraseña</label>
+    <label for="password">@T["Contraseña"]</label>
     <PasswordField Id="password">
         <InputText id="password" @bind-Value="Input!.Password" type="password" autocomplete="current-password" />
     </PasswordField>
     <ValidationMessage For="() => Input!.Password" class="auth-field-error" />
 
-    <label class="auth-check"><InputCheckbox @bind-Value="Input!.RememberMe" /> Mantener la sesión en este dispositivo</label>
+    <label class="auth-check"><InputCheckbox @bind-Value="Input!.RememberMe" /> @T["Mantener la sesión en este dispositivo"]</label>
 
-    <button type="submit" class="auth-button">Entrar <Ico Name="arrow" Size="18" /></button>
+    <button type="submit" class="auth-button">@T["Entrar"] <Ico Name="arrow" Size="18" /></button>
 </EditForm>
 
-<p class="auth-fine">¿Sin acceso? Pídele a quien administra Contabot que te cree un usuario.</p>
+<p class="auth-fine">@T["¿Sin acceso? Pídele a quien administra Contabot que te cree un usuario."]</p>
 
 @code {
     [SupplyParameterFromForm] private LoginInput? Input { get; set; }
@@ -58,6 +59,12 @@
 
         if (result.Succeeded)
         {
+            // Lleva a este dispositivo el idioma que la persona eligió en otro.
+            if (Http.HttpContext is { } http
+                && await SignInManager.UserManager.FindByNameAsync(Input.Email.Trim()) is { Language: { Length: > 0 } language }
+                && Languages.IsSupported(language))
+                LanguageCookie.Set(http, language);
+
             Navigation.NavigateTo(LocalRedirect.OrHome(ReturnUrl), forceLoad: true);
             return;
         }
@@ -65,8 +72,8 @@
         if (result.IsLockedOut) Logger.LogWarning("Cuenta bloqueada por intentos fallidos: {Email}", Input!.Email);
         // Mismo mensaje para "usuario inexistente" y "contraseña errónea": no revela qué correos existen.
         _error = result.IsLockedOut
-            ? "Demasiados intentos. Espera unos minutos e inténtalo de nuevo."
-            : "Correo o contraseña incorrectos.";
+            ? T["Demasiados intentos. Espera unos minutos e inténtalo de nuevo."]
+            : T["Correo o contraseña incorrectos."];
     }
 
     private sealed class LoginInput

@@ -62,7 +62,7 @@
 
     private void UseSuggested()
     {
-        if (Form.SuggestedFee() is { } fee) Form.FeeText = fee.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("es-ES"));
+        if (Form.SuggestedFee() is { } fee) Form.FeeText = fee.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture);
     }
 
     /// <summary>Estado del formulario de préstamo; el plazo y la fecha de fin se mantienen sincronizados.</summary>
@@ -92,9 +92,9 @@
 
         public static LoanForm From(AccountDto a) => new()
         {
-            PrincipalText = a.LoanOriginalPrincipal?.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("es-ES")),
-            FeeText = a.MonthlyPayment?.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("es-ES")),
-            RateText = a.AnnualRate?.ToString("0.####", System.Globalization.CultureInfo.GetCultureInfo("es-ES")),
+            PrincipalText = a.LoanOriginalPrincipal?.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture),
+            FeeText = a.MonthlyPayment?.ToString("0.##", System.Globalization.CultureInfo.CurrentCulture),
+            RateText = a.AnnualRate?.ToString("0.####", System.Globalization.CultureInfo.CurrentCulture),
             Start = a.LoanStartDate,
             TermMonths = a.TermMonths,
             PaymentDay = a.LoanPaymentDay,

@@ -197,7 +197,7 @@
 
     private string OtherLabel => Source is not null && RightCurrency == Source.Currency ? $"Sale de «{Source.Name}»" : $"Recibe «{Target?.Name}»";
 
-    private static readonly System.Globalization.CultureInfo Es = System.Globalization.CultureInfo.GetCultureInfo("es-ES");
+    private static System.Globalization.CultureInfo Es => System.Globalization.CultureInfo.CurrentCulture;
 
     private void AccountChanged() { _target = null; _rateText = _otherText = null; }
 

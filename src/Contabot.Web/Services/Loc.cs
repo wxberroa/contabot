@@ -1,0 +1,77 @@
+using System.Collections.Frozen;
+using System.Globalization;
+using System.Reflection;
+using System.Text.Json;
+
+namespace Contabot.Web.Services;
+
+/// <summary>Idiomas de la interfaz. El español es el idioma base: sus textos viven en el código.</summary>
+public static class Languages
+{
+    public const string Base = "es";
+
+    public sealed record Language(string Code, string Culture, string Name);
+
+    /// <summary>Para añadir un idioma: una entrada aquí y su archivo Localization/«código».json.</summary>
+    public static readonly IReadOnlyList<Language> All =
+    [
+        new("es", "es-ES", "Español"),
+        new("en", "en-US", "English"),
+    ];
+
+    public static bool IsSupported(string? code) => All.Any(l => l.Code == code);
+
+    public static Language Of(string? code) => All.FirstOrDefault(l => l.Code == code) ?? All[0];
+}
+
+/// <summary>
+/// Traduce los textos de la interfaz. La clave es el propio texto en español: si falta la traducción se ve el español
+/// en lugar de un error, y el código sigue leyéndose igual. El idioma sale de la cultura de la petición/circuito.
+/// </summary>
+public sealed class Loc
+{
+    private static readonly IReadOnlyDictionary<string, FrozenDictionary<string, string>> Tables = Load();
+
+    /// <summary>Código de idioma de la cultura actual («es», «en»).</summary>
+    public string Code => Languages.IsSupported(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName)
+        ? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName
+        : Languages.Base;
+
+    public string this[string text] => Translate(text, Code);
+
+    /// <summary>Texto con huecos: <c>T.F(«Hola, {0}», nombre)</c>.</summary>
+    public string F(string text, params object?[] args) => string.Format(CultureInfo.CurrentCulture, Translate(text, Code), args);
+
+    public static string Translate(string text, string code) =>
+        code != Languages.Base && Tables.TryGetValue(code, out var table) && table.TryGetValue(text, out var found) && found.Length > 0
+            ? found
+            : text;
+
+    /// <summary>Todas las traducciones de un idioma (para las pruebas que vigilan que no falte ni sobre ninguna).</summary>
+    public static IReadOnlyDictionary<string, string> TableOf(string code) =>
+        Tables.TryGetValue(code, out var table) ? table : FrozenDictionary<string, string>.Empty;
+
+    private static Dictionary<string, FrozenDictionary<string, string>> Load()
+    {
+        var assembly = typeof(Loc).Assembly;
+        var result = new Dictionary<string, FrozenDictionary<string, string>>();
+        foreach (var language in Languages.All.Where(l => l.Code != Languages.Base))
+        {
+            using var stream = assembly.GetManifestResourceStream($"Contabot.Web.Localization.{language.Code}.json");
+            if (stream is null) continue;
+            var map = JsonSerializer.Deserialize<Dictionary<string, string>>(stream) ?? [];
+            result[language.Code] = map.ToFrozenDictionary();
+        }
+        return result;
+    }
+}
+
+/// <summary>Cookie con el idioma elegido; la lee el middleware de localización en cada petición.</summary>
+public static class LanguageCookie
+{
+    public static void Set(HttpContext http, string code) =>
+        http.Response.Cookies.Append(Microsoft.AspNetCore.Localization.CookieRequestCultureProvider.DefaultCookieName,
+            Microsoft.AspNetCore.Localization.CookieRequestCultureProvider.MakeCookieValue(
+                new Microsoft.AspNetCore.Localization.RequestCulture(Languages.Of(code).Culture)),
+            new CookieOptions { Expires = DateTimeOffset.UtcNow.AddYears(1), IsEssential = true, SameSite = SameSiteMode.Lax, HttpOnly = false });
+}

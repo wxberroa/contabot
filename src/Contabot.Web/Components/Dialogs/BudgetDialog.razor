@@ -44,7 +44,7 @@
     {
         _category = Line?.CategoryId.Value ?? Categories.FirstOrDefault()?.Id.Value;
         if (Line is { Limit: > 0 } l)
-            _limitText = l.Limit.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("es-ES"));
+            _limitText = l.Limit.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture);
     }
 
     private async Task OnKey(KeyboardEventArgs e)

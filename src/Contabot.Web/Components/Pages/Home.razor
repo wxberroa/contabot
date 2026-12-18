@@ -156,9 +156,9 @@ else
             <div class="pane-h"><span class="lbl" id="h-cf">Previsión a 30 días</span><a href="flujo">Ver flujo de caja</a></div>
             <div class="cf-home">
                 <div class="cf-low">
-                    <span class="sub">@(fl.FirstNegative is { } neg ? "Te quedarías sin dinero el " + neg.ToString("d MMM", System.Globalization.CultureInfo.GetCultureInfo("es-ES")) : "Punto más bajo")</span>
+                    <span class="sub">@(fl.FirstNegative is { } neg ? "Te quedarías sin dinero el " + neg.ToString("d MMM", System.Globalization.CultureInfo.CurrentCulture) : "Punto más bajo")</span>
                     <b class="mono @(low.Balance < 0 ? "neg" : null)">@Fmt.Money(low.Balance, fl.Currency)</b>
-                    <span class="sub">@(low.Date == fl.From ? "Hoy: de ahí solo sube" : low.Date.ToString("ddd d MMM", System.Globalization.CultureInfo.GetCultureInfo("es-ES")))</span>
+                    <span class="sub">@(low.Date == fl.From ? "Hoy: de ahí solo sube" : low.Date.ToString("ddd d MMM", System.Globalization.CultureInfo.CurrentCulture))</span>
                 </div>
                 <Spark Values="fl.Days.Select(d => d.Balance).ToList()" Width="220" Height="44" Label="Saldo previsto a 30 días" />
             </div>
@@ -193,7 +193,7 @@ else
         if (p.IsOverdue) return "Vencida";
         if (days == 0) return "Hoy";
         if (days == 1) return "Mañana";
-        return p.Date.ToString("ddd d MMM", System.Globalization.CultureInfo.GetCultureInfo("es-ES"));
+        return p.Date.ToString("ddd d MMM", System.Globalization.CultureInfo.CurrentCulture);
     }
 
     private DateOnly Today => DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
@@ -201,7 +201,7 @@ else
     {
         get
         {
-            var es = System.Globalization.CultureInfo.GetCultureInfo("es-ES");
+            var es = System.Globalization.CultureInfo.CurrentCulture;
             return es.TextInfo.ToTitleCase(Today.ToDateTime(TimeOnly.MinValue).ToString("MMMM yyyy", es));
         }
     }

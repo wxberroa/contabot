@@ -118,7 +118,7 @@ else
         get { var t = Clock.GetLocalNow(); return new DateOnly(t.Year, t.Month, 1); }
     }
 
-    private string MonthLabel => _month.ToString("MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("es-ES"));
+    private string MonthLabel => _month.ToString("MMMM yyyy", System.Globalization.CultureInfo.CurrentCulture);
 
     protected override async Task OnInitializedAsync()
     {

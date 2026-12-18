@@ -24,6 +24,7 @@ public sealed class AppIdentityDbContext(
         base.OnModelCreating(builder);
         builder.HasDefaultSchema(Schema);
         builder.Entity<ApplicationUser>().Property(u => u.DisplayName).HasMaxLength(ApplicationUser.MaxDisplayNameLength).IsRequired();
+        builder.Entity<ApplicationUser>().Property(u => u.Language).HasMaxLength(ApplicationUser.MaxLanguageLength);
 
         builder.Entity<ApiToken>(e =>
         {

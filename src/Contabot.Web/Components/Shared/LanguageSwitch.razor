@@ -1,0 +1,16 @@
+@* Cambia el idioma de la interfaz. Es un formulario GET a /idioma/{código}: funciona igual en páginas estáticas (login) e interactivas. *@
+@inject NavigationManager Navigation
+
+<div class="lang-switch" role="group" aria-label="@T["Idioma"]">
+    @foreach (var language in Languages.All)
+    {
+        <form method="get" action="/idioma/@language.Code">
+            <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+            <button type="submit" class="@(language.Code == T.Code ? "on" : null)" aria-pressed="@(language.Code == T.Code)" lang="@language.Code">@language.Name</button>
+        </form>
+    }
+</div>
+
+@code {
+    private string ReturnUrl => "/" + Navigation.ToBaseRelativePath(Navigation.Uri);
+}

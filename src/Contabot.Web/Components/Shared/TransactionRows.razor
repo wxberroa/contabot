@@ -72,7 +72,7 @@
 }
 
 @code {
-    private static readonly CultureInfo Es = CultureInfo.GetCultureInfo("es-ES");
+    private static CultureInfo Es => CultureInfo.CurrentCulture;
 
     [Parameter, EditorRequired] public IReadOnlyList<TransactionDto> Items { get; set; } = [];
     [Parameter] public bool ShowHeader { get; set; }

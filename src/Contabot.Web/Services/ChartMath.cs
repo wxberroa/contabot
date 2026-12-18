@@ -8,7 +8,7 @@ public sealed record ChartSeries(string Name, IReadOnlyList<decimal> Values, str
 /// <summary>Escalas "bonitas" y formatos de eje para los gráficos SVG (sin JavaScript ni librerías).</summary>
 public static class ChartMath
 {
-    private static readonly CultureInfo Es = CultureInfo.GetCultureInfo("es-ES");
+    private static CultureInfo Es => CultureInfo.CurrentCulture;
 
     /// <summary>Marcas del eje con pasos 1-2-2,5-5 × 10ⁿ que incluyen el rango pedido (y el cero si <paramref name="includeZero"/>).</summary>
     public static (decimal Min, decimal Max, decimal Step) NiceScale(decimal min, decimal max, bool includeZero, int target = 4)

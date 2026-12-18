@@ -12,23 +12,23 @@
 <MudSnackbarProvider />
 
 <div class="shell">
-    <nav class="rail" aria-label="Principal">
+    <nav class="rail" aria-label="@T["Principal"]">
         <div class="logo" title="Contabot"><Ico Name="logo" Size="16" /></div>
-        <NavLink class="nv" ActiveClass="on" href="" Match="NavLinkMatch.All" title="Resumen" aria-label="Resumen"><Ico Name="dash" /></NavLink>
-        <NavLink class="nv" ActiveClass="on" href="cuentas" title="Cuentas" aria-label="Cuentas"><Ico Name="card" /></NavLink>
-        <NavLink class="nv" ActiveClass="on" href="movimientos" title="Movimientos" aria-label="Movimientos"><Ico Name="swap" /></NavLink>
-        <NavLink class="nv" ActiveClass="on" href="estadisticas" title="Estadísticas" aria-label="Estadísticas"><Ico Name="chart" /></NavLink>
-        <NavLink class="nv" ActiveClass="on" href="recurrentes" title="Recurrentes" aria-label="Recurrentes"><Ico Name="repeat" /></NavLink>
+        <NavLink class="nv" ActiveClass="on" href="" Match="NavLinkMatch.All" title="@T["Resumen"]" aria-label="@T["Resumen"]"><Ico Name="dash" /></NavLink>
+        <NavLink class="nv" ActiveClass="on" href="cuentas" title="@T["Cuentas"]" aria-label="@T["Cuentas"]"><Ico Name="card" /></NavLink>
+        <NavLink class="nv" ActiveClass="on" href="movimientos" title="@T["Movimientos"]" aria-label="@T["Movimientos"]"><Ico Name="swap" /></NavLink>
+        <NavLink class="nv" ActiveClass="on" href="estadisticas" title="@T["Estadísticas"]" aria-label="@T["Estadísticas"]"><Ico Name="chart" /></NavLink>
+        <NavLink class="nv" ActiveClass="on" href="recurrentes" title="@T["Recurrentes"]" aria-label="@T["Recurrentes"]"><Ico Name="repeat" /></NavLink>
         <PlanNavLink />
         <SettingsNavLink />
         <div class="grow"></div>
-        <NavLink class="avatar" ActiveClass="on" href="perfil" title="@($"{Session.DisplayName} · {AppRoles.Label(Session.Role)}")" aria-label="Mi perfil">@Session.Initial</NavLink>
-        <button class="icon-btn" type="button" @onclick="ToggleTheme" title="Cambiar tema" aria-label="Cambiar tema">
+        <NavLink class="avatar" ActiveClass="on" href="perfil" title="@($"{Session.DisplayName} · {T[AppRoles.Label(Session.Role)]}")" aria-label="@T["Mi perfil"]">@Session.Initial</NavLink>
+        <button class="icon-btn" type="button" @onclick="ToggleTheme" title="@T["Cambiar tema"]" aria-label="@T["Cambiar tema"]">
             <Ico Name="@(_dark ? "sun" : "moon")" />
         </button>
         <form method="post" action="/logout">
             <AntiforgeryToken />
-            <button class="icon-btn" type="submit" title="Cerrar sesión" aria-label="Cerrar sesión"><Ico Name="logout" /></button>
+            <button class="icon-btn" type="submit" title="@T["Cerrar sesión"]" aria-label="@T["Cerrar sesión"]"><Ico Name="logout" /></button>
         </form>
     </nav>
 
@@ -37,42 +37,42 @@
             <span class="logo-m mobile-only" aria-hidden="true"><Ico Name="logo" Size="16" /></span>
             <form class="search" role="search" @onsubmit="Search">
                 <Ico Name="search" Size="16" />
-                <input id="global-search" type="search" placeholder="Buscar movimientos…" autocomplete="off"
-                       aria-label="Buscar movimientos" @bind="_query" />
+                <input id="global-search" type="search" placeholder="@T["Buscar movimientos…"]" autocomplete="off"
+                       aria-label="@T["Buscar movimientos"]" @bind="_query" />
                 <span class="kbd">⌘K</span>
             </form>
             <span class="spacer"></span>
             @if (!Session.CanWrite)
             {
-                <span class="pill ro" title="Tu usuario solo puede consultar">Solo lectura</span>
+                <span class="pill ro" title="@T["Tu usuario solo puede consultar"]">@T["Solo lectura"]</span>
             }
-            <button class="icon-btn mobile-only" type="button" @onclick="ToggleTheme" aria-label="Cambiar tema"><Ico Name="@(_dark ? "sun" : "moon")" /></button>
+            <button class="icon-btn mobile-only" type="button" @onclick="ToggleTheme" aria-label="@T["Cambiar tema"]"><Ico Name="@(_dark ? "sun" : "moon")" /></button>
             @if (Session.CanWrite)
             {
-                <button class="btn btn-new" type="button" @onclick="OpenQuickAdd"><Ico Name="plus" Size="16" /> Nuevo movimiento <span class="kbd">N</span></button>
+                <button class="btn btn-new" type="button" @onclick="OpenQuickAdd"><Ico Name="plus" Size="16" /> @T["Nuevo movimiento"] <span class="kbd">N</span></button>
             }
         </header>
 
         <main class="page">@Body</main>
     </div>
 
-    <nav class="tabbar" aria-label="Principal">
-        <NavLink class="tb" ActiveClass="on" href="" Match="NavLinkMatch.All"><Ico Name="dash" /><span>Resumen</span></NavLink>
-        <NavLink class="tb" ActiveClass="on" href="cuentas"><Ico Name="card" /><span>Cuentas</span></NavLink>
+    <nav class="tabbar" aria-label="@T["Principal"]">
+        <NavLink class="tb" ActiveClass="on" href="" Match="NavLinkMatch.All"><Ico Name="dash" /><span>@T["Resumen"]</span></NavLink>
+        <NavLink class="tb" ActiveClass="on" href="cuentas"><Ico Name="card" /><span>@T["Cuentas"]</span></NavLink>
         <div class="fab-wrap">
             @if (Session.CanWrite)
             {
-                <button class="fab" type="button" @onclick="OpenQuickAdd" aria-label="Nuevo movimiento"><Ico Name="plus" Size="24" /></button>
+                <button class="fab" type="button" @onclick="OpenQuickAdd" aria-label="@T["Nuevo movimiento"]"><Ico Name="plus" Size="24" /></button>
             }
         </div>
-        <NavLink class="tb" ActiveClass="on" href="movimientos"><Ico Name="swap" /><span>Movim.</span></NavLink>
+        <NavLink class="tb" ActiveClass="on" href="movimientos"><Ico Name="swap" /><span>@T["Movim."]</span></NavLink>
         <SettingsNavLink Mobile="true" />
     </nav>
 </div>
 
 <div id="blazor-error-ui" data-nosnippet>
-    Ha ocurrido un error inesperado.
-    <a href="." class="reload">Recargar</a>
+    @T["Ha ocurrido un error inesperado."]
+    <a href="." class="reload">@T["Recargar"]</a>
     <span class="dismiss">🗙</span>
 </div>
 
@@ -108,7 +108,7 @@
     private async Task OpenQuickAdd()
     {
         if (!Session.CanWrite) return;
-        var dialog = await DialogService.ShowAsync<QuickAddDialog>("Nuevo movimiento",
+        var dialog = await DialogService.ShowAsync<QuickAddDialog>(T["Nuevo movimiento"],
             new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseOnEscapeKey = true });
         var result = await dialog.Result;
         if (result is { Canceled: false }) Events.NotifyDataChanged();

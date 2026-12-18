@@ -1,6 +1,6 @@
 @* Préstamo o hipoteca: lo que falta, comparación con la tabla original, simulador de pago extra y tabla de amortización. *@
 @{
-    var es = System.Globalization.CultureInfo.GetCultureInfo("es-ES");
+    var es = System.Globalization.CultureInfo.CurrentCulture;
 }
 <section class="loan" aria-label="Amortización del préstamo">
     <div class="ph sub-h"><h2>Amortización</h2></div>
@@ -149,7 +149,7 @@
             : null;
     }
 
-    private static string Date(DateOnly d) => d.ToString("d MMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("es-ES"));
+    private static string Date(DateOnly d) => d.ToString("d MMM yyyy", System.Globalization.CultureInfo.CurrentCulture);
     private static string Cuotas(int n) => n == 1 ? "1 cuota" : $"{n} cuotas";
 
     private string Compare(decimal diff) => Math.Abs(diff) < 1 ? "Vas al día con la tabla."
