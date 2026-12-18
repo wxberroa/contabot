@@ -7,18 +7,18 @@
 @inject IDialogService DialogService
 @inject AppEvents Events
 
-<PageTitle>Movimientos · Contabot</PageTitle>
+<PageTitle>@T["Movimientos · Contabot"]</PageTitle>
 
 <div class="ph">
-    <h1>Movimientos</h1>
+    <h1>@T["Movimientos"]</h1>
     <div class="tools wide">
-        <input class="in" type="search" placeholder="Filtrar por texto…" aria-label="Filtrar por texto"
+        <input class="in" type="search" placeholder="@T["Filtrar por texto…"]" aria-label="@T["Filtrar por texto"]"
                value="@_search" @oninput="OnSearchInput" />
     </div>
 </div>
 
-<div class="chips" role="group" aria-label="Filtrar por cuenta">
-    <button type="button" class="chip @(_account is null ? "on" : null)" @onclick="() => SelectAccount(null)">Todas</button>
+<div class="chips" role="group" aria-label="@T["Filtrar por cuenta"]">
+    <button type="button" class="chip @(_account is null ? "on" : null)" @onclick="() => SelectAccount(null)">@T["Todas"]</button>
     @foreach (var a in _accounts)
     {
         var id = a.Id;
@@ -32,7 +32,7 @@
 }
 else if (_items.Count == 0 && Opening is null)
 {
-    <div class="empty edge">No hay movimientos con estos filtros.</div>
+    <div class="empty edge">@T["No hay movimientos con estos filtros."]</div>
 }
 else
 {
@@ -102,7 +102,7 @@ else
     private async Task OpenEdit(TransactionDto t)
     {
         var parameters = new DialogParameters<QuickAddDialog> { { x => x.Editing, t } };
-        var dialog = await DialogService.ShowAsync<QuickAddDialog>("Editar movimiento", parameters,
+        var dialog = await DialogService.ShowAsync<QuickAddDialog>(T["Editar movimiento"], parameters,
             new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseOnEscapeKey = true });
         if (await dialog.Result is { Canceled: false }) Events.NotifyDataChanged();
     }
@@ -110,15 +110,15 @@ else
     private async Task OpenReceipts(TransactionDto t)
     {
         var parameters = new DialogParameters<ReceiptsDialog> { { x => x.Transaction, t } };
-        await DialogService.ShowAsync<ReceiptsDialog>("Comprobantes", parameters,
+        await DialogService.ShowAsync<ReceiptsDialog>(T["Comprobantes"], parameters,
             new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseOnEscapeKey = true });
     }
 
     private async Task Remove(TransactionDto t)
     {
-        var confirmed = await DialogService.ShowMessageBoxAsync("Eliminar movimiento",
-            $"¿Eliminar «{(string.IsNullOrWhiteSpace(t.Description) ? Fmt.Type(t.Type) : t.Description)}» por {Fmt.Money(t.Amount, t.Currency)}?",
-            yesText: "Eliminar", cancelText: "Cancelar");
+        var confirmed = await DialogService.ShowMessageBoxAsync(T["Eliminar movimiento"],
+            T.F("¿Eliminar «{0}» por {1}?", (string.IsNullOrWhiteSpace(t.Description) ? Fmt.Type(t.Type) : t.Description), Fmt.Money(t.Amount, t.Currency)),
+            yesText: T["Eliminar"], cancelText: T["Cancelar"]);
         if (confirmed != true) return;
 
         var result = await Delete.HandleAsync(new DeleteTransactionCommand(t.Id));

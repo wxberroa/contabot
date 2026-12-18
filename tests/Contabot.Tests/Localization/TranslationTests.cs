@@ -6,8 +6,8 @@ namespace Contabot.Tests.Localization;
 /// <summary>Vigila las traducciones: nada sin traducir, nada huérfano y los mismos huecos {0} en cada idioma.</summary>
 public sealed partial class TranslationTests
 {
-    // T["texto"] y T.F("texto", …).
-    [GeneratedRegex(@"\bT(?:\.F\(|\[)\s*""((?:[^""\\]|\\.)*)""")]
+    // T["texto"] y T.F("texto", …) y T.Html("<b>texto</b>", …).
+    [GeneratedRegex(@"\b(?:T(?:\.F\(|\.Html\(|\[)|Loc\.OfF?\()\s*""((?:[^""\\]|\\.)*)""")]
     private static partial Regex KeyPattern();
 
     private static string SourceRoot()
@@ -58,6 +58,18 @@ public sealed partial class TranslationTests
     {
         static string[] Holes(string s) => Regex.Matches(s, @"\{\d+\}").Select(m => m.Value).Order().ToArray();
         Assert.Empty(Loc.TableOf(code).Where(kv => !Holes(kv.Key).SequenceEqual(Holes(kv.Value))).Select(kv => kv.Key));
+    }
+
+    // Textos que viven en capas inferiores y la interfaz traduce al mostrarlos: T[AppRoles.Label(rol)].
+    [Theory, MemberData(nameof(Codes))]
+    public void Texts_coming_from_lower_layers_are_translated(string code)
+    {
+        var table = Loc.TableOf(code);
+        var texts = Enum.GetValues<Contabot.Application.Abstractions.AppRole>()
+            .SelectMany(r => new[] { Contabot.Application.Abstractions.AppRoles.Label(r), Contabot.Application.Abstractions.AppRoles.Description(r) })
+            .Concat(Enum.GetValues<Contabot.Domain.Security.ApiScope>().Select(Contabot.Domain.Security.ApiScopeNames.Describe))
+            .Where(t => !table.ContainsKey(t)).Distinct().Order().ToList();
+        Assert.True(texts.Count == 0, $"Faltan en Localization/{code}.json:\n" + string.Join("\n", texts));
     }
 
     [Fact]

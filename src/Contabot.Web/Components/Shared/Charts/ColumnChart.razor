@@ -93,7 +93,7 @@
         {
             var cx = l.Left + band * i + band / 2;
             var inProgress = LastInProgress && i == Labels.Count - 1;
-            var title = (LongLabels is { } ll ? ll[i] : Labels[i]) + (inProgress ? " (en curso)" : null);
+            var title = (LongLabels is { } ll ? ll[i] : Labels[i]) + (inProgress ? T[" (en curso)"] : null);
             var lines = Series.Select(s => (s, Text: $"{s.Name}: {Format(s.Values[i])}")).ToList();
             var aria = title + ". " + string.Join(". ", lines.Select(x => x.Text));
             var tipW = Math.Max(title.Length, lines.Max(x => x.Text.Length)) * 7.1 + 32;

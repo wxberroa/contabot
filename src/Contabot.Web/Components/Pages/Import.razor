@@ -7,41 +7,39 @@
 @inject ISnackbar Snackbar
 @inject AppEvents Events
 
-<PageTitle>Importar y exportar · Contabot</PageTitle>
+<PageTitle>@T["Importar y exportar · Contabot"]</PageTitle>
 
 <div class="ph">
-    <h1>Importar y exportar</h1>
-    <div class="tools"><a class="btn text" href="reglas">Reglas de categoría</a><a class="btn text" href="movimientos">Movimientos</a></div>
+    <h1>@T["Importar y exportar"]</h1>
+    <div class="tools"><a class="btn text" href="reglas">@T["Reglas de categoría"]</a><a class="btn text" href="movimientos">@T["Movimientos"]</a></div>
 </div>
 
 <SettingsTabs />
 
 <section class="box flat" aria-labelledby="h-export">
-    <h2 id="h-export">Exportar movimientos</h2>
-    <p class="muted lead">Descarga tus movimientos en un CSV, para una hoja de cálculo u otra app. Usa el mismo formato de Firefly III, así que puedes volver a importarlo aquí más adelante.</p>
-    <a class="btn" href="exportar/movimientos.csv" download><Ico Name="upload" Size="16" /> Descargar movimientos (CSV)</a>
+    <h2 id="h-export">@T["Exportar movimientos"]</h2>
+    <p class="muted lead">@T["Descarga tus movimientos en un CSV, para una hoja de cálculo u otra app. Usa el mismo formato de Firefly III, así que puedes volver a importarlo aquí más adelante."]</p>
+    <a class="btn" href="exportar/movimientos.csv" download><Ico Name="upload" Size="16" /> @T["Descargar movimientos (CSV)"]</a>
 </section>
 
 <BackupPanel />
 
-<h2 class="sec-title">Importar</h2>
+<h2 class="sec-title">@T["Importar"]</h2>
 <p class="intro">
-    Trae tus movimientos desde un archivo CSV u OFX/QFX (el extracto que descargas del banco). Repetir la importación no duplica nada: se omiten los movimientos que ya existen
-    (misma fecha, importe, cuentas y descripción).
+    @T["Trae tus movimientos desde un archivo CSV u OFX/QFX (el extracto que descargas del banco). Repetir la importación no duplica nada: se omiten los movimientos que ya existen (misma fecha, importe, cuentas y descripción)."]
 </p>
 
 <div class="pane">
-    <div class="seg" role="group" aria-label="Formato del archivo">
-        <button type="button" class="@(_format == ImportFormat.Firefly ? "on" : null)" @onclick="() => SetFormat(ImportFormat.Firefly)">Firefly III</button>
-        <button type="button" class="@(_format == ImportFormat.Generic ? "on" : null)" @onclick="() => SetFormat(ImportFormat.Generic)">CSV de un banco u hoja de cálculo</button>
-        <button type="button" class="@(_format == ImportFormat.Ofx ? "on" : null)" @onclick="() => SetFormat(ImportFormat.Ofx)">Extracto OFX / QFX</button>
+    <div class="seg" role="group" aria-label="@T["Formato del archivo"]">
+        <button type="button" class="@(_format == ImportFormat.Firefly ? "on" : null)" @onclick="() => SetFormat(ImportFormat.Firefly)">@T["Firefly III"]</button>
+        <button type="button" class="@(_format == ImportFormat.Generic ? "on" : null)" @onclick="() => SetFormat(ImportFormat.Generic)">@T["CSV de un banco u hoja de cálculo"]</button>
+        <button type="button" class="@(_format == ImportFormat.Ofx ? "on" : null)" @onclick="() => SetFormat(ImportFormat.Ofx)">@T["Extracto OFX / QFX"]</button>
     </div>
 
     @if (_format == ImportFormat.Firefly)
     {
         <div class="note gap">
-            En Firefly III: <b>Opciones → Exportar datos</b> y elige CSV. Las cuentas tuyas que no existan aquí se crean como
-            cuenta corriente (con el saldo inicial que traiga el archivo): revisa su tipo después en Cuentas.
+            @T.Html("En Firefly III: <b>Opciones → Exportar datos</b> y elige CSV. Las cuentas tuyas que no existan aquí se crean como cuenta corriente (con el saldo inicial que traiga el archivo): revisa su tipo después en Cuentas.")
         </div>
     }
     else
@@ -49,22 +47,19 @@
         @if (_format == ImportFormat.Ofx)
         {
             <div class="note gap">
-                Descarga el extracto del banco en formato <b>OFX</b> o <b>QFX</b> (suele llamarse «Money», «Quicken» o «Exportar a OFX»).
-                Todos los movimientos se asignan a la cuenta que elijas; los gastos son los importes negativos. Si el archivo trae una
-                moneda distinta a la de la cuenta, esas filas se rechazan.
+                @T.Html("Descarga el extracto del banco en formato <b>OFX</b> o <b>QFX</b> (suele llamarse «Money», «Quicken» o «Exportar a OFX»). Todos los movimientos se asignan a la cuenta que elijas; los gastos son los importes negativos. Si el archivo trae una moneda distinta a la de la cuenta, esas filas se rechazan.")
             </div>
         }
         else
         {
         <div class="note gap">
-            Columnas reconocidas: <b>fecha</b> e <b>importe</b> (obligatorias; negativo = gasto, positivo = ingreso),
-            y opcionalmente <b>descripción</b>, <b>comercio</b> y <b>categoría</b>. Admite coma, punto y coma o tabulador.
+            @T.Html("Columnas reconocidas: <b>fecha</b> e <b>importe</b> (obligatorias; negativo = gasto, positivo = ingreso), y opcionalmente <b>descripción</b>, <b>comercio</b> y <b>categoría</b>. Admite coma, punto y coma o tabulador.")
         </div>
         }
         <div class="field">
-            <label for="i-acc">Cuenta</label>
+            <label for="i-acc">@T["Cuenta"]</label>
             <select id="i-acc" class="in" @bind="_account" @bind:after="Reset">
-                <option value="">Elegir cuenta…</option>
+                <option value="">@T["Elegir cuenta…"]</option>
                 @foreach (var a in _accounts)
                 {
                     <option value="@a.Id.Value">@a.Name · @Fmt.Kind(a.Kind) · @a.Currency</option>
@@ -74,10 +69,10 @@
     }
 
     <div class="field top">
-        <span class="flbl" id="i-file">Archivo</span>
+        <span class="flbl" id="i-file">@T["Archivo"]</span>
         <div class="rcpt-box">
-            <label class="btn ghost pick" aria-label="Elegir el archivo">
-                <Ico Name="upload" Size="16" /> @(_busy ? "Leyendo…" : _fileName ?? (_format == ImportFormat.Ofx ? "Elegir archivo OFX" : "Elegir archivo CSV"))
+            <label class="btn ghost pick" aria-label="@T["Elegir el archivo"]">
+                <Ico Name="upload" Size="16" /> @(_busy ? T["Leyendo…"] : _fileName ?? (_format == ImportFormat.Ofx ? T["Elegir archivo OFX"] : T["Elegir archivo CSV"]))
                 <InputFile @key="_generation" OnChange="OnPicked" accept=".csv,.txt,.ofx,.qfx,text/csv,text/plain" disabled="@_busy" />
             </label>
             @if (_fileName is not null)
@@ -88,39 +83,39 @@
     </div>
 
     <div class="dlg-actions">
-        <button class="btn" type="button" @onclick="Analyze" disabled="@(_busy || _csv is null)">Analizar</button>
+        <button class="btn" type="button" @onclick="Analyze" disabled="@(_busy || _csv is null)">@T["Analizar"]</button>
     </div>
 </div>
 
 @if (_preview is { } p)
 {
-    <section class="strip" aria-label="Resumen del archivo">
-        <div class="cell hero"><div class="lbl">Movimientos</div><div class="val hero mono">@p.Rows</div>
-            @if (p.From is { } from && p.To is { } to) { <span class="sub">del @from.ToString("dd/MM/yyyy") al @to.ToString("dd/MM/yyyy")</span> }</div>
-        <div class="cell"><div class="lbl">Gastos</div><div class="val mono">@p.Expenses</div></div>
-        <div class="cell"><div class="lbl">Ingresos</div><div class="val mono">@p.Incomes</div></div>
-        <div class="cell last"><div class="lbl">Transferencias</div><div class="val mono">@p.Transfers</div></div>
+    <section class="strip" aria-label="@T["Resumen del archivo"]">
+        <div class="cell hero"><div class="lbl">@T["Movimientos"]</div><div class="val hero mono">@p.Rows</div>
+            @if (p.From is { } from && p.To is { } to) { <span class="sub">@T.F("del {0} al {1}", from.ToString("d"), to.ToString("d"))</span> }</div>
+        <div class="cell"><div class="lbl">@T["Gastos"]</div><div class="val mono">@p.Expenses</div></div>
+        <div class="cell"><div class="lbl">@T["Ingresos"]</div><div class="val mono">@p.Incomes</div></div>
+        <div class="cell last"><div class="lbl">@T["Transferencias"]</div><div class="val mono">@p.Transfers</div></div>
     </section>
 
     <div class="pane">
         @if (p.NewAccounts.Count > 0)
         {
-            <div class="note gap">Se crearán estas cuentas: <b>@string.Join(", ", p.NewAccounts)</b>.</div>
+            <div class="note gap">@T.Html("Se crearán estas cuentas: <b>{0}</b>.", string.Join(", ", p.NewAccounts))</div>
         }
         @if (p.ExistingAccounts.Count > 0)
         {
-            <div class="note gap">Se usarán tus cuentas: @string.Join(", ", p.ExistingAccounts).</div>
+            <div class="note gap">@T.F("Se usarán tus cuentas: {0}.", string.Join(", ", p.ExistingAccounts))</div>
         }
         @if (p.Skipped > 0)
         {
-            <div class="note gap">@p.Skipped @(p.Skipped == 1 ? "fila de conciliación se omite" : "filas de conciliación se omiten").</div>
+            <div class="note gap">@(p.Skipped == 1 ? T.F("{0} fila de conciliación se omite.", p.Skipped) : T.F("{0} filas de conciliación se omiten.", p.Skipped))</div>
         }
         @if (p.Errors.Count > 0)
         {
-            <ErrorList Title="Filas que no se pueden leer (se omitirán)" Errors="p.Errors" />
+            <ErrorList Title="@T["Filas que no se pueden leer (se omitirán)"]" Errors="p.Errors" />
         }
         <div class="dlg-actions">
-            <button class="btn" type="button" @onclick="Run" disabled="@(_busy || p.Rows == 0)">Importar @p.Rows @(p.Rows == 1 ? "movimiento" : "movimientos")</button>
+            <button class="btn" type="button" @onclick="Run" disabled="@(_busy || p.Rows == 0)">@(p.Rows == 1 ? T.F("Importar {0} movimiento", p.Rows) : T.F("Importar {0} movimientos", p.Rows))</button>
         </div>
     </div>
 }
@@ -129,14 +124,14 @@
 {
     <div class="pane" role="status">
         <div class="note gap">
-            <b>@r.Imported @(r.Imported == 1 ? "movimiento importado" : "movimientos importados")</b>.
-            @if (r.Duplicates > 0) { <text> @r.Duplicates ya existían y se omitieron.</text> }
-            @if (r.CreatedAccounts.Count > 0) { <text> Cuentas creadas: @string.Join(", ", r.CreatedAccounts) (revisa su tipo en <a class="link" href="cuentas">Cuentas</a>).</text> }
-            @if (r.CreatedCategories > 0) { <text> Categorías nuevas: @r.CreatedCategories.</text> }
+            <b>@(r.Imported == 1 ? T.F("{0} movimiento importado", r.Imported) : T.F("{0} movimientos importados", r.Imported))</b>.
+            @if (r.Duplicates > 0) { <text> @T.F("{0} ya existían y se omitieron.", r.Duplicates)</text> }
+            @if (r.CreatedAccounts.Count > 0) { <text> @T.Html("Cuentas creadas: {0} (revisa su tipo en <a class=\"link\" href=\"cuentas\">Cuentas</a>).", string.Join(", ", r.CreatedAccounts))</text> }
+            @if (r.CreatedCategories > 0) { <text> @T.F("Categorías nuevas: {0}.", r.CreatedCategories)</text> }
         </div>
         @if (r.Errors.Count > 0)
         {
-            <ErrorList Title="Filas que no se importaron" Errors="r.Errors" />
+            <ErrorList Title="@T["Filas que no se importaron"]" Errors="r.Errors" />
         }
     </div>
 }
@@ -183,7 +178,7 @@
         }
         catch (IOException)
         {
-            Snackbar.Add($"El archivo es demasiado grande (máximo {Fmt.Size((int)MaxBytes)}).", Severity.Error);
+            Snackbar.Add(T.F("El archivo es demasiado grande (máximo {0}).", Fmt.Size((int)MaxBytes)), Severity.Error);
             _csv = _fileName = null;
         }
         finally
@@ -229,6 +224,6 @@
         _result = result.Value;
         _preview = null;
         Events.NotifyDataChanged();
-        Snackbar.Add($"{_result.Imported} movimientos importados.", Severity.Success);
+        Snackbar.Add(T.F("{0} movimientos importados.", _result.Imported), Severity.Success);
     }
 }

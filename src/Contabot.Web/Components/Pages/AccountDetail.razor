@@ -6,11 +6,11 @@
 @inject AppEvents Events
 @inject UserSession Session
 
-<PageTitle>@(_account?.Name ?? "Cuenta") · Contabot</PageTitle>
+<PageTitle>@T.F("{0} · Contabot", _account?.Name ?? T["Cuenta"])</PageTitle>
 
 <div class="ph">
-    <a class="back" href="cuentas"><span class="flip"><Ico Name="arrow" Size="16" /></span> Cuentas</a>
-    <div class="tools">@if (_account is not null && Session.CanWrite) { <button class="btn ghost" type="button" @onclick="EditAccount"><Ico Name="edit" Size="16" /> Editar</button> }</div>
+    <a class="back" href="cuentas"><span class="flip"><Ico Name="arrow" Size="16" /></span> @T["Cuentas"]</a>
+    <div class="tools">@if (_account is not null && Session.CanWrite) { <button class="btn ghost" type="button" @onclick="EditAccount"><Ico Name="edit" Size="16" /> @T["Editar"]</button> }</div>
 </div>
 
 @if (!_loaded)
@@ -19,7 +19,7 @@
 }
 else if (_account is null)
 {
-    <div class="empty edge">No se encontró la cuenta. <a class="link" href="cuentas">Volver a Cuentas</a></div>
+    <div class="empty edge">@T["No se encontró la cuenta."] <a class="link" href="cuentas">@T["Volver a Cuentas"]</a></div>
 }
 else
 {
@@ -43,13 +43,13 @@ else
             @if (a.Kind == AccountKind.CreditCard)
             {
                 var used = CardVisual.UsedPercent(a);
-                <div class="fact"><span class="lbl">Límite</span><span class="v mono">@(a.CreditLimit is { } l ? Fmt.Money(l, a.Currency) : "Sin configurar")</span></div>
-                <div class="fact"><span class="lbl">Disponible</span><span class="v mono pos-v">@(a.AvailableCredit is { } av ? Fmt.Money(av, a.Currency) : "—")</span></div>
-                <div class="fact"><span class="lbl">Deuda</span><span class="v mono @(debt > 0 ? "neg" : null)">@Fmt.Money(debt, a.Currency)</span></div>
+                <div class="fact"><span class="lbl">@T["Límite"]</span><span class="v mono">@(a.CreditLimit is { } l ? Fmt.Money(l, a.Currency) : T["Sin configurar"])</span></div>
+                <div class="fact"><span class="lbl">@T["Disponible"]</span><span class="v mono pos-v">@(a.AvailableCredit is { } av ? Fmt.Money(av, a.Currency) : "—")</span></div>
+                <div class="fact"><span class="lbl">@T["Deuda"]</span><span class="v mono @(debt > 0 ? "neg" : null)">@Fmt.Money(debt, a.Currency)</span></div>
                 <div class="fact">
-                    <span class="lbl">% de uso</span>
+                    <span class="lbl">@T["% de uso"]</span>
                     <span class="v mono @(used > 80 ? "neg" : null)">@(used is { } u ? $"{u}%" : "—")</span>
-                    @if (used is { } p) { <span class="usage" role="img" aria-label="@p% del límite usado"><i style="width:@(p.ToString(System.Globalization.CultureInfo.InvariantCulture))%"></i></span> }
+                    @if (used is { } p) { <span class="usage" role="img" aria-label="@T.F("{0}% del límite usado", p)"><i style="width:@(p.ToString(System.Globalization.CultureInfo.InvariantCulture))%"></i></span> }
                 </div>
                 @if (a.StatementDay is { } cut)
                 {
@@ -59,59 +59,59 @@ else
                         // Lo que el banco cobra en la fecha límite es el saldo del último corte, no toda la deuda: lo gastado después es del ciclo siguiente.
                         var late = Today.DayNumber - st.DueDate.DayNumber;
                         var days = due is { } d ? d.DayNumber - Today.DayNumber : 0;
-                        <div class="fact"><span class="lbl">Saldo del corte</span><span class="v mono">@Fmt.Money(st.StatementBalance, a.Currency)</span>
-                            <span class="sub">Corte del @Date(st.StatementDate) · cada día @cut</span></div>
-                        <div class="fact"><span class="lbl">Abonado desde el corte</span><span class="v mono pos-v">@Fmt.Money(st.PaidSince, a.Currency)</span>
-                            <span class="sub">Pagos y devoluciones</span></div>
-                        <div class="fact"><span class="lbl">Por pagar del corte</span><span class="v mono @(st.ToPay > 0 ? "neg" : null)">@Fmt.Money(st.ToPay, a.Currency)</span>
-                            <span class="sub @(st.IsOverdue ? "bad" : null)">@(st.ToPay == 0 ? "Al día: el corte está pagado" : st.IsOverdue ? $"Venció hace {late} {(late == 1 ? "día" : "días")}" : null)</span></div>
-                        <div class="fact"><span class="lbl">Fecha límite de pago</span><span class="v">@Date(st.ToPay > 0 ? st.DueDate : due ?? st.DueDate)</span>
-                            <span class="sub @(st.ToPay > 0 && days <= 5 ? "bad" : null)">@(st.ToPay > 0 ? (st.IsOverdue ? "Págala cuanto antes" : st.DueDate == Today ? "Vence hoy" : $"Faltan {(st.DueDate.DayNumber - Today.DayNumber)} días") : "Siguiente fecha límite")</span></div>
+                        <div class="fact"><span class="lbl">@T["Saldo del corte"]</span><span class="v mono">@Fmt.Money(st.StatementBalance, a.Currency)</span>
+                            <span class="sub">@T.F("Corte del {0} · cada día {1}", Date(st.StatementDate), cut)</span></div>
+                        <div class="fact"><span class="lbl">@T["Abonado desde el corte"]</span><span class="v mono pos-v">@Fmt.Money(st.PaidSince, a.Currency)</span>
+                            <span class="sub">@T["Pagos y devoluciones"]</span></div>
+                        <div class="fact"><span class="lbl">@T["Por pagar del corte"]</span><span class="v mono @(st.ToPay > 0 ? "neg" : null)">@Fmt.Money(st.ToPay, a.Currency)</span>
+                            <span class="sub @(st.IsOverdue ? "bad" : null)">@(st.ToPay == 0 ? T["Al día: el corte está pagado"] : st.IsOverdue ? (late == 1 ? T.F("Venció hace {0} día", late) : T.F("Venció hace {0} días", late)) : null)</span></div>
+                        <div class="fact"><span class="lbl">@T["Fecha límite de pago"]</span><span class="v">@Date(st.ToPay > 0 ? st.DueDate : due ?? st.DueDate)</span>
+                            <span class="sub @(st.ToPay > 0 && days <= 5 ? "bad" : null)">@(st.ToPay > 0 ? (st.IsOverdue ? T["Págala cuanto antes"] : st.DueDate == Today ? T["Vence hoy"] : T.F("Faltan {0} días", st.DueDate.DayNumber - Today.DayNumber)) : T["Siguiente fecha límite"])</span></div>
                     }
                     else
                     {
-                        <div class="fact"><span class="lbl">Último corte</span><span class="v">@Date(CardCycle.LastStatement(cut, Today))</span><span class="sub">Cada día @cut</span></div>
+                        <div class="fact"><span class="lbl">@T["Último corte"]</span><span class="v">@Date(CardCycle.LastStatement(cut, Today))</span><span class="sub">@T.F("Cada día {0}", cut)</span></div>
                         @if (due is { } d2)
                         {
-                            <div class="fact"><span class="lbl">Fecha límite de pago</span><span class="v">@Date(d2)</span></div>
+                            <div class="fact"><span class="lbl">@T["Fecha límite de pago"]</span><span class="v">@Date(d2)</span></div>
                         }
                     }
                 }
                 else
                 {
-                    <div class="fact wide"><span class="lbl">Corte y fecha de pago</span><span class="sub">Sin configurar. Pulsa «Editar» para indicar el día de corte y los días para pagar.</span></div>
+                    <div class="fact wide"><span class="lbl">@T["Corte y fecha de pago"]</span><span class="sub">@T["Sin configurar. Pulsa «Editar» para indicar el día de corte y los días para pagar."]</span></div>
                 }
             }
             else if (a.Kind is AccountKind.Loan or AccountKind.Mortgage)
             {
                 var paid = AccountRows.PaidPercent(a);
                 var principal = a.LoanOriginalPrincipal ?? Math.Abs(a.OpeningBalance);
-                <div class="fact"><span class="lbl">Deuda actual</span><span class="v mono neg">@Fmt.Money(debt, a.Currency)</span></div>
-                <div class="fact"><span class="lbl">Cuota mensual</span><span class="v mono">@(a.MonthlyPayment is { } fee ? Fmt.Money(fee, a.Currency) : "—")</span>
-                    @if (a.LoanPaymentDay is { } payDay) { <span class="sub">Cada día @payDay</span> }</div>
-                <div class="fact"><span class="lbl">Plazo</span><span class="v">@(a.TermMonths is { } m ? $"{m} cuotas" : "—")</span>
+                <div class="fact"><span class="lbl">@T["Deuda actual"]</span><span class="v mono neg">@Fmt.Money(debt, a.Currency)</span></div>
+                <div class="fact"><span class="lbl">@T["Cuota mensual"]</span><span class="v mono">@(a.MonthlyPayment is { } fee ? Fmt.Money(fee, a.Currency) : "—")</span>
+                    @if (a.LoanPaymentDay is { } payDay) { <span class="sub">@T.F("Cada día {0}", payDay)</span> }</div>
+                <div class="fact"><span class="lbl">@T["Plazo"]</span><span class="v">@(a.TermMonths is { } m ? T.F("{0} cuotas", m) : "—")</span>
                     @if (a.LoanStartDate is { } started && a.TermMonths is { } months)
                     {
                         <span class="sub">@Date(started) → @Date(LoanSchedule.InstallmentDate(started, a.LoanPaymentDay, months))</span>
                     }</div>
-                <div class="fact"><span class="lbl">Interés anual</span><span class="v mono">@(a.AnnualRate is { } r ? $"{r:0.##} %" : "—")</span></div>
+                <div class="fact"><span class="lbl">@T["Interés anual"]</span><span class="v mono">@(a.AnnualRate is { } r ? $"{r:0.##} %" : "—")</span></div>
                 @if (paid is { } pp)
                 {
-                    <div class="fact wide"><span class="lbl">Pagado</span><span class="v mono">@pp% <span class="sub inline">@Fmt.Money(principal - debt, a.Currency) de @Fmt.Money(principal, a.Currency)</span></span>
-                        <span class="usage paid-bar" role="img" aria-label="@pp% pagado"><i style="width:@(pp.ToString(System.Globalization.CultureInfo.InvariantCulture))%"></i></span></div>
+                    <div class="fact wide"><span class="lbl">@T["Pagado"]</span><span class="v mono">@pp% <span class="sub inline">@T.F("{0} de {1}", Fmt.Money(principal - debt, a.Currency), Fmt.Money(principal, a.Currency))</span></span>
+                        <span class="usage paid-bar" role="img" aria-label="@T.F("{0}% pagado", pp)"><i style="width:@(pp.ToString(System.Globalization.CultureInfo.InvariantCulture))%"></i></span></div>
                 }
             }
             else
             {
-                <div class="fact"><span class="lbl">Entradas</span><span class="v mono pos-v">@Fmt.Money(_in, a.Currency)</span></div>
-                <div class="fact"><span class="lbl">Salidas</span><span class="v mono">@Fmt.Money(_out, a.Currency)</span></div>
+                <div class="fact"><span class="lbl">@T["Entradas"]</span><span class="v mono pos-v">@Fmt.Money(_in, a.Currency)</span></div>
+                <div class="fact"><span class="lbl">@T["Salidas"]</span><span class="v mono">@Fmt.Money(_out, a.Currency)</span></div>
                 @if (a.OpeningDate is { } opened)
                 {
-                    <div class="fact"><span class="lbl">Abierta</span><span class="v">@Date(opened)</span></div>
+                    <div class="fact"><span class="lbl">@T["Abierta"]</span><span class="v">@Date(opened)</span></div>
                 }
                 @if (a.InstitutionName is { } inst)
                 {
-                    <div class="fact"><span class="lbl">Entidad</span><span class="v">@inst</span></div>
+                    <div class="fact"><span class="lbl">@T["Entidad"]</span><span class="v">@inst</span></div>
                 }
             }
         </div>
@@ -122,20 +122,20 @@ else
         <LoanPanel A="a" Today="Today" />
     }
 
-    <div class="ph sub-h"><h2>Historial</h2></div>
-    <div class="chips" role="group" aria-label="Filtrar historial">
-        <button type="button" class="chip @(_filter == Hist.All ? "on" : null)" aria-pressed="@(_filter == Hist.All)" @onclick="() => _filter = Hist.All">Todo</button>
+    <div class="ph sub-h"><h2>@T["Historial"]</h2></div>
+    <div class="chips" role="group" aria-label="@T["Filtrar historial"]">
+        <button type="button" class="chip @(_filter == Hist.All ? "on" : null)" aria-pressed="@(_filter == Hist.All)" @onclick="() => _filter = Hist.All">@T["Todo"]</button>
         <button type="button" class="chip @(_filter == Hist.Out ? "on" : null)" aria-pressed="@(_filter == Hist.Out)" @onclick="() => _filter = Hist.Out">@OutLabel</button>
         <button type="button" class="chip @(_filter == Hist.In ? "on" : null)" aria-pressed="@(_filter == Hist.In)" @onclick="() => _filter = Hist.In">@InLabel</button>
     </div>
     var shown = Shown;
     @if (shown.Count == 0 && _filter != Hist.All)
     {
-        <div class="empty edge">Sin @(_filter == Hist.Out ? OutLabel.ToLowerInvariant() : InLabel.ToLowerInvariant()) todavía.</div>
+        <div class="empty edge">@T.F("Sin {0} todavía.", _filter == Hist.Out ? OutLabel.ToLowerInvariant() : InLabel.ToLowerInvariant())</div>
     }
     else if (shown.Count == 0 && a.OpeningDate is null)
     {
-        <div class="empty edge">Sin movimientos todavía.</div>
+        <div class="empty edge">@T["Sin movimientos todavía."]</div>
     }
     else
     {
@@ -160,8 +160,8 @@ else
     private bool IsOut(TransactionDto t) => t.SourceAccountId.Value == Id;
 
     // Tarjeta: consumos (salidas de la tarjeta) y pagos (entradas). Otras cuentas: salidas y entradas.
-    private string OutLabel => _account?.Kind == AccountKind.CreditCard ? "Consumos" : "Salidas";
-    private string InLabel => _account?.Kind == AccountKind.CreditCard ? "Pagos" : "Entradas";
+    private string OutLabel => _account?.Kind == AccountKind.CreditCard ? T["Consumos"] : T["Salidas"];
+    private string InLabel => _account?.Kind == AccountKind.CreditCard ? T["Pagos"] : T["Entradas"];
 
     private IReadOnlyList<TransactionDto> Shown => _filter switch
     {
@@ -198,7 +198,7 @@ else
     {
         if (_account is null) return;
         var parameters = new DialogParameters<EditAccountDialog> { { x => x.Account, _account } };
-        var dialog = await DialogService.ShowAsync<EditAccountDialog>("Editar cuenta", parameters,
+        var dialog = await DialogService.ShowAsync<EditAccountDialog>(T["Editar cuenta"], parameters,
             new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
         if (await dialog.Result is { Canceled: false }) Events.NotifyDataChanged();
     }

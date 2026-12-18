@@ -4,7 +4,7 @@
 @if (ShowHeader)
 {
     <div class="th" role="presentation">
-        <span>Fecha</span><span>Descripción</span><span>Cuentas</span><span>Categoría</span><span class="r">Importe</span><span></span>
+        <span>@T["Fecha"]</span><span>@T["Descripción"]</span><span>@T["Cuentas"]</span><span>@T["Categoría"]</span><span class="r">@T["Importe"]</span><span></span>
     </div>
 }
 
@@ -17,7 +17,7 @@
     }
     previous = t.Date;
     <div class="td @(OnEdit.HasDelegate ? "clickable" : null)" @onclick="() => OnEdit.InvokeAsync(t)">
-        <span class="c-date mono">@t.Date.ToString("dd/MM", Es)</span>
+        <span class="c-date mono">@t.Date.ToString(Fmt.DayMonth, Es)</span>
         <span class="c-desc">
             @Title(t)
             <span class="sub m-only">@(t.Type == TransactionType.Transfer ? $"{t.SourceName} → {t.DestinationName}" : Counterpart(t))@(t.CategoryName is { } c ? $" · {c}" : null)</span>
@@ -30,19 +30,19 @@
             <span class="end">
                 @if (OnEdit.HasDelegate)
                 {
-                    <button class="icon-btn edit del" type="button" aria-label="Editar movimiento" @onclick="() => OnEdit.InvokeAsync(t)" @onclick:stopPropagation="true"><Ico Name="edit" Size="16" /></button>
+                    <button class="icon-btn edit del" type="button" aria-label="@T["Editar movimiento"]" @onclick="() => OnEdit.InvokeAsync(t)" @onclick:stopPropagation="true"><Ico Name="edit" Size="16" /></button>
                 }
                 @if (OnReceipts.HasDelegate && t.Type == TransactionType.Expense)
                 {
                     <button class="icon-btn clip @(t.ReceiptCount > 0 ? "has" : "del")" type="button"
-                            aria-label="@(t.ReceiptCount > 0 ? $"Comprobantes ({t.ReceiptCount})" : "Añadir comprobante")"
+                            aria-label="@(t.ReceiptCount > 0 ? T.F("Comprobantes ({0})", t.ReceiptCount) : T["Añadir comprobante"])"
                             @onclick="() => OnReceipts.InvokeAsync(t)" @onclick:stopPropagation="true">
                         <Ico Name="clip" Size="16" />@if (t.ReceiptCount > 0) {<b>@t.ReceiptCount</b>}
                     </button>
                 }
                 @if (OnDelete.HasDelegate)
                 {
-                    <button class="icon-btn del" type="button" aria-label="Eliminar movimiento" @onclick="() => OnDelete.InvokeAsync(t)" @onclick:stopPropagation="true"><Ico Name="trash" Size="16" /></button>
+                    <button class="icon-btn del" type="button" aria-label="@T["Eliminar movimiento"]" @onclick="() => OnDelete.InvokeAsync(t)" @onclick:stopPropagation="true"><Ico Name="trash" Size="16" /></button>
                 }
             </span>
         }
@@ -56,9 +56,9 @@
         <div class="day">@DayLabel(o.Date)</div>
     }
     <div class="td opening">
-        <span class="c-date mono">@o.Date.ToString("dd/MM", Es)</span>
+        <span class="c-date mono">@o.Date.ToString(Fmt.DayMonth, Es)</span>
         <span class="c-desc">
-            Saldo inicial
+            @T["Saldo inicial"]
             <span class="sub m-only">@o.AccountName</span>
         </span>
         <span class="c-acc">@o.AccountName</span>
@@ -89,7 +89,7 @@
 
     private static string DayLabel(DateOnly d)
     {
-        var text = d.ToString("dddd d 'de' MMMM", Es);
+        var text = d.ToString(Es.TwoLetterISOLanguageName == "es" ? "dddd d 'de' MMMM" : "dddd, MMMM d", Es);
         return char.ToUpper(text[0], Es) + text[1..];
     }
 

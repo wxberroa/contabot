@@ -1,0 +1,20 @@
+@typeparam TValue
+@implements IDisposable
+@using System.Linq.Expressions
+@* Como ValidationMessage, pero traduce el texto: los atributos de DataAnnotations solo admiten constantes. *@
+@foreach (var message in Context.GetValidationMessages(FieldIdentifier.Create(For)))
+{
+    <div class="@Class">@T[message]</div>
+}
+
+@code {
+    [CascadingParameter] private EditContext Context { get; set; } = default!;
+    [Parameter, EditorRequired] public Expression<Func<TValue>> For { get; set; } = default!;
+    [Parameter] public string? Class { get; set; }
+
+    protected override void OnInitialized() => Context.OnValidationStateChanged += OnChanged;
+
+    private void OnChanged(object? sender, ValidationStateChangedEventArgs e) => StateHasChanged();
+
+    public void Dispose() => Context.OnValidationStateChanged -= OnChanged;
+}

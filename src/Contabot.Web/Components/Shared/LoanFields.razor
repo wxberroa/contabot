@@ -1,40 +1,40 @@
 @* Datos de un préstamo o hipoteca: monto original, inicio, plazo/fin, interés, cuota y día de pago. Lo usan «Nueva cuenta» y «Editar». *@
 <div class="field">
-    <label for="@($"{Prefix}-prin")">Monto original del préstamo</label>
-    <input id="@($"{Prefix}-prin")" class="in" type="text" inputmode="decimal" autocomplete="off" placeholder="Lo que te prestaron al principio"
+    <label for="@($"{Prefix}-prin")">@T["Monto original del préstamo"]</label>
+    <input id="@($"{Prefix}-prin")" class="in" type="text" inputmode="decimal" autocomplete="off" placeholder="@T["Lo que te prestaron al principio"]"
            @bind="Form.PrincipalText" @bind:event="oninput" />
-    <span class="sub hint">No es lo que debes hoy (eso va arriba): es el capital con el que empezó el préstamo.</span>
+    <span class="sub hint">@T["No es lo que debes hoy (eso va arriba): es el capital con el que empezó el préstamo."]</span>
 </div>
 <div class="field">
-    <label for="@($"{Prefix}-start")">Fecha de inicio</label>
+    <label for="@($"{Prefix}-start")">@T["Fecha de inicio"]</label>
     <input id="@($"{Prefix}-start")" class="in" type="date" value="@Form.Start?.ToString("yyyy-MM-dd")" @onchange="OnStart" />
 </div>
 <div class="field">
-    <label for="@($"{Prefix}-term")">Plazo (meses)</label>
+    <label for="@($"{Prefix}-term")">@T["Plazo (meses)"]</label>
     <input id="@($"{Prefix}-term")" class="in" type="number" min="1" max="@LoanTerms.MaxTermMonths" value="@Form.TermMonths" @onchange="OnTerm" />
 </div>
 <div class="field">
-    <label for="@($"{Prefix}-end")">Fecha de finalización</label>
+    <label for="@($"{Prefix}-end")">@T["Fecha de finalización"]</label>
     <input id="@($"{Prefix}-end")" class="in" type="date" value="@Form.End?.ToString("yyyy-MM-dd")" @onchange="OnEnd" disabled="@(Form.Start is null)" />
-    <span class="sub hint">@(Form.Start is null ? "Pon la fecha de inicio y el plazo, o la fecha de fin, y la otra se calcula." : "Cambia el plazo o esta fecha: la otra se ajusta sola.")</span>
+    <span class="sub hint">@(Form.Start is null ? T["Pon la fecha de inicio y el plazo, o la fecha de fin, y la otra se calcula."] : T["Cambia el plazo o esta fecha: la otra se ajusta sola."])</span>
 </div>
 <div class="field">
-    <label for="@($"{Prefix}-rate")">Interés anual %</label>
+    <label for="@($"{Prefix}-rate")">@T["Interés anual %"]</label>
     <input id="@($"{Prefix}-rate")" class="in" type="text" inputmode="decimal" autocomplete="off" @bind="Form.RateText" @bind:event="oninput" />
 </div>
 <div class="field">
-    <label for="@($"{Prefix}-fee")">Cuota mensual</label>
+    <label for="@($"{Prefix}-fee")">@T["Cuota mensual"]</label>
     <input id="@($"{Prefix}-fee")" class="in" type="text" inputmode="decimal" autocomplete="off" @bind="Form.FeeText" @bind:event="oninput" />
     @if (Form.SuggestedFee() is { } suggested)
     {
-        <span class="sub hint">Con esos datos la cuota sería de @Fmt.Money(suggested, Currency).
-            <button class="btn btn-sm text" type="button" @onclick="UseSuggested">Usar</button></span>
+        <span class="sub hint">@T.F("Con esos datos la cuota sería de {0}.", Fmt.Money(suggested, Currency))
+            <button class="btn btn-sm text" type="button" @onclick="UseSuggested">@T["Usar"]</button></span>
     }
 </div>
 <div class="field">
-    <label for="@($"{Prefix}-day")">Día de pago (1-31)</label>
+    <label for="@($"{Prefix}-day")">@T["Día de pago (1-31)"]</label>
     <input id="@($"{Prefix}-day")" class="in" type="number" min="1" max="31" placeholder="@(Form.Start?.Day.ToString() ?? "")" @bind="Form.PaymentDay" @bind:event="oninput" />
-    <span class="sub hint">Opcional. Sin él se usa el día de la fecha de inicio.</span>
+    <span class="sub hint">@T["Opcional. Sin él se usa el día de la fecha de inicio."]</span>
 </div>
 
 @code {

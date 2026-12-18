@@ -14,13 +14,13 @@
 @inject NavigationManager Navigation
 @inject UserSession Session
 
-<PageTitle>Mi perfil · Contabot</PageTitle>
+<PageTitle>@T["Mi perfil · Contabot"]</PageTitle>
 
 <div class="ph">
-    <h1>Mi perfil</h1>
+    <h1>@T["Mi perfil"]</h1>
     @if (_tab == "tokens")
     {
-        <div class="tools"><button class="btn" type="button" @onclick="Create"><Ico Name="plus" Size="16" /> Nuevo token</button></div>
+        <div class="tools"><button class="btn" type="button" @onclick="Create"><Ico Name="plus" Size="16" /> @T["Nuevo token"]</button></div>
     }
 </div>
 
@@ -32,20 +32,20 @@
         <div class="id-name">@Session.DisplayName</div>
         <div class="sub">@Session.Email</div>
     </div>
-    <span class="pill @(Session.IsAdmin ? "role-admin" : null)">@AppRoles.Label(Session.Role)</span>
+    <span class="pill @(Session.IsAdmin ? "role-admin" : null)">@T[AppRoles.Label(Session.Role)]</span>
 </div>
 
-<div class="tabs" role="tablist" aria-label="Secciones del perfil">
-    <button type="button" role="tab" aria-selected="@(_tab == "cuenta")" class="@(_tab == "cuenta" ? "on" : null)" @onclick='() => Select("cuenta")'>Cuenta</button>
-    <button type="button" role="tab" aria-selected="@(_tab == "tokens")" class="@(_tab == "tokens" ? "on" : null)" @onclick='() => Select("tokens")'>Tokens de API</button>
-    <button type="button" role="tab" aria-selected="@(_tab == "movil")" class="@(_tab == "movil" ? "on" : null)" @onclick='() => Select("movil")'>App móvil</button>
+<div class="tabs" role="tablist" aria-label="@T["Secciones del perfil"]">
+    <button type="button" role="tab" aria-selected="@(_tab == "cuenta")" class="@(_tab == "cuenta" ? "on" : null)" @onclick='() => Select("cuenta")'>@T["Cuenta"]</button>
+    <button type="button" role="tab" aria-selected="@(_tab == "tokens")" class="@(_tab == "tokens" ? "on" : null)" @onclick='() => Select("tokens")'>@T["Tokens de API"]</button>
+    <button type="button" role="tab" aria-selected="@(_tab == "movil")" class="@(_tab == "movil" ? "on" : null)" @onclick='() => Select("movil")'>@T["App móvil"]</button>
 </div>
 
 @if (_tab == "cuenta")
 {
     <section class="box flat" aria-labelledby="h-role">
-        <h2 id="h-role">Tu rol</h2>
-        <p class="muted lead"><b>@AppRoles.Label(Session.Role)</b>: @AppRoles.Description(Session.Role)</p>
+        <h2 id="h-role">@T["Tu rol"]</h2>
+        <p class="muted lead"><b>@T[AppRoles.Label(Session.Role)]</b>: @T[AppRoles.Description(Session.Role)]</p>
        
     </section>
 
@@ -56,42 +56,40 @@
     </section>
 
     <section class="box flat" aria-labelledby="h-pass">
-        <h2 id="h-pass">Cambiar contraseña</h2>
+        <h2 id="h-pass">@T["Cambiar contraseña"]</h2>
         <div class="field">
-            <label for="pw-cur">Actual</label>
+            <label for="pw-cur">@T["Actual"]</label>
             <input id="pw-cur" class="in" type="password" autocomplete="current-password" @bind="_current" @bind:event="oninput" />
         </div>
         <div class="field">
-            <label for="pw-new">Nueva</label>
+            <label for="pw-new">@T["Nueva"]</label>
             <input id="pw-new" class="in" type="password" autocomplete="new-password" @bind="_new" @bind:event="oninput" />
-            <span class="sub hint">Mínimo 10 caracteres. Al cambiarla se cierran tus demás sesiones.</span>
+            <span class="sub hint">@T["Mínimo 10 caracteres. Al cambiarla se cierran tus demás sesiones."]</span>
         </div>
         <div class="field">
-            <label for="pw-rep">Repetir</label>
+            <label for="pw-rep">@T["Repetir"]</label>
             <input id="pw-rep" class="in" type="password" autocomplete="new-password" @bind="_repeat" @bind:event="oninput" />
         </div>
         @if (_passError is not null) { <div class="note warn" role="alert">@_passError</div> }
-        <div class="dlg-actions"><button class="btn" type="button" @onclick="SavePassword" disabled="@_saving">Guardar contraseña</button></div>
+        <div class="dlg-actions"><button class="btn" type="button" @onclick="SavePassword" disabled="@_saving">@T["Guardar contraseña"]</button></div>
     </section>
 }
 else if (_tab == "movil")
 {
     <section class="box flat" aria-labelledby="h-mobile">
-        <h2 id="h-mobile">Conectar la app móvil</h2>
+        <h2 id="h-mobile">@T["Conectar la app móvil"]</h2>
         <p class="muted lead">
-            La app no está atada a ningún servidor: se conecta al tuyo. Ábrela, elige <b>Escanear QR</b> y apunta a este código,
-            o escribe la dirección y el token a mano. El dispositivo recibe un token propio, con los permisos que elijas
-            (nunca más que los de tu rol, @AppRoles.Label(Session.Role).ToLowerInvariant()), que puedes revocar en <b>Tokens de API</b> cuando quieras.
+            @T.Html("La app no está atada a ningún servidor: se conecta al tuyo. Ábrela, elige <b>Escanear QR</b> y apunta a este código, o escribe la dirección y el token a mano. El dispositivo recibe un token propio, con los permisos que elijas (nunca más que los de tu rol, {0}), que puedes revocar en <b>Tokens de API</b> cuando quieras.", T[AppRoles.Label(Session.Role)].ToLowerInvariant())
         </p>
 
         @if (_pairing is null)
         {
             <div class="field">
-                <label for="dev-name">Nombre del dispositivo</label>
-                <input id="dev-name" class="in" type="text" maxlength="40" placeholder="Pixel de Ana" @bind="_deviceName" @bind:event="oninput" />
+                <label for="dev-name">@T["Nombre del dispositivo"]</label>
+                <input id="dev-name" class="in" type="text" maxlength="40" placeholder="@T["Pixel de Ana"]" @bind="_deviceName" @bind:event="oninput" />
             </div>
             <div class="field top">
-                <label>Permisos del dispositivo</label>
+                <label>@T["Permisos del dispositivo"]</label>
                 <div>
                     @foreach (var scope in Enum.GetValues<ApiScope>())
                     {
@@ -100,29 +98,29 @@ else if (_tab == "movil")
                         <label class="check @(allowed ? null : "off")">
                             <input type="checkbox" checked="@PairScopes.Contains(current)" disabled="@(!allowed)"
                                    @onchange="e => TogglePairScope(current, e.Value is true)" />
-                            <span>@ApiScopeNames.Describe(current)<span class="sub mono">@ApiScopeNames.Of(current)@(allowed ? null : " · no disponible con tu rol")</span></span>
+                            <span>@T[ApiScopeNames.Describe(current)]<span class="sub mono">@ApiScopeNames.Of(current)@(allowed ? null : T[" · no disponible con tu rol"])</span></span>
                         </label>
                     }
                 </div>
             </div>
             @if (_pairError is not null) { <div class="note warn" role="alert">@_pairError</div> }
-            <div class="dlg-actions"><button class="btn" type="button" @onclick="Pair" disabled="@_saving">Generar código de vinculación</button></div>
+            <div class="dlg-actions"><button class="btn" type="button" @onclick="Pair" disabled="@_saving">@T["Generar código de vinculación"]</button></div>
         }
         else
         {
             <div class="pair">
-                <QrCode Content="@_pairing.Link" Label="Código QR para vincular la app móvil" />
+                <QrCode Content="@_pairing.Link" Label="@T["Código QR para vincular la app móvil"]" />
                 <div class="pair-info">
-                    <div class="note warn">Este código contiene una credencial y <strong>no se volverá a mostrar</strong>. Escanéalo ahora y no lo compartas.</div>
+                    <div class="note warn">@T.Html("Este código contiene una credencial y <strong>no se volverá a mostrar</strong>. Escanéalo ahora y no lo compartas.")</div>
                     <dl class="kv">
-                        <dt>Servidor</dt><dd class="mono">@_pairing.Server</dd>
-                        <dt>Token</dt><dd class="mono token-box">@_pairing.Token</dd>
+                        <dt>@T["Servidor"]</dt><dd class="mono">@_pairing.Server</dd>
+                        <dt>@T["Token"]</dt><dd class="mono token-box">@_pairing.Token</dd>
                     </dl>
                     @if (_pairing.Server.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
                     {
-                        <div class="note">Esta dirección usa <b>http</b> (sin cifrar). Sirve en tu red local; para usarla fuera de casa publica Contabot con HTTPS.</div>
+                        <div class="note">@T.Html("Esta dirección usa <b>http</b> (sin cifrar). Sirve en tu red local; para usarla fuera de casa publica Contabot con HTTPS.")</div>
                     }
-                    <div class="dlg-actions"><button class="btn" type="button" @onclick="() => _pairing = null">Hecho, ocultar código</button></div>
+                    <div class="dlg-actions"><button class="btn" type="button" @onclick="() => _pairing = null">@T["Hecho, ocultar código"]</button></div>
                 </div>
             </div>
         }
@@ -130,7 +128,7 @@ else if (_tab == "movil")
 }
 else
 {
-    <p class="intro">Estos tokens son <b>tuyos</b>: solo tú los ves y solo tú puedes revocarlos. Cada uno puede llevar como máximo los permisos de tu rol (@AppRoles.Label(Session.Role).ToLowerInvariant()). Sirven para que otras herramientas (Home Assistant, n8n, Atajos de iOS, scripts) usen la API en tu nombre.</p>
+    <p class="intro">@T.Html("Estos tokens son <b>tuyos</b>: solo tú los ves y solo tú puedes revocarlos. Cada uno puede llevar como máximo los permisos de tu rol ({0}). Sirven para que otras herramientas (Home Assistant, n8n, Atajos de iOS, scripts) usen la API en tu nombre.", T[AppRoles.Label(Session.Role)].ToLowerInvariant())</p>
 
     @if (_tokens is null)
     {
@@ -138,37 +136,37 @@ else
     }
     else if (_tokens.Count == 0)
     {
-        <div class="empty edge">Todavía no has creado ningún token.</div>
+        <div class="empty edge">@T["Todavía no has creado ningún token."]</div>
     }
     else
     {
         <div class="tbl">
             <div class="th tk" role="presentation">
-                <span>Nombre</span><span class="c-x">Permisos</span><span class="c-x">Caduca</span><span class="c-x">Último uso</span><span>Estado</span><span></span>
+                <span>@T["Nombre"]</span><span class="c-x">@T["Permisos"]</span><span class="c-x">@T["Caduca"]</span><span class="c-x">@T["Último uso"]</span><span>@T["Estado"]</span><span></span>
             </div>
             @foreach (var t in _tokens)
             {
                 <div class="td tk @(t.Status == ApiTokenStatus.Active ? null : "off")">
                     <span>
                         @t.Name
-                        <span class="sub mono">ctb_@(t.PublicId)_…</span>
-                        <span class="sub m-only">@(t.ExpiresAt is { } ex ? "Caduca " + ex.ToLocalTime().ToString("dd/MM/yyyy") : "Sin caducidad")@(t.LastUsedAt is null ? " · sin usar" : null)</span>
+                        <span class="sub mono">@T.F("ctb_{0}_…", t.PublicId)</span>
+                        <span class="sub m-only">@(t.ExpiresAt is { } ex ? "Caduca " + ex.ToLocalTime().ToString("d") : T["Sin caducidad"])@(t.LastUsedAt is null ? T[" · sin usar"] : null)</span>
                     </span>
                     <span class="c-x pills">@foreach (var s in t.Scopes) { <span class="pill">@ApiScopeNames.Of(s)</span> }</span>
-                    <span class="c-x mono">@(t.ExpiresAt is { } e ? e.ToLocalTime().ToString("dd/MM/yyyy") : "Nunca")</span>
+                    <span class="c-x mono">@(t.ExpiresAt is { } e ? e.ToLocalTime().ToString("d") : T["Nunca"])</span>
                     <span class="c-x">
                         @if (t.LastUsedAt is { } used)
                         {
-                            <span class="mono">@used.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</span>
+                            <span class="mono">@used.ToLocalTime().ToString("g")</span>
                             <span class="sub">@t.LastUsedIp</span>
                         }
-                        else { <span class="muted">Sin usar</span> }
+                        else { <span class="muted">@T["Sin usar"]</span> }
                     </span>
                     <span><span class="pill @StatusClass(t.Status)">@StatusText(t.Status)</span></span>
                     <span>
                         @if (t.Status == ApiTokenStatus.Active)
                         {
-                            <button class="btn btn-sm danger" type="button" @onclick="() => Remove(t)">Revocar</button>
+                            <button class="btn btn-sm danger" type="button" @onclick="() => Remove(t)">@T["Revocar"]</button>
                         }
                     </span>
                 </div>
@@ -177,14 +175,12 @@ else
     }
 
     <div class="box">
-        <h2>Cómo usar un token</h2>
-        <p class="muted lead">Envíalo en la cabecera <code>Authorization</code>. Ejemplo:</p>
+        <h2>@T["Cómo usar un token"]</h2>
+        <p class="muted lead">@T.Html("Envíalo en la cabecera <code>Authorization</code>. Ejemplo:")</p>
         <pre class="code">curl -H "Authorization: Bearer ctb_…" \
      @(Navigation.BaseUri)api/v1/accounts</pre>
         <p class="muted lead top">
-            Para crear movimientos añade <code>Idempotency-Key: &lt;valor único&gt;</code>: si la herramienta reintenta, no se duplica.
-            Si tu rol cambia o tu usuario se elimina, tus tokens pierden esos permisos al instante.
-            Documentación completa de la API: <a href="api/openapi.json" target="_blank" rel="noopener" class="link">/api/openapi.json</a>.
+            @T.Html("Para crear movimientos añade <code>Idempotency-Key: &lt;valor único&gt;</code>: si la herramienta reintenta, no se duplica. Si tu rol cambia o tu usuario se elimina, tus tokens pierden esos permisos al instante. Documentación completa de la API: <a href=\"api/openapi.json\" target=\"_blank\" rel=\"noopener\" class=\"link\">/api/openapi.json</a>.")
         </p>
     </div>
 }
@@ -248,28 +244,28 @@ else
 
     private async Task Create()
     {
-        var dialog = await DialogService.ShowAsync<NewTokenDialog>("Nuevo token",
+        var dialog = await DialogService.ShowAsync<NewTokenDialog>(T["Nuevo token"],
             new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
         if (await dialog.Result is { Canceled: false }) await LoadTokens();
     }
 
     private async Task Remove(ApiTokenDto token)
     {
-        var confirmed = await DialogService.ShowMessageBoxAsync("Revocar token",
-            $"«{token.Name}» dejará de funcionar de inmediato. Esta acción no se puede deshacer.",
-            yesText: "Revocar", cancelText: "Cancelar");
+        var confirmed = await DialogService.ShowMessageBoxAsync(T["Revocar token"],
+            T.F("«{0}» dejará de funcionar de inmediato. Esta acción no se puede deshacer.", token.Name),
+            yesText: T["Revocar"], cancelText: T["Cancelar"]);
         if (confirmed != true) return;
 
         var result = await Revoke.HandleAsync(new RevokeApiTokenCommand(token.Id));
         if (result.IsFailure) Snackbar.Add(result.Error!.Message, Severity.Error);
-        else Snackbar.Add("Token revocado.", Severity.Success);
+        else Snackbar.Add(T["Token revocado."], Severity.Success);
         await LoadTokens();
     }
 
     private async Task SavePassword()
     {
         _passError = null;
-        if (_new != _repeat) { _passError = "Las contraseñas nuevas no coinciden."; return; }
+        if (_new != _repeat) { _passError = T["Las contraseñas nuevas no coinciden."]; return; }
 
         _saving = true;
         var result = await ChangePassword.HandleAsync(new ChangeOwnPasswordCommand(_current, _new));
@@ -277,14 +273,14 @@ else
         if (result.IsFailure) { _passError = result.Error!.Message; return; }
 
         _current = _new = _repeat = string.Empty;
-        Snackbar.Add("Contraseña cambiada.", Severity.Success);
+        Snackbar.Add(T["Contraseña cambiada."], Severity.Success);
     }
 
-    private static string StatusText(ApiTokenStatus s) => s switch
+    private string StatusText(ApiTokenStatus s) => s switch
     {
-        ApiTokenStatus.Active => "Activo",
-        ApiTokenStatus.Expired => "Caducado",
-        _ => "Revocado",
+        ApiTokenStatus.Active => T["Activo"],
+        ApiTokenStatus.Expired => T["Caducado"],
+        _ => T["Revocado"],
     };
 
     private static string? StatusClass(ApiTokenStatus s) => s switch

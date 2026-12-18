@@ -3,11 +3,11 @@
 {
     var pct = (int)Math.Round(c * 100);
     var flat = pct == 0;
-    <span class="delta @(flat ? null : (pct > 0) == UpIsGood ? "good" : "bad")" title="@Hint">@(flat ? "Sin cambios" : (pct > 0 ? "+" : "−") + Math.Abs(pct) + "\u00A0%")</span>
+    <span class="delta @(flat ? null : (pct > 0) == UpIsGood ? "good" : "bad")" title="@(Hint ?? T["Frente al periodo anterior"])">@(flat ? T["Sin cambios"] : (pct > 0 ? "+" : "−") + Math.Abs(pct) + "\u00A0%")</span>
 }
 
 @code {
     [Parameter] public decimal? Change { get; set; }
     [Parameter] public bool UpIsGood { get; set; } = true;
-    [Parameter] public string Hint { get; set; } = "Frente al periodo anterior";
+    [Parameter] public string? Hint { get; set; }
 }

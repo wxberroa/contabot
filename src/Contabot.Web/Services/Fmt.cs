@@ -76,33 +76,36 @@ public static class Fmt
         return decimal.TryParse(t, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value);
     }
 
+    /// <summary>Día y mes cortos según el idioma: «18/12» en español, «12/18» en inglés.</summary>
+    public static string DayMonth => CultureInfo.CurrentCulture.TwoLetterISOLanguageName == "es" ? "dd/MM" : "MM/dd";
+
     public static string Kind(AccountKind kind) => kind switch
     {
-        AccountKind.Checking => "Cuenta corriente",
-        AccountKind.Savings => "Ahorro",
-        AccountKind.Cash => "Efectivo",
-        AccountKind.Investment => "Inversión",
-        AccountKind.CreditCard => "Tarjeta de crédito",
-        AccountKind.Loan => "Préstamo",
-        AccountKind.Mortgage => "Hipoteca",
-        AccountKind.Expense => "Gasto",
-        AccountKind.Revenue => "Ingreso",
+        AccountKind.Checking => Loc.Of("Cuenta corriente"),
+        AccountKind.Savings => Loc.Of("Ahorro"),
+        AccountKind.Cash => Loc.Of("Efectivo"),
+        AccountKind.Investment => Loc.Of("Inversión"),
+        AccountKind.CreditCard => Loc.Of("Tarjeta de crédito"),
+        AccountKind.Loan => Loc.Of("Préstamo"),
+        AccountKind.Mortgage => Loc.Of("Hipoteca"),
+        AccountKind.Expense => Loc.Of("Gasto"),
+        AccountKind.Revenue => Loc.Of("Ingreso"),
         _ => kind.ToString(),
     };
 
     public static string Type(TransactionType type) => type switch
     {
-        TransactionType.Expense => "Gasto",
-        TransactionType.Income => "Ingreso",
-        TransactionType.Transfer => "Transferencia",
+        TransactionType.Expense => Loc.Of("Gasto"),
+        TransactionType.Income => Loc.Of("Ingreso"),
+        TransactionType.Transfer => Loc.Of("Transferencia"),
         _ => type.ToString(),
     };
 
     public static string FrequencyLabel(Frequency f) => f switch
     {
-        Domain.Recurring.Frequency.Weekly => "Cada semana",
-        Domain.Recurring.Frequency.Monthly => "Cada mes",
-        Domain.Recurring.Frequency.Yearly => "Cada año",
+        Domain.Recurring.Frequency.Weekly => Loc.Of("Cada semana"),
+        Domain.Recurring.Frequency.Monthly => Loc.Of("Cada mes"),
+        Domain.Recurring.Frequency.Yearly => Loc.Of("Cada año"),
         _ => f.ToString(),
     };
 
@@ -119,10 +122,10 @@ public static class Fmt
     /// <summary>Etiqueta del campo según el tipo de cuenta; null si el tipo no tiene número (efectivo).</summary>
     public static string? NumberLabel(AccountKind kind) => kind switch
     {
-        AccountKind.CreditCard => "Últimos 4 dígitos",
-        AccountKind.Loan or AccountKind.Mortgage => "Nº de préstamo",
+        AccountKind.CreditCard => Loc.Of("Últimos 4 dígitos"),
+        AccountKind.Loan or AccountKind.Mortgage => Loc.Of("Nº de préstamo"),
         AccountKind.Cash => null,
-        _ => "Nº de cuenta / IBAN",
+        _ => Loc.Of("Nº de cuenta / IBAN"),
     };
 
     /// <summary>Tamaño de archivo legible: «320 KB», «2,4 MB».</summary>

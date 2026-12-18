@@ -6,9 +6,9 @@
 @if (Session.IsAdmin && Updates.Current is { ServerUpdateAvailable: true } u)
 {
     <div class="note update" role="status">
-        <b>Hay una versión nueva: @u.LatestServer</b> (tienes la @u.Current).
-        @if (u.ReleaseUrl is not null) { <a class="link" href="@u.ReleaseUrl" target="_blank" rel="noopener noreferrer">Ver novedades</a> }
-        <div class="sub">Para actualizar: <code>docker compose pull &amp;&amp; docker compose up -d</code>, o vuelve a ejecutar el script de instalación. Haz antes un respaldo completo.</div>
+        <b>@T.F("Hay una versión nueva: {0}", u.LatestServer)</b> @T.F("(tienes la {0}).", u.Current)
+        @if (u.ReleaseUrl is not null) { <a class="link" href="@u.ReleaseUrl" target="_blank" rel="noopener noreferrer">@T["Ver novedades"]</a> }
+        <div class="sub">@T.Html("Para actualizar: <code>docker compose pull &amp;&amp; docker compose up -d</code>, o vuelve a ejecutar el script de instalación. Haz antes un respaldo completo.")</div>
     </div>
 }
 

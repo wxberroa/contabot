@@ -2,15 +2,15 @@
 @{
     var debt = Math.Max(0, -Account.SignedBalance);
     var used = Used;
-    var label = $"{Account.Name}: debes {Fmt.Money(debt, Account.Currency)}" + (used is { } pu ? $", {pu}% del límite usado" : string.Empty);
+    var label = T.F("{0}: debes {1}", Account.Name, Fmt.Money(debt, Account.Currency)) + (used is { } pu ? T.F(", {0}% del límite usado", pu) : string.Empty);
 }
 <a class="cc v@(Variant) @(Account.IsActive ? null : "off")" href="@(Link ? $"cuentas/{Account.Id.Value}" : null)" aria-label="@label">
     <span class="cc-top">
-        <span class="cc-bank">@(Account.InstitutionName ?? "Tarjeta de crédito")</span>
+        <span class="cc-bank">@(Account.InstitutionName ?? T["Tarjeta de crédito"])</span>
         <Ico Name="card" Size="22" />
     </span>
     <span class="cc-mid">
-        <span class="cc-lbl">Deuda</span>
+        <span class="cc-lbl">@T["Deuda"]</span>
         <span class="cc-amt mono">@Fmt.Money(debt, Account.Currency)</span>
     </span>
     <span class="cc-bot">

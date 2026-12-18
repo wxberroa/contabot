@@ -7,15 +7,15 @@
 <MudDialog>
     <DialogContent>
         <div class="field">
-            <label for="i-name">Nombre</label>
+            <label for="i-name">@T["Nombre"]</label>
             <input id="i-name" class="in" type="text" maxlength="@FinancialInstitution.MaxNameLength" autofocus
-                   placeholder="Banco Popular, BHD, Santander…" @bind="_name" @bind:event="oninput" @onkeydown="OnKey" />
+                   placeholder="@T["Banco Popular, BHD, Santander…"]" @bind="_name" @bind:event="oninput" @onkeydown="OnKey" />
         </div>
     </DialogContent>
     <DialogActions>
         <div class="dlg-actions">
-            <button class="btn ghost" type="button" @onclick="() => Dialog.Cancel()">Cancelar</button>
-            <button class="btn" type="button" @onclick="Save" disabled="@_saving">@(Institution is null ? "Crear" : "Guardar")</button>
+            <button class="btn ghost" type="button" @onclick="() => Dialog.Cancel()">@T["Cancelar"]</button>
+            <button class="btn" type="button" @onclick="Save" disabled="@_saving">@(Institution is null ? T["Crear"] : T["Guardar"])</button>
         </div>
     </DialogActions>
 </MudDialog>
@@ -45,7 +45,7 @@
         _saving = false;
 
         if (result.IsFailure) { Snackbar.Add(result.Error!.Message, Severity.Error); return; }
-        Snackbar.Add(Institution is null ? $"Entidad «{_name.Trim()}» creada." : "Entidad actualizada.", Severity.Success);
+        Snackbar.Add(Institution is null ? T.F("Entidad «{0}» creada.", _name.Trim()) : T["Entidad actualizada."], Severity.Success);
         Dialog.Close(DialogResult.Ok(true));
     }
 }

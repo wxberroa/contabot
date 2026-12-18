@@ -8,23 +8,22 @@
 @inject AppEvents Events
 @inject UserSession Session
 
-<PageTitle>Monedas · Contabot</PageTitle>
+<PageTitle>@T["Monedas · Contabot"]</PageTitle>
 
 <div class="ph">
-    <h1>Monedas</h1>
-    <div class="tools">@if (Session.IsAdmin) { <button class="btn" type="button" @onclick="OpenNew"><Ico Name="plus" Size="16" /> Nueva moneda</button> }</div>
+    <h1>@T["Monedas"]</h1>
+    <div class="tools">@if (Session.IsAdmin) { <button class="btn" type="button" @onclick="OpenNew"><Ico Name="plus" Size="16" /> @T["Nueva moneda"]</button> }</div>
 </div>
 <p class="intro">
-    Catálogo de divisas (ISO 4217). Solo las activas se ofrecen al abrir una cuenta. La predeterminada es la del patrimonio
-    del Resumen y la que aparece preseleccionada.
+    @T["Catálogo de divisas (ISO 4217). Solo las activas se ofrecen al abrir una cuenta. La predeterminada es la del patrimonio del Resumen y la que aparece preseleccionada."]
 </p>
 
 <div class="filters">
-    <div class="chips" role="group" aria-label="Filtrar monedas">
-        <button type="button" class="chip @(!_all ? "on" : null)" @onclick="() => _all = false">Activas</button>
-        <button type="button" class="chip @(_all ? "on" : null)" @onclick="() => _all = true">Todas (@(_items?.Count ?? 0))</button>
+    <div class="chips" role="group" aria-label="@T["Filtrar monedas"]">
+        <button type="button" class="chip @(!_all ? "on" : null)" @onclick="() => _all = false">@T["Activas"]</button>
+        <button type="button" class="chip @(_all ? "on" : null)" @onclick="() => _all = true">@T.F("Todas ({0})", _items?.Count ?? 0)</button>
     </div>
-    <input class="in" type="search" placeholder="Buscar código, nombre o país…" aria-label="Buscar moneda" @bind="_search" @bind:event="oninput" />
+    <input class="in" type="search" placeholder="@T["Buscar código, nombre o país…"]" aria-label="@T["Buscar moneda"]" @bind="_search" @bind:event="oninput" />
 </div>
 
 @if (_items is null)
@@ -36,34 +35,34 @@ else
     var visible = Visible().ToList();
     @if (visible.Count == 0)
     {
-        <div class="empty edge">Ninguna moneda coincide. @(_all ? null : "Prueba con «Todas» para activar otras.")</div>
+        <div class="empty edge">@T.F("Ninguna moneda coincide. {0}", _all ? null : T["Prueba con «Todas» para activar otras."])</div>
     }
     else
     {
         <div class="tbl">
-            <div class="th cu" role="presentation"><span>Código</span><span>Moneda</span><span class="c-x">Símbolo</span><span class="c-x">Decimales</span><span></span></div>
+            <div class="th cu" role="presentation"><span>@T["Código"]</span><span>@T["Moneda"]</span><span class="c-x">@T["Símbolo"]</span><span class="c-x">@T["Decimales"]</span><span></span></div>
             @foreach (var c in visible)
             {
                 <div class="td cu @(c.IsEnabled ? null : "off")">
                     <span class="mono">@c.Code</span>
                     <span>
                         @c.Name
-                        <span class="sub">@c.Country@(c.AccountCount > 0 ? $" · {c.AccountCount} {(c.AccountCount == 1 ? "cuenta" : "cuentas")}" : null)<span class="m-only"> · @c.Symbol</span></span>
+                        <span class="sub">@c.Country@(c.AccountCount > 0 ? " · " + (c.AccountCount == 1 ? T.F("{0} cuenta", c.AccountCount) : T.F("{0} cuentas", c.AccountCount)) : null)<span class="m-only"> · @c.Symbol</span></span>
                     </span>
                     <span class="c-x mono">@c.Symbol</span>
                     <span class="c-x mono">@c.DecimalPlaces</span>
                     <span class="acts">
                         @if (c.IsDefault)
                         {
-                            <span class="pill ok">Predeterminada</span>
+                            <span class="pill ok">@T["Predeterminada"]</span>
                         }
                         else
                         {
                             @if (c.IsEnabled)
                             {
-                                <button class="btn btn-sm text" type="button" @onclick="() => MakeDefault(c)">Predeterminar</button>
+                                <button class="btn btn-sm text" type="button" @onclick="() => MakeDefault(c)">@T["Predeterminar"]</button>
                             }
-                            <button class="btn btn-sm text @(c.IsEnabled ? "danger" : null)" type="button" @onclick="() => Toggle(c)">@(c.IsEnabled ? "Desactivar" : "Activar")</button>
+                            <button class="btn btn-sm text @(c.IsEnabled ? "danger" : null)" type="button" @onclick="() => Toggle(c)">@(c.IsEnabled ? T["Desactivar"] : T["Activar"])</button>
                         }
                     </span>
                 </div>
@@ -108,7 +107,7 @@ else
 
     private async Task OpenNew()
     {
-        var dialog = await DialogService.ShowAsync<NewCurrencyDialog>("Nueva moneda",
+        var dialog = await DialogService.ShowAsync<NewCurrencyDialog>(T["Nueva moneda"],
             new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
         var result = await dialog.Result;
         if (result is { Canceled: false }) { await Load(); Events.NotifyDataChanged(); }

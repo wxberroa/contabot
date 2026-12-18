@@ -42,6 +42,23 @@ public sealed class Loc
     /// <summary>Texto con huecos: <c>T.F(«Hola, {0}», nombre)</c>.</summary>
     public string F(string text, params object?[] args) => string.Format(CultureInfo.CurrentCulture, Translate(text, Code), args);
 
+    /// <summary>
+    /// Párrafo con etiquetas en el propio texto (<c>T.Html(«Pulsa &lt;b&gt;{0}&lt;/b&gt;», nombre)</c>): se traduce entero, sin
+    /// partirlo, y los valores que se insertan se codifican, así que no abren la puerta a HTML ajeno.
+    /// </summary>
+    public Microsoft.AspNetCore.Components.MarkupString Html(string text, params object?[] args) =>
+        new(string.Format(CultureInfo.CurrentCulture, Translate(text, Code),
+            args.Select(a => System.Net.WebUtility.HtmlEncode(Convert.ToString(a, CultureInfo.CurrentCulture))).ToArray<object?>()));
+
+    /// <summary>Lo mismo para código sin inyección (etiquetas estáticas): usa el idioma de la cultura del hilo actual.</summary>
+    public static string Of(string text) => Translate(text, CurrentCode);
+
+    public static string OfF(string text, params object?[] args) => string.Format(CultureInfo.CurrentCulture, Of(text), args);
+
+    private static string CurrentCode => Languages.IsSupported(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName)
+        ? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName
+        : Languages.Base;
+
     public static string Translate(string text, string code) =>
         code != Languages.Base && Tables.TryGetValue(code, out var table) && table.TryGetValue(text, out var found) && found.Length > 0
             ? found

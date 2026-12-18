@@ -7,25 +7,25 @@
             <div></div>
         </div>
         <p class="components-reconnect-first-attempt-visible">
-            Rejoining the server...
+            @T["Reconectando con el servidor…"]
         </p>
         <p class="components-reconnect-repeated-attempt-visible">
-            Rejoin failed... trying again in <span id="components-seconds-to-next-attempt"></span> seconds.
+            @T["No se pudo reconectar… nuevo intento en"] <span id="components-seconds-to-next-attempt"></span> @T["segundos."]
         </p>
         <p class="components-reconnect-failed-visible">
-            Failed to rejoin.<br />Please retry or reload the page.
+            @T["No se pudo reconectar."]<br />@T["Reintenta o recarga la página."]
         </p>
         <button id="components-reconnect-button" class="components-reconnect-failed-visible">
-            Retry
+            @T["Reintentar"]
         </button>
         <p class="components-pause-visible">
-            The session has been paused by the server.
+            @T["El servidor ha pausado la sesión."]
         </p>
         <p class="components-resume-failed-visible">
-            Failed to resume the session.<br />Please retry or reload the page.
+            @T["No se pudo reanudar la sesión."]<br />@T["Reintenta o recarga la página."]
         </p>
         <button id="components-resume-button" class="components-pause-visible components-resume-failed-visible">
-            Resume
+            @T["Reanudar sesión"]
         </button>
     </div>
 </dialog>

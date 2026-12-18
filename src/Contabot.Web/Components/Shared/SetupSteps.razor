@@ -1,5 +1,5 @@
 @* Pasos de la configuración inicial. Actual: 1 Acceso · 2 Moneda · 3 Cuentas · 4 Listo. *@
-<ol class="steps" aria-label="Progreso de la configuración">
+<ol class="steps" aria-label="@T["Progreso de la configuración"]">
     @for (var i = 0; i < Labels.Length; i++)
     {
         var n = i + 1;
@@ -16,7 +16,7 @@
 </ol>
 
 @code {
-    private static readonly string[] Labels = ["Acceso", "Moneda", "Cuentas", "Listo"];
+    private string[] Labels => [T["Acceso"], T["Moneda"], T["Cuentas"], T["Listo"]];
 
     [Parameter] public int Current { get; set; } = 1;
 }

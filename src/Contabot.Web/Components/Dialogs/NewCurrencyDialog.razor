@@ -4,37 +4,37 @@
 
 <MudDialog>
     <DialogContent>
-        <p class="muted lead">Para monedas que no estén en el catálogo (otras divisas, criptomonedas, puntos…). Usa un código de 3 letras.</p>
+        <p class="muted lead">@T["Para monedas que no estén en el catálogo (otras divisas, criptomonedas, puntos…). Usa un código de 3 letras."]</p>
         <div>
             <div class="field">
-                <label for="c-code">Código</label>
-                <input id="c-code" class="in mono" type="text" maxlength="3" autocomplete="off" autocapitalize="characters" placeholder="BTC" autofocus @bind="_code" @bind:event="oninput" />
+                <label for="c-code">@T["Código"]</label>
+                <input id="c-code" class="in mono" type="text" maxlength="3" autocomplete="off" autocapitalize="characters" placeholder="@T["BTC"]" autofocus @bind="_code" @bind:event="oninput" />
             </div>
             <div class="field">
-                <label for="c-name">Nombre</label>
+                <label for="c-name">@T["Nombre"]</label>
                 <input id="c-name" class="in" type="text" maxlength="80" @bind="_name" @bind:event="oninput" />
             </div>
             <div class="field">
-                <label for="c-sym">Símbolo</label>
+                <label for="c-sym">@T["Símbolo"]</label>
                 <input id="c-sym" class="in" type="text" maxlength="10" @bind="_symbol" @bind:event="oninput" />
             </div>
             <div class="field">
-                <label for="c-country">País</label>
-                <input id="c-country" class="in" type="text" maxlength="80" placeholder="Opcional" @bind="_country" @bind:event="oninput" />
+                <label for="c-country">@T["País"]</label>
+                <input id="c-country" class="in" type="text" maxlength="80" placeholder="@T["Opcional"]" @bind="_country" @bind:event="oninput" />
             </div>
             <div class="field">
-                <label for="c-dec">Decimales</label>
+                <label for="c-dec">@T["Decimales"]</label>
                 <select id="c-dec" class="in" @bind="_decimals">
-                    <option value="2">2 (lo habitual)</option>
-                    <option value="0">0 (sin decimales)</option>
+                    <option value="2">@T["2 (lo habitual)"]</option>
+                    <option value="0">@T["0 (sin decimales)"]</option>
                 </select>
             </div>
         </div>
     </DialogContent>
     <DialogActions>
         <div class="dlg-actions">
-            <button class="btn ghost" type="button" @onclick="() => Dialog.Cancel()">Cancelar</button>
-            <button class="btn" type="button" @onclick="Save" disabled="@_saving">Añadir</button>
+            <button class="btn ghost" type="button" @onclick="() => Dialog.Cancel()">@T["Cancelar"]</button>
+            <button class="btn" type="button" @onclick="Save" disabled="@_saving">@T["Añadir"]</button>
         </div>
     </DialogActions>
 </MudDialog>
@@ -58,7 +58,7 @@
             return;
         }
 
-        Snackbar.Add($"Moneda {result.Value} añadida y activada.", Severity.Success);
+        Snackbar.Add(T.F("Moneda {0} añadida y activada.", result.Value), Severity.Success);
         Dialog.Close(DialogResult.Ok(true));
     }
 }

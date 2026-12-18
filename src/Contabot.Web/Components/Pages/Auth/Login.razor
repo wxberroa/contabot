@@ -23,13 +23,13 @@
 
     <label for="email">@T["Correo"]</label>
     <InputText id="email" @bind-Value="Input!.Email" type="email" autocomplete="username" placeholder="tu@correo.com" autofocus />
-    <ValidationMessage For="() => Input!.Email" class="auth-field-error" />
+    <LocValidationMessage For="() => Input!.Email" class="auth-field-error" />
 
     <label for="password">@T["Contraseña"]</label>
     <PasswordField Id="password">
         <InputText id="password" @bind-Value="Input!.Password" type="password" autocomplete="current-password" />
     </PasswordField>
-    <ValidationMessage For="() => Input!.Password" class="auth-field-error" />
+    <LocValidationMessage For="() => Input!.Password" class="auth-field-error" />
 
     <label class="auth-check"><InputCheckbox @bind-Value="Input!.RememberMe" /> @T["Mantener la sesión en este dispositivo"]</label>
 

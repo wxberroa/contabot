@@ -2,7 +2,7 @@
 @implements IDisposable
 @inject NavigationManager Navigation
 
-<a class="nv @(IsActive ? "on" : null)" href="presupuestos" title="Planificar" aria-label="Planificar" aria-current="@(IsActive ? "page" : null)"><Ico Name="target" /></a>
+<a class="nv @(IsActive ? "on" : null)" href="presupuestos" title="@T["Planificar"]" aria-label="@T["Planificar"]" aria-current="@(IsActive ? "page" : null)"><Ico Name="target" /></a>
 
 @code {
     private static readonly string[] Pages = ["presupuestos", "flujo", "metas", "reglas"];

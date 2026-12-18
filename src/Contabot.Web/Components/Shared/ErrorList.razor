@@ -5,7 +5,7 @@
     <ul>
         @foreach (var e in Errors)
         {
-            <li><span class="mono">Fila @e.Line</span> · @e.Message</li>
+            <li><span class="mono">@T.F("Fila {0}", e.Line)</span> · @e.Message</li>
         }
     </ul>
 </div>

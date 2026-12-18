@@ -5,7 +5,7 @@
 <MudDialog>
     <DialogContent>
         <div class="field">
-            <label for="b-cat">Categoría</label>
+            <label for="b-cat">@T["Categoría"]</label>
             <select id="b-cat" class="in" @bind="_category" disabled="@(Line is not null)">
                 @foreach (var c in Categories)
                 {
@@ -14,16 +14,16 @@
             </select>
         </div>
         <div class="field">
-            <label for="b-limit">Límite al mes (@Fmt.Symbol(Currency))</label>
+            <label for="b-limit">@T.F("Límite al mes ({0})", Fmt.Symbol(Currency))</label>
             <input id="b-limit" class="in mono" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" autofocus
                    @bind="_limitText" @bind:event="oninput" @onkeydown="OnKey" />
         </div>
-        <div class="note">El límite se repite cada mes. Solo cuentan los gastos de esa categoría en @Currency.</div>
+        <div class="note">@T.F("El límite se repite cada mes. Solo cuentan los gastos de esa categoría en {0}.", Currency)</div>
     </DialogContent>
     <DialogActions>
         <div class="dlg-actions">
-            <button class="btn ghost" type="button" @onclick="() => Dialog.Cancel()">Cancelar</button>
-            <button class="btn" type="button" @onclick="Save" disabled="@_saving">Guardar</button>
+            <button class="btn ghost" type="button" @onclick="() => Dialog.Cancel()">@T["Cancelar"]</button>
+            <button class="btn" type="button" @onclick="Save" disabled="@_saving">@T["Guardar"]</button>
         </div>
     </DialogActions>
 </MudDialog>
@@ -55,15 +55,15 @@
     private async Task Save()
     {
         if (_saving) return;
-        if (_category is not { } category) { Snackbar.Add("Elige una categoría.", Severity.Warning); return; }
-        if (!Fmt.TryParseAmount(_limitText, out var limit) || limit <= 0) { Snackbar.Add("Indica un límite mayor que cero.", Severity.Warning); return; }
+        if (_category is not { } category) { Snackbar.Add(T["Elige una categoría."], Severity.Warning); return; }
+        if (!Fmt.TryParseAmount(_limitText, out var limit) || limit <= 0) { Snackbar.Add(T["Indica un límite mayor que cero."], Severity.Warning); return; }
 
         _saving = true;
         var result = await Set.HandleAsync(new SetBudgetCommand(new CategoryId(category), limit, Currency));
         _saving = false;
 
         if (result.IsFailure) { Snackbar.Add(result.Error!.Message, Severity.Error); return; }
-        Snackbar.Add("Presupuesto guardado.", Severity.Success);
+        Snackbar.Add(T["Presupuesto guardado."], Severity.Success);
         Dialog.Close(DialogResult.Ok(true));
     }
 }

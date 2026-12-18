@@ -11,13 +11,13 @@
 @inject ISnackbar Snackbar
 @inject UserSession Session
 
-<PageTitle>Notificaciones · Contabot</PageTitle>
+<PageTitle>@T["Notificaciones · Contabot"]</PageTitle>
 
 <div class="ph">
-    <h1>Notificaciones</h1>
+    <h1>@T["Notificaciones"]</h1>
     @if (Session.IsAdmin)
     {
-        <div class="tools"><button class="btn" type="button" @onclick="() => OpenDialog(null)"><Ico Name="plus" Size="16" /> Nuevo canal</button></div>
+        <div class="tools"><button class="btn" type="button" @onclick="() => OpenDialog(null)"><Ico Name="plus" Size="16" /> @T["Nuevo canal"]</button></div>
     }
 </div>
 
@@ -25,7 +25,7 @@
 
 @if (!Session.IsAdmin)
 {
-    <div class="note edge">Solo un administrador puede configurar las notificaciones.</div>
+    <div class="note edge">@T["Solo un administrador puede configurar las notificaciones."]</div>
 }
 else if (_channels is null)
 {
@@ -34,12 +34,11 @@ else if (_channels is null)
 else
 {
     <p class="intro">
-        Por dónde te avisa Contabot: correo (con servidor SMTP o un relay de confianza), Telegram o un webhook.
-        Puedes tener varios canales activos a la vez; cada aviso sale por todos. Las contraseñas y tokens se guardan cifrados.
+        @T["Por dónde te avisa Contabot: correo (con servidor SMTP o un relay de confianza), Telegram o un webhook. Puedes tener varios canales activos a la vez; cada aviso sale por todos. Las contraseñas y tokens se guardan cifrados."]
     </p>
 
     <section class="box" aria-labelledby="h-avisos">
-        <h2 id="h-avisos">Avisos</h2>
+        <h2 id="h-avisos">@T["Avisos"]</h2>
         @foreach (var type in Enum.GetValues<NotificationType>())
         {
             var t = type;
@@ -53,21 +52,21 @@ else
         }
         @if (_enabled.Values.Any(v => v) && !_channels.Any(c => c.IsEnabled))
         {
-            <p class="sub bad">No hay ningún canal activo: añade uno para recibir los avisos.</p>
+            <p class="sub bad">@T["No hay ningún canal activo: añade uno para recibir los avisos."]</p>
         }
     </section>
 
     @if (_channels.Count == 0)
     {
         <div class="empty edge">
-            Todavía no hay canales de notificación.
-            <div><button class="btn" type="button" @onclick="() => OpenDialog(null)"><Ico Name="plus" Size="16" /> Configurar el primero</button></div>
+            @T["Todavía no hay canales de notificación."]
+            <div><button class="btn" type="button" @onclick="() => OpenDialog(null)"><Ico Name="plus" Size="16" /> @T["Configurar el primero"]</button></div>
         </div>
     }
     else
     {
         <div class="tbl">
-            <div class="th nc" role="presentation"><span>Canal</span><span class="c-x">Estado</span><span></span></div>
+            <div class="th nc" role="presentation"><span>@T["Canal"]</span><span class="c-x">@T["Estado"]</span><span></span></div>
             @foreach (var c in _channels)
             {
                 var channel = c;
@@ -79,11 +78,11 @@ else
                     <span class="c-x">@Status(channel)</span>
                     <span class="acts">
                         <button class="btn btn-sm ghost" type="button" disabled="@(_testing == channel.Id)" @onclick="() => Test(channel)">
-                            @(_testing == channel.Id ? "Enviando…" : "Probar")
+                            @(_testing == channel.Id ? T["Enviando…"] : T["Probar"])
                         </button>
-                        <button class="btn btn-sm text" type="button" @onclick="() => OpenDialog(channel)">Editar</button>
-                        <button class="btn btn-sm text" type="button" @onclick="() => Toggle(channel)">@(channel.IsEnabled ? "Desactivar" : "Activar")</button>
-                        <button class="btn btn-sm text danger" type="button" @onclick="() => Remove(channel)">Eliminar</button>
+                        <button class="btn btn-sm text" type="button" @onclick="() => OpenDialog(channel)">@T["Editar"]</button>
+                        <button class="btn btn-sm text" type="button" @onclick="() => Toggle(channel)">@(channel.IsEnabled ? T["Desactivar"] : T["Activar"])</button>
+                        <button class="btn btn-sm text danger" type="button" @onclick="() => Remove(channel)">@T["Eliminar"]</button>
                     </span>
                 </div>
             }
@@ -110,18 +109,18 @@ else
 
     private RenderFragment Status(NotificationChannelDto c) => __builder =>
     {
-        if (!c.IsEnabled) { <span class="pill">Desactivado</span> }
-        else if (c.LastTestSucceeded == true) { <span class="pill ok">Probado</span> }
-        else if (c.LastTestSucceeded == false) { <span class="pill warn" title="@c.LastTestError">Falló la prueba</span> }
-        else { <span class="pill">Sin probar</span> }
-        if (c.LastTestedAt is { } at) { <span class="sub">@at.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</span> }
+        if (!c.IsEnabled) { <span class="pill">@T["Desactivado"]</span> }
+        else if (c.LastTestSucceeded == true) { <span class="pill ok">@T["Probado"]</span> }
+        else if (c.LastTestSucceeded == false) { <span class="pill warn" title="@c.LastTestError">@T["Falló la prueba"]</span> }
+        else { <span class="pill">@T["Sin probar"]</span> }
+        if (c.LastTestedAt is { } at) { <span class="sub">@at.ToLocalTime().ToString("g")</span> }
     };
 
     private async Task OpenDialog(NotificationChannelDto? channel)
     {
         var parameters = new DialogParameters<ChannelDialog> { { x => x.Channel, channel } };
         var dialog = await DialogService.ShowAsync<ChannelDialog>(
-            channel is null ? "Nuevo canal" : "Editar canal", parameters,
+            channel is null ? T["Nuevo canal"] : T["Editar canal"], parameters,
             new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
         if (await dialog.Result is { Canceled: false }) await Load();
     }
@@ -131,8 +130,8 @@ else
         _testing = c.Id;
         var result = await SendTest.HandleAsync(new SendTestNotificationCommand(c.Id));
         _testing = null;
-        if (result.IsFailure) Snackbar.Add($"No se pudo enviar: {result.Error!.Message}", Severity.Error);
-        else Snackbar.Add($"Aviso de prueba enviado por «{c.Name}».", Severity.Success);
+        if (result.IsFailure) Snackbar.Add(T.F("No se pudo enviar: {0}", result.Error!.Message), Severity.Error);
+        else Snackbar.Add(T.F("Aviso de prueba enviado por «{0}».", c.Name), Severity.Success);
         await Load();
     }
 
@@ -145,8 +144,8 @@ else
 
     private async Task Remove(NotificationChannelDto c)
     {
-        var confirmed = await DialogService.ShowMessageBoxAsync("Eliminar canal",
-            $"¿Eliminar «{c.Name}»? Dejará de recibir avisos.", yesText: "Eliminar", cancelText: "Cancelar");
+        var confirmed = await DialogService.ShowMessageBoxAsync(T["Eliminar canal"],
+            T.F("¿Eliminar «{0}»? Dejará de recibir avisos.", c.Name), yesText: T["Eliminar"], cancelText: T["Cancelar"]);
         if (confirmed != true) return;
 
         var result = await Delete.HandleAsync(new DeleteChannelCommand(c.Id));

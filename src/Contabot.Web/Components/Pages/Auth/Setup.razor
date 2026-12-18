@@ -6,12 +6,12 @@
 @inject SignInManager<ApplicationUser> SignInManager
 @inject NavigationManager Navigation
 
-<PageTitle>Configuración inicial · Contabot</PageTitle>
+<PageTitle>@T["Configuración inicial · Contabot"]</PageTitle>
 
 <SetupSteps Current="1" />
 
-<h1 class="auth-title">Bienvenido a Contabot</h1>
-<p class="auth-hint">Crea tu acceso de administrador. Después elegirás tu moneda y añadirás tus primeras cuentas: son dos minutos.</p>
+<h1 class="auth-title">@T["Bienvenido a Contabot"]</h1>
+<p class="auth-hint">@T["Crea tu acceso de administrador. Después elegirás tu moneda y añadirás tus primeras cuentas: son dos minutos."]</p>
 
 <EditForm Model="Input!" FormName="setup" OnValidSubmit="Create" method="post" class="auth-form">
     <DataAnnotationsValidator />
@@ -21,30 +21,30 @@
         <div class="auth-error" role="alert">@_error</div>
     }
 
-    <label for="name">¿Cómo te llamamos?</label>
-    <InputText id="name" @bind-Value="Input!.DisplayName" autocomplete="name" placeholder="Tu nombre" maxlength="60" autofocus />
-    <ValidationMessage For="() => Input!.DisplayName" class="auth-field-error" />
+    <label for="name">@T["¿Cómo te llamamos?"]</label>
+    <InputText id="name" @bind-Value="Input!.DisplayName" autocomplete="name" placeholder="@T["Tu nombre"]" maxlength="60" autofocus />
+    <LocValidationMessage For="() => Input!.DisplayName" class="auth-field-error" />
 
-    <label for="email">Correo</label>
+    <label for="email">@T["Correo"]</label>
     <InputText id="email" @bind-Value="Input!.Email" type="email" autocomplete="username" placeholder="tu@correo.com" />
-    <ValidationMessage For="() => Input!.Email" class="auth-field-error" />
+    <LocValidationMessage For="() => Input!.Email" class="auth-field-error" />
 
-    <label for="password">Contraseña <small>· mínimo 10 caracteres; una frase larga vale más que símbolos raros</small></label>
+    <label for="password">@T["Contraseña"] <small>@T["· mínimo 10 caracteres; una frase larga vale más que símbolos raros"]</small></label>
     <PasswordField Id="password" Strength Length="@Input!.Password.Length">
         <InputText id="password" @bind-Value="Input!.Password" type="password" autocomplete="new-password" data-strength="password-meter" />
     </PasswordField>
-    <ValidationMessage For="() => Input!.Password" class="auth-field-error" />
+    <LocValidationMessage For="() => Input!.Password" class="auth-field-error" />
 
-    <label for="confirm">Repite la contraseña</label>
+    <label for="confirm">@T["Repite la contraseña"]</label>
     <PasswordField Id="confirm">
         <InputText id="confirm" @bind-Value="Input!.Confirm" type="password" autocomplete="new-password" />
     </PasswordField>
-    <ValidationMessage For="() => Input!.Confirm" class="auth-field-error" />
+    <LocValidationMessage For="() => Input!.Confirm" class="auth-field-error" />
 
-    <button type="submit" class="auth-button">Continuar <Ico Name="arrow" Size="18" /></button>
+    <button type="submit" class="auth-button">@T["Continuar"] <Ico Name="arrow" Size="18" /></button>
 </EditForm>
 
-<p class="auth-fine">Esta pantalla solo aparece una vez. Después, otras personas se añaden desde Usuarios, sin registro abierto.</p>
+<p class="auth-fine">@T["Esta pantalla solo aparece una vez. Después, otras personas se añaden desde Usuarios, sin registro abierto."]</p>
 
 @code {
     [SupplyParameterFromForm] private SetupInput? Input { get; set; }

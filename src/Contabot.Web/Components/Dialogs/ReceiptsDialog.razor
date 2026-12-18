@@ -23,7 +23,7 @@
         {
             @if (_items.Count == 0)
             {
-                <div class="empty">Sin comprobantes todavía. Haz una foto de la factura o adjunta un PDF.</div>
+                <div class="empty">@T["Sin comprobantes todavía. Haz una foto de la factura o adjunta un PDF."]</div>
             }
             @foreach (var r in _items)
             {
@@ -43,9 +43,9 @@
                         <span class="nm">@receipt.FileName</span>
                         <span class="sub">@Kind(receipt.ContentType) · @Fmt.Size(receipt.Size)</span>
                         <span class="acts">
-                            <a class="btn text btn-sm" href="/comprobantes/@receipt.Id.Value" target="_blank" rel="noopener">Abrir</a>
-                            <a class="btn text btn-sm" href="/comprobantes/@receipt.Id.Value?descargar=true" download>Descargar</a>
-                            <button class="btn text danger btn-sm" type="button" @onclick="() => Delete(receipt)">Quitar</button>
+                            <a class="btn text btn-sm" href="/comprobantes/@receipt.Id.Value" target="_blank" rel="noopener">@T["Abrir"]</a>
+                            <a class="btn text btn-sm" href="/comprobantes/@receipt.Id.Value?descargar=true" download>@T["Descargar"]</a>
+                            <button class="btn text danger btn-sm" type="button" @onclick="() => Delete(receipt)">@T["Quitar"]</button>
                         </span>
                     </div>
                 </div>
@@ -59,7 +59,7 @@
     </DialogContent>
     <DialogActions>
         <div class="dlg-actions">
-            <button class="btn" type="button" @onclick="() => Dialog.Close(DialogResult.Ok(true))">Cerrar</button>
+            <button class="btn" type="button" @onclick="() => Dialog.Close(DialogResult.Ok(true))">@T["Cerrar"]</button>
         </div>
     </DialogActions>
 </MudDialog>
@@ -74,7 +74,7 @@
 
     protected override async Task OnInitializedAsync() => _items = await Queries.ListAsync(Transaction.Id);
 
-    private static string Kind(string contentType) => contentType == ReceiptFormat.Pdf ? "PDF" : "Imagen";
+    private string Kind(string contentType) => contentType == ReceiptFormat.Pdf ? "PDF" : T["Imagen"];
 
     private async Task Add(ReceiptPicker.PickedFile file)
     {
@@ -89,8 +89,8 @@
 
     private async Task Delete(ReceiptDto receipt)
     {
-        var confirmed = await DialogService.ShowMessageBoxAsync("Quitar comprobante",
-            $"¿Quitar «{receipt.FileName}»? Se borra el archivo.", yesText: "Quitar", cancelText: "Cancelar");
+        var confirmed = await DialogService.ShowMessageBoxAsync(T["Quitar comprobante"],
+            T.F("¿Quitar «{0}»? Se borra el archivo.", receipt.FileName), yesText: T["Quitar"], cancelText: T["Cancelar"]);
         if (confirmed != true) return;
 
         var result = await Remove.HandleAsync(new RemoveReceiptCommand(receipt.Id));

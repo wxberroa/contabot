@@ -2,42 +2,42 @@
 @{
     var es = System.Globalization.CultureInfo.CurrentCulture;
 }
-<section class="loan" aria-label="Amortización del préstamo">
-    <div class="ph sub-h"><h2>Amortización</h2></div>
+<section class="loan" aria-label="@T["Amortización del préstamo"]">
+    <div class="ph sub-h"><h2>@T["Amortización"]</h2></div>
 
     @if (_remaining is null)
     {
-        <div class="empty edge">Faltan datos para calcular. Pulsa «Editar» y completa la cuota, el plazo y el interés anual.</div>
+        <div class="empty edge">@T["Faltan datos para calcular. Pulsa «Editar» y completa la cuota, el plazo y el interés anual."]</div>
     }
     else
     {
         <div class="facts loan-facts">
             @if (Debt <= 0)
             {
-                <div class="fact wide"><span class="lbl">Estado</span><span class="v pos-v">Préstamo saldado</span></div>
+                <div class="fact wide"><span class="lbl">@T["Estado"]</span><span class="v pos-v">@T["Préstamo saldado"]</span></div>
             }
             else if (!_remaining.PaysOff)
             {
-                <div class="fact wide"><span class="lbl">Atención</span><span class="v neg">La cuota no cubre los intereses</span>
-                    <span class="sub">Con @Fmt.Money(A.MonthlyPayment ?? 0m, A.Currency) al mes la deuda no baja. Revisa la cuota o el interés.</span></div>
+                <div class="fact wide"><span class="lbl">@T["Atención"]</span><span class="v neg">@T["La cuota no cubre los intereses"]</span>
+                    <span class="sub">@T.F("Con {0} al mes la deuda no baja. Revisa la cuota o el interés.", Fmt.Money(A.MonthlyPayment ?? 0m, A.Currency))</span></div>
             }
             else
             {
-                <div class="fact"><span class="lbl">Próxima cuota</span><span class="v">@Date(_remaining.Rows[0].Date)</span>
+                <div class="fact"><span class="lbl">@T["Próxima cuota"]</span><span class="v">@Date(_remaining.Rows[0].Date)</span>
                     <span class="sub mono">@Fmt.Money(_remaining.Rows[0].Payment, A.Currency)</span></div>
-                <div class="fact"><span class="lbl">Terminas de pagar</span><span class="v">@Date(_remaining.PayoffDate!.Value)</span>
-                    <span class="sub">@Cuotas(_remaining.Months) por pagar</span></div>
-                <div class="fact"><span class="lbl">Intereses que te faltan</span><span class="v mono neg">@Fmt.Money(_remaining.TotalInterest, A.Currency)</span>
-                    <span class="sub">@Fmt.Money(_remaining.TotalPaid, A.Currency) en total hasta saldarlo</span></div>
+                <div class="fact"><span class="lbl">@T["Terminas de pagar"]</span><span class="v">@Date(_remaining.PayoffDate!.Value)</span>
+                    <span class="sub">@T.F("{0} por pagar", Cuotas(_remaining.Months))</span></div>
+                <div class="fact"><span class="lbl">@T["Intereses que te faltan"]</span><span class="v mono neg">@Fmt.Money(_remaining.TotalInterest, A.Currency)</span>
+                    <span class="sub">@T.F("{0} en total hasta saldarlo", Fmt.Money(_remaining.TotalPaid, A.Currency))</span></div>
                 @if (_original is { PaysOff: true } orig)
                 {
-                    <div class="fact"><span class="lbl">Intereses del préstamo</span><span class="v mono">@Fmt.Money(orig.TotalInterest, A.Currency)</span>
-                        <span class="sub">Sobre @Fmt.Money(Principal!.Value, A.Currency) prestados</span></div>
+                    <div class="fact"><span class="lbl">@T["Intereses del préstamo"]</span><span class="v mono">@Fmt.Money(orig.TotalInterest, A.Currency)</span>
+                        <span class="sub">@T.F("Sobre {0} prestados", Fmt.Money(Principal!.Value, A.Currency))</span></div>
                 }
                 @if (_scheduled is { } sched)
                 {
                     var diff = sched - Debt;
-                    <div class="fact wide"><span class="lbl">Según la tabla original</span>
+                    <div class="fact wide"><span class="lbl">@T["Según la tabla original"]</span>
                         <span class="v mono">@Fmt.Money(sched, A.Currency)</span>
                         <span class="sub @(diff < -1 ? "bad" : null)">@Compare(diff)</span></div>
                 }
@@ -47,10 +47,10 @@
         @if (Debt > 0 && _remaining.PaysOff)
         {
             <div class="sim">
-                <label class="q" for="loan-extra">¿Y si pagas más cada mes?</label>
+                <label class="q" for="loan-extra">@T["¿Y si pagas más cada mes?"]</label>
                 <div class="amount">
                     <input id="loan-extra" class="mono" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" @bind="ExtraText" @bind:event="oninput" />
-                    <span>@Fmt.Symbol(A.Currency) extra al mes</span>
+                    <span>@T.F("{0} extra al mes", Fmt.Symbol(A.Currency))</span>
                 </div>
                 @if (_withExtra is { } fast && _extra > 0)
                 {
@@ -59,30 +59,29 @@
                         var months = _remaining.Months - fast.Months;
                         var saved = _remaining.TotalInterest - fast.TotalInterest;
                         <div class="sim-out">
-                            Terminarías el <b>@Date(fast.PayoffDate!.Value)</b>,
-                            <b>@Cuotas(Math.Max(months, 0))</b> antes, y ahorrarías <b class="pos-v mono">@Fmt.Money(Math.Max(saved, 0), A.Currency)</b> en intereses.
+                            @T.Html("Terminarías el <b>{0}</b>, <b>{1}</b> antes, y ahorrarías <b class=\"pos-v mono\">{2}</b> en intereses.", Date(fast.PayoffDate!.Value), Cuotas(Math.Max(months, 0)), Fmt.Money(Math.Max(saved, 0), A.Currency))
                         </div>
                     }
                 }
-                <div class="hint-text">Se suma a cada cuota y va directo a capital. Pregunta a tu banco si cobra comisión por pagos adelantados.</div>
+                <div class="hint-text">@T["Se suma a cada cuota y va directo a capital. Pregunta a tu banco si cobra comisión por pagos adelantados."]</div>
             </div>
         }
 
         @if (_remaining.Rows.Count > 0)
         {
-            <div class="chips" role="group" aria-label="Tabla">
-                <button type="button" class="chip @(!_showOriginal ? "on" : null)" aria-pressed="@(!_showOriginal)" @onclick="() => _showOriginal = false">Lo que falta</button>
+            <div class="chips" role="group" aria-label="@T["Tabla"]">
+                <button type="button" class="chip @(!_showOriginal ? "on" : null)" aria-pressed="@(!_showOriginal)" @onclick="() => _showOriginal = false">@T["Lo que falta"]</button>
                 @if (_original is { Rows.Count: > 0 })
                 {
-                    <button type="button" class="chip @(_showOriginal ? "on" : null)" aria-pressed="@_showOriginal" @onclick="() => _showOriginal = true">Tabla original</button>
+                    <button type="button" class="chip @(_showOriginal ? "on" : null)" aria-pressed="@_showOriginal" @onclick="() => _showOriginal = true">@T["Tabla original"]</button>
                 }
-                <button type="button" class="chip" aria-expanded="@_open" @onclick="() => _open = !_open">@(_open ? "Ocultar tabla" : "Ver tabla")</button>
+                <button type="button" class="chip" aria-expanded="@_open" @onclick="() => _open = !_open">@(_open ? T["Ocultar tabla"] : T["Ver tabla"])</button>
             </div>
             @if (_open)
             {
                 var rows = (_showOriginal ? _original! : (_withExtra is { PaysOff: true } && _extra > 0 ? _withExtra : _remaining)).Rows;
-                <div class="amort" role="table" aria-label="Tabla de amortización">
-                    <div class="ar hd" role="row"><span role="columnheader">#</span><span role="columnheader">Fecha</span><span class="r c-fee" role="columnheader">Cuota</span><span class="r" role="columnheader">Interés</span><span class="r" role="columnheader">Capital</span><span class="r" role="columnheader">Saldo</span></div>
+                <div class="amort" role="table" aria-label="@T["Tabla de amortización"]">
+                    <div class="ar hd" role="row"><span role="columnheader">#</span><span role="columnheader">@T["Fecha"]</span><span class="r c-fee" role="columnheader">@T["Cuota"]</span><span class="r" role="columnheader">@T["Interés"]</span><span class="r" role="columnheader">@T["Capital"]</span><span class="r" role="columnheader">@T["Saldo"]</span></div>
                     @foreach (var r in rows)
                     {
                         <div class="ar rw @(r.Date <= Today ? "past" : null)" role="row">
@@ -95,7 +94,7 @@
                         </div>
                     }
                 </div>
-                <div class="hint-text amort-note">Cálculo estimado: interés mensual = saldo × tasa anual ÷ 12. Tu banco puede contar los días reales o sumar seguros y comisiones, y su cuota diferir unos céntimos.</div>
+                <div class="hint-text amort-note">@T["Cálculo estimado: interés mensual = saldo × tasa anual ÷ 12. Tu banco puede contar los días reales o sumar seguros y comisiones, y su cuota diferir unos céntimos."]</div>
             }
         }
     }
@@ -150,9 +149,9 @@
     }
 
     private static string Date(DateOnly d) => d.ToString("d MMM yyyy", System.Globalization.CultureInfo.CurrentCulture);
-    private static string Cuotas(int n) => n == 1 ? "1 cuota" : $"{n} cuotas";
+    private string Cuotas(int n) => n == 1 ? T["1 cuota"] : T.F("{0} cuotas", n);
 
-    private string Compare(decimal diff) => Math.Abs(diff) < 1 ? "Vas al día con la tabla."
-        : diff > 0 ? $"Debes {Fmt.Money(diff, A.Currency)} menos que lo previsto: vas adelantado."
-        : $"Debes {Fmt.Money(-diff, A.Currency)} más que lo previsto: faltan pagos o los registros no incluyen todo lo pagado.";
+    private string Compare(decimal diff) => Math.Abs(diff) < 1 ? T["Vas al día con la tabla."]
+        : diff > 0 ? T.F("Debes {0} menos que lo previsto: vas adelantado.", Fmt.Money(diff, A.Currency))
+        : T.F("Debes {0} más que lo previsto: faltan pagos o los registros no incluyen todo lo pagado.", Fmt.Money(-diff, A.Currency));
 }

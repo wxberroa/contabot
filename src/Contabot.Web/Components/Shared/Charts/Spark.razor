@@ -7,7 +7,7 @@
     double Y(decimal v) => 3 + (Height - 6.0) * (1 - (double)((v - min) / span));
     var points = string.Join(" ", Values.Select((v, i) => $"{ChartMath.F(X(i))},{ChartMath.F(Y(v))}"));
 }
-<svg class="spark" width="@Width" height="@Height" viewBox="0 0 @Width @Height" role="img" aria-label="@Label">
+<svg class="spark" width="@Width" height="@Height" viewBox="0 0 @Width @Height" role="img" aria-label="@(Label ?? T["Tendencia"])">
     @if (Values.Count > 1) { <polyline points="@points" /> }
     @if (Values.Count > 0) { <circle cx="@ChartMath.F(X(Values.Count - 1))" cy="@ChartMath.F(Y(Values[^1]))" r="3" /> }
 </svg>
@@ -16,5 +16,5 @@
     [Parameter, EditorRequired] public IReadOnlyList<decimal> Values { get; set; } = [];
     [Parameter] public int Width { get; set; } = 84;
     [Parameter] public int Height { get; set; } = 24;
-    [Parameter] public string Label { get; set; } = "Tendencia";
+    [Parameter] public string? Label { get; set; }
 }

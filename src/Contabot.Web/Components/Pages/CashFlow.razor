@@ -4,10 +4,10 @@
 @inject TimeProvider Clock
 @inject AppEvents Events
 
-<PageTitle>Flujo de caja · Contabot</PageTitle>
+<PageTitle>@T["Flujo de caja · Contabot"]</PageTitle>
 
 <div class="ph">
-    <h1>Flujo de caja <span class="sub inline">próximos @_days días</span></h1>
+    <h1>@T["Flujo de caja"] <span class="sub inline">@T.F("próximos {0} días", _days)</span></h1>
 </div>
 
 <PlanTabs />
@@ -21,15 +21,15 @@ else
     var f = _flow;
     var low = f.Lowest;
     var negative = f.FirstNegative;
-    <div class="chips" role="group" aria-label="Horizonte">
+    <div class="chips" role="group" aria-label="@T["Horizonte"]">
         @foreach (var d in Horizons)
         {
             var days = d;
-            <button type="button" class="chip @(days == _days ? "on" : null)" aria-pressed="@(days == _days)" @onclick="() => SetDays(days)">@days días</button>
+            <button type="button" class="chip @(days == _days ? "on" : null)" aria-pressed="@(days == _days)" @onclick="() => SetDays(days)">@T.F("{0} días", days)</button>
         }
         @if (f.Currencies.Count > 1)
         {
-            <span class="chips-lbl">Ver en</span>
+            <span class="chips-lbl">@T["Ver en"]</span>
             @foreach (var code in f.Currencies)
             {
                 var c = code;
@@ -41,36 +41,34 @@ else
     @if (negative is { } neg)
     {
         <div class="note warn edge" role="alert">
-            Con lo previsto, tu dinero disponible quedaría en negativo el <b>@Date(neg)</b>
-            (llegarías a @Fmt.Money(low.Balance, f.Currency) el @Date(low.Date)). Mueve dinero a esa cuenta o revisa los pagos de esos días.
+            @T.Html("Con lo previsto, tu dinero disponible quedaría en negativo el <b>{0}</b> (llegarías a {1} el {2}). Mueve dinero a esa cuenta o revisa los pagos de esos días.", Date(neg), Fmt.Money(low.Balance, f.Currency), Date(low.Date))
         </div>
     }
 
-    <section class="strip cf-strip" aria-label="Resumen de la proyección">
-        <div class="cell"><div class="lbl">Disponible hoy</div><div class="val mono @(f.Start < 0 ? "neg" : null)">@Fmt.Money(f.Start, f.Currency)</div>
-            <span class="sub">Corrientes, ahorro y efectivo</span></div>
-        <div class="cell"><div class="lbl">Punto más bajo</div><div class="val mono @(low.Balance < 0 ? "neg" : null)">@Fmt.Money(low.Balance, f.Currency)</div>
-            <span class="sub">@(low.Balance == f.Start && low.Date == f.From ? "Es hoy: de ahí solo sube" : Date(low.Date))</span></div>
-        <div class="cell last"><div class="lbl">Dentro de @_days días</div><div class="val mono @(f.End < 0 ? "neg" : null)">@Fmt.Money(f.End, f.Currency)</div>
+    <section class="strip cf-strip" aria-label="@T["Resumen de la proyección"]">
+        <div class="cell"><div class="lbl">@T["Disponible hoy"]</div><div class="val mono @(f.Start < 0 ? "neg" : null)">@Fmt.Money(f.Start, f.Currency)</div>
+            <span class="sub">@T["Corrientes, ahorro y efectivo"]</span></div>
+        <div class="cell"><div class="lbl">@T["Punto más bajo"]</div><div class="val mono @(low.Balance < 0 ? "neg" : null)">@Fmt.Money(low.Balance, f.Currency)</div>
+            <span class="sub">@(low.Balance == f.Start && low.Date == f.From ? T["Es hoy: de ahí solo sube"] : Date(low.Date))</span></div>
+        <div class="cell last"><div class="lbl">@T.F("Dentro de {0} días", _days)</div><div class="val mono @(f.End < 0 ? "neg" : null)">@Fmt.Money(f.End, f.Currency)</div>
             <span class="sub"><span class="mono pos">+@Fmt.Money(f.TotalIn, f.Currency)</span> · <span class="mono">−@Fmt.Money(f.TotalOut, f.Currency)</span></span></div>
     </section>
 
     <section class="pane" aria-labelledby="h-cf">
-        <div class="pane-h"><span class="lbl" id="h-cf">Saldo previsto</span><span class="sub">día a día</span></div>
-        <LineChart Title="Dinero disponible previsto, día a día" Name="Saldo" Labels="_labels" LongLabels="_longs" Format="Money" Values="f.Days.Select(d => d.Balance).ToList()" />
+        <div class="pane-h"><span class="lbl" id="h-cf">@T["Saldo previsto"]</span><span class="sub">@T["día a día"]</span></div>
+        <LineChart Title="@T["Dinero disponible previsto, día a día"]" Name="Saldo" Labels="_labels" LongLabels="_longs" Format="Money" Values="f.Days.Select(d => d.Balance).ToList()" />
     </section>
 
-    <div class="ph sub-h"><h2>Lo que está previsto</h2></div>
+    <div class="ph sub-h"><h2>@T["Lo que está previsto"]</h2></div>
     @if (f.Events.Count == 0)
     {
         <div class="empty edge">
-            No hay nada previsto en los próximos @_days días. Añade tus ingresos y gastos fijos en <a class="link" href="recurrentes">Recurrentes</a>
-            y las condiciones de tus tarjetas y préstamos en sus cuentas, y aquí verás cómo evoluciona tu dinero.
+            @T.Html("No hay nada previsto en los próximos {0} días. Añade tus ingresos y gastos fijos en <a class=\"link\" href=\"recurrentes\">Recurrentes</a> y las condiciones de tus tarjetas y préstamos en sus cuentas, y aquí verás cómo evoluciona tu dinero.", _days)
         </div>
     }
     else
     {
-        <div class="cf-list" role="table" aria-label="Movimientos previstos">
+        <div class="cf-list" role="table" aria-label="@T["Movimientos previstos"]">
             @{ var running = f.Start; }
             @foreach (var e in f.Events)
             {
@@ -86,9 +84,7 @@ else
     }
 
     <div class="hint-text cf-note">
-        Es el suelo, no una predicción: cuenta solo lo que ya está programado (recurrentes, fecha límite de tarjetas y cuotas de préstamos).
-        No incluye gastos del día a día, como el supermercado, ni lo que vayas gastando en la tarjeta después de su corte.
-        Las inversiones no se cuentan como dinero disponible.
+        @T["Es el suelo, no una predicción: cuenta solo lo que ya está programado (recurrentes, fecha límite de tarjetas y cuotas de préstamos). No incluye gastos del día a día, como el supermercado, ni lo que vayas gastando en la tarjeta después de su corte. Las inversiones no se cuentan como dinero disponible."]
     </div>
 }
 
@@ -127,10 +123,10 @@ else
 
     private static string Date(DateOnly d) => d.ToString("ddd d MMM", System.Globalization.CultureInfo.CurrentCulture);
 
-    private static string KindLabel(CashFlowKind k) => k switch
+    private string KindLabel(CashFlowKind k) => k switch
     {
-        CashFlowKind.Card => "fecha límite de la tarjeta",
-        CashFlowKind.Loan => "cuota del préstamo",
-        _ => "recurrente",
+        CashFlowKind.Card => T["fecha límite de la tarjeta"],
+        CashFlowKind.Loan => T["cuota del préstamo"],
+        _ => T["recurrente"],
     };
 }

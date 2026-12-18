@@ -9,14 +9,14 @@
 @inject TimeProvider Clock
 @inject AppEvents Events
 
-<PageTitle>Metas · Contabot</PageTitle>
+<PageTitle>@T["Metas · Contabot"]</PageTitle>
 
 <div class="ph">
-    <h1>Metas de ahorro</h1>
+    <h1>@T["Metas de ahorro"]</h1>
     <div class="tools">
         @if (Session.CanWrite)
         {
-            <button class="btn" type="button" @onclick="() => OpenDialog(null)"><Ico Name="plus" Size="16" /> Nueva meta</button>
+            <button class="btn" type="button" @onclick="() => OpenDialog(null)"><Ico Name="plus" Size="16" /> @T["Nueva meta"]</button>
         }
     </div>
 </div>
@@ -30,10 +30,10 @@
 else if (_goals.Count == 0)
 {
     <div class="empty edge">
-        Aún no hay metas. Pon un monto, una fecha y una cuenta de ahorro, y verás cuánto apartar cada mes para llegar.
+        @T["Aún no hay metas. Pon un monto, una fecha y una cuenta de ahorro, y verás cuánto apartar cada mes para llegar."]
         @if (Session.CanWrite)
         {
-            <div><button class="btn" type="button" @onclick="() => OpenDialog(null)"><Ico Name="plus" Size="16" /> Crear la primera</button></div>
+            <div><button class="btn" type="button" @onclick="() => OpenDialog(null)"><Ico Name="plus" Size="16" /> @T["Crear la primera"]</button></div>
         }
     </div>
 }
@@ -50,9 +50,9 @@ else
                 </header>
                 <div class="amts">
                     <span class="mono big">@Fmt.Money(goal.Saved, goal.Currency)</span>
-                    <span class="sub">de <span class="mono">@Fmt.Money(goal.Target, goal.Currency)</span></span>
+                    <span class="sub">@T.Html("de <span class=\"mono\">{0}</span>", Fmt.Money(goal.Target, goal.Currency))</span>
                 </div>
-                <span class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@goal.Percent" aria-label="Avance de @goal.Name">
+                <span class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@goal.Percent" aria-label="@T.F("Avance de {0}", goal.Name)">
                     <i style="width:@goal.Percent.ToString(System.Globalization.CultureInfo.InvariantCulture)%"></i>
                 </span>
                 <p class="status">@Status(goal)</p>
@@ -61,10 +61,10 @@ else
                     {
                         @if (!goal.IsLinked)
                         {
-                            <button class="btn btn-sm" type="button" @onclick="() => Contribute(goal)">Aportar / retirar</button>
+                            <button class="btn btn-sm" type="button" @onclick="() => Contribute(goal)">@T["Aportar / retirar"]</button>
                         }
-                        <button class="btn btn-sm text" type="button" @onclick="() => OpenDialog(goal)">Editar</button>
-                        <button class="btn btn-sm text danger" type="button" @onclick="() => Remove(goal)">Quitar</button>
+                        <button class="btn btn-sm text" type="button" @onclick="() => OpenDialog(goal)">@T["Editar"]</button>
+                        <button class="btn btn-sm text danger" type="button" @onclick="() => Remove(goal)">@T["Quitar"]</button>
                     }
                 </footer>
             </article>
@@ -88,25 +88,25 @@ else
     private string Status(GoalDto g)
     {
         var es = System.Globalization.CultureInfo.CurrentCulture;
-        if (g.IsComplete) return "¡Meta cumplida!";
-        var parts = new List<string> { $"Faltan {Fmt.Money(g.Remaining, g.Currency)}" };
+        if (g.IsComplete) return T["¡Meta cumplida!"];
+        var parts = new List<string> { T.F("Faltan {0}", Fmt.Money(g.Remaining, g.Currency)) };
         if (g.TargetDate is { } date)
         {
-            if (g.IsLate) parts.Add($"la fecha ({date.ToString("d MMM yyyy", es)}) ya pasó");
+            if (g.IsLate) parts.Add(T.F("la fecha ({0}) ya pasó", date.ToString("d MMM yyyy", es)));
             else
             {
-                parts.Add($"para el {date.ToString("d MMM yyyy", es)}");
-                if (g.MonthlyNeeded is { } m) parts.Add($"aparta {Fmt.Money(m, g.Currency)} al mes durante {g.MonthsLeft} {(g.MonthsLeft == 1 ? "mes" : "meses")}");
+                parts.Add(T.F("para el {0}", date.ToString("d MMM yyyy", es)));
+                if (g.MonthlyNeeded is { } m) parts.Add((g.MonthsLeft == 1 ? T.F("aparta {0} al mes durante {1} mes", Fmt.Money(m, g.Currency), g.MonthsLeft) : T.F("aparta {0} al mes durante {1} meses", Fmt.Money(m, g.Currency), g.MonthsLeft)));
             }
         }
-        if (g.AccountName is { } account) parts.Add($"medida con «{account}»");
+        if (g.AccountName is { } account) parts.Add(T.F("medida con «{0}»", account));
         return string.Join(" · ", parts);
     }
 
     private async Task OpenDialog(GoalDto? goal)
     {
         var parameters = new DialogParameters<GoalDialog> { { x => x.Goal, goal } };
-        var dialog = await DialogService.ShowAsync<GoalDialog>(goal is null ? "Nueva meta" : "Editar meta", parameters,
+        var dialog = await DialogService.ShowAsync<GoalDialog>(goal is null ? T["Nueva meta"] : T["Editar meta"], parameters,
             new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
         if (await dialog.Result is { Canceled: false }) Events.NotifyDataChanged();
     }
@@ -114,15 +114,15 @@ else
     private async Task Contribute(GoalDto goal)
     {
         var parameters = new DialogParameters<GoalContributeDialog> { { x => x.Goal, goal } };
-        var dialog = await DialogService.ShowAsync<GoalContributeDialog>("Aportar a la meta", parameters,
+        var dialog = await DialogService.ShowAsync<GoalContributeDialog>(T["Aportar a la meta"], parameters,
             new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
         if (await dialog.Result is { Canceled: false }) Events.NotifyDataChanged();
     }
 
     private async Task Remove(GoalDto goal)
     {
-        var confirmed = await DialogService.ShowMessageBoxAsync("Quitar meta",
-            $"¿Quitar la meta «{goal.Name}»? Tu dinero y tus cuentas no se tocan.", yesText: "Quitar", cancelText: "Cancelar");
+        var confirmed = await DialogService.ShowMessageBoxAsync(T["Quitar meta"],
+            T.F("¿Quitar la meta «{0}»? Tu dinero y tus cuentas no se tocan.", goal.Name), yesText: T["Quitar"], cancelText: T["Cancelar"]);
         if (confirmed != true) return;
 
         var result = await Delete.HandleAsync(new DeleteGoalCommand(goal.Id));
