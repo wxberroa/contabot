@@ -18,6 +18,36 @@ public class NotificationSenderTests
     private static INotificationSender Sender() =>
         new ServiceCollection().AddInfrastructure("Host=unused").BuildServiceProvider().GetRequiredService<INotificationSender>();
 
+    private sealed class FakePush : IAppPush
+    {
+        public NotificationMessage? Published;
+        public Task<SendOutcome> PublishAsync(NotificationMessage message, CancellationToken ct = default)
+        {
+            Published = message;
+            return Task.FromResult(SendOutcome.Ok);
+        }
+    }
+
+    [Fact]
+    public async Task El_canal_de_la_app_entrega_el_aviso_con_su_ruta_al_puente_en_tiempo_real()
+    {
+        var push = new FakePush();
+        var services = new ServiceCollection().AddInfrastructure("Host=unused").AddSingleton<IAppPush>(push).BuildServiceProvider();
+
+        var outcome = await services.GetRequiredService<INotificationSender>()
+            .SendAsync(ChannelKind.App, new Dictionary<string, string>(), new NotificationMessage("T", "B", "budgets"));
+
+        Assert.True(outcome.Succeeded);
+        Assert.Equal("budgets", push.Published?.Route);
+    }
+
+    [Fact]
+    public async Task Sin_puente_en_tiempo_real_el_canal_de_la_app_falla_con_un_motivo()
+    {
+        var outcome = await Sender().SendAsync(ChannelKind.App, new Dictionary<string, string>(), Message);
+        Assert.False(outcome.Succeeded);
+    }
+
     private static int FreePort()
     {
         using var probe = new TcpListener(IPAddress.Loopback, 0);

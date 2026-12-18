@@ -95,6 +95,10 @@
                 <input id="c-chat" class="in" type="text" maxlength="60" placeholder="123456789" @bind="V[ChannelSettingKeys.ChatId]" @bind:event="oninput" />
             </div>
         }
+        else if (_kind == ChannelKind.App)
+        {
+            <p class="hint">Los avisos llegan a la app de Android por una conexión en tiempo real con este servidor (SignalR), sin pasar por Google. Activa «Avisos en tiempo real» en los Ajustes de la app. Si el móvil está sin conexión, el aviso espera hasta 24 horas.</p>
+        }
         else
         {
             <p class="hint">Contabot hace un <b>POST</b> con JSON (<code>title</code>, <code>message</code>, <code>text</code>, <code>sentAt</code>) a esta URL: n8n, Home Assistant, Make, Discord… Con un secreto, cada envío lleva la cabecera <code>X-Contabot-Signature: sha256=…</code> (HMAC-SHA256 del cuerpo) para que el receptor compruebe que viene de aquí.</p>
@@ -148,6 +152,7 @@
     {
         ChannelKind.Telegram => "Telegram del hogar",
         ChannelKind.Webhook => "Home Assistant",
+        ChannelKind.App => "Móvil",
         _ => "Correo",
     };
 

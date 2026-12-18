@@ -6,7 +6,15 @@ using Microsoft.Extensions.Logging;
 namespace Contabot.Application.Notifications;
 
 /// <summary>Un aviso para las personas del hogar. El texto es plano; cada canal lo adapta a su formato.</summary>
-public sealed record NotificationMessage(string Title, string Body);
+/// <param name="Route">Dónde lleva el aviso dentro de la app («budgets», «upcoming», «account/{id}»…). Los demás canales lo ignoran.</param>
+public sealed record NotificationMessage(string Title, string Body, string? Route = null);
+
+/// <summary>Entrega en tiempo real a las apps móviles conectadas (lo implementa quien hospeda la conexión).</summary>
+public interface IAppPush
+{
+    /// <summary>Envía el aviso a los móviles conectados y lo guarda un tiempo para quien se conecte después.</summary>
+    Task<SendOutcome> PublishAsync(NotificationMessage message, CancellationToken ct = default);
+}
 
 public sealed record SendOutcome(bool Succeeded, string? Error = null)
 {

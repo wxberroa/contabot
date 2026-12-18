@@ -136,7 +136,7 @@ internal sealed class SendPaymentRemindersHandler(
         }
 
         var title = reminders.Any(r => r.DaysBefore == 0) ? "Contabot: tienes pagos hoy" : "Contabot: próximos pagos";
-        return new NotificationMessage(title, body.ToString().TrimEnd());
+        return new NotificationMessage(title, body.ToString().TrimEnd(), "upcoming");
     }
 
     private static string Heading(int days, DateOnly date) => days switch
@@ -201,7 +201,7 @@ internal sealed class SendBudgetAlertsHandler(
         }
         var title = alerts.Any(a => a.Percent >= PaymentReminderRules.BudgetLimitPercent)
             ? "Contabot: presupuesto alcanzado" : "Contabot: presupuesto casi agotado";
-        return new NotificationMessage(title, body.ToString().TrimEnd());
+        return new NotificationMessage(title, body.ToString().TrimEnd(), "budgets");
     }
 }
 
@@ -256,7 +256,7 @@ internal sealed class SendWeeklySummaryHandler(
                 .Select(b => $"{b.Category} {Math.Round(b.Spent * 100 / b.Limit)} %"));
         if (near.Count > 0) body.AppendLine().AppendLine("PRESUPUESTOS AL LÍMITE: " + string.Join(" · ", near));
 
-        return new NotificationMessage($"Contabot: resumen de la semana ({from.Day}–{to.ToString("d MMM", Text.Spanish)})", body.ToString().TrimEnd());
+        return new NotificationMessage($"Contabot: resumen de la semana ({from.Day}–{to.ToString("d MMM", Text.Spanish)})", body.ToString().TrimEnd(), "home");
     }
 
     private async Task AppendCurrencyAsync(StringBuilder body, string currency, DateOnly today, CancellationToken ct)

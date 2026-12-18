@@ -11,6 +11,7 @@ public static class NotificationLabels
         ChannelKind.SmtpRelay => "Correo (SMTP relay)",
         ChannelKind.Telegram => "Telegram",
         ChannelKind.Webhook => "Webhook",
+        ChannelKind.App => "App Android",
         _ => kind.ToString(),
     };
 

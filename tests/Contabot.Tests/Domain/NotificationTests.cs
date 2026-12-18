@@ -14,6 +14,13 @@ public class NotificationChannelTests
     };
 
     [Fact]
+    public void El_canal_de_la_app_no_lleva_ajustes_y_descarta_los_que_lleguen()
+    {
+        var channel = NotificationChannel.Create(ChannelKind.App, "Móvil", new Dictionary<string, string> { [K.Url] = "https://x.example" });
+        Assert.Empty(channel.Settings);
+    }
+
+    [Fact]
     public void Un_smtp_valido_se_crea_y_separa_los_destinatarios()
     {
         var channel = NotificationChannel.Create(ChannelKind.Smtp, "  Correo  ", Smtp());
