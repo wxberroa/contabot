@@ -76,6 +76,7 @@ A native app (Jetpack Compose, no WebView) that follows the same visual language
 ### Accounts and debts
 
 - **Accounts separated by nature**: *what you have* (checking, savings, cash, investment) and *what you owe* (credit card, loan, mortgage).
+- **Credit card statement**: for each card, the balance at the last cut, what you have paid since, the **amount to pay for the cycle** and the due date (flagged when overdue). Spending after the cut belongs to the next cycle.
 - **Credit cards** keep the **statement day** and the **grace days** your bank gives you (issuers set their own payment deadline), and Contabot computes each month's due date (“statement on the 15th · pay before 04/01”). Only the **last 4 digits** are ever stored, never the full number.
 - **Loans** with monthly payment, term and rate, and a “% paid” progress bar.
 - **Opening balance with a date**: every account records when and with how much it starts; earlier movements are rejected and the history of a filtered account ends with an “Opening balance” line.
@@ -87,8 +88,9 @@ A native app (Jetpack Compose, no WebView) that follows the same visual language
 
 - **Expense, income and transfer**, with quick capture (press <kbd>N</kbd>), payees created on first use, categories, filters and search.
 - **Receipts**: attach a photo or PDF to an expense (up to 5, 10 MB each; on a phone “Take a photo” opens the camera). The type is checked by the file's content, not its extension.
-- **Recurring transactions** (rent, subscriptions, salary…): weekly, monthly or yearly, with an optional end date. A background job creates them on the due day and catches up on missed ones.
-- **CSV import** with a preview: understands the **Firefly III** export (accounts, payees and categories are created as needed) and generic bank/spreadsheet CSVs. All-or-nothing and **idempotent** (re-importing skips what already exists). Up to 5 MB / 20,000 rows.
+- **Recurring transactions** (rent, subscriptions, salary…): weekly, monthly or yearly, with an optional end date. A background job creates them on the due day and catches up on missed ones. Contabot also **detects recurring payments you never registered** (same payee, similar amount, regular interval) and offers to turn them into recurring items; the dashboard shows **upcoming payments** and how much in fixed expenses is left this month.
+- **Category rules**: “if the description contains X, use category Y” (accent- and case-insensitive, longest pattern wins), applied on import and on demand to uncategorised transactions.
+- **CSV and OFX import** with a preview: OFX/QFX bank statements (SGML or XML) and CSV. Category rules are applied to new rows. CSV understands the **Firefly III** export (accounts, payees and categories are created as needed) and generic bank/spreadsheet CSVs. All-or-nothing and **idempotent** (re-importing skips what already exists). Up to 5 MB / 20,000 rows.
 
 ### Budgets, statistics and alerts
 
@@ -105,7 +107,7 @@ A native app (Jetpack Compose, no WebView) that follows the same visual language
 
 The app connects to **your** server — there is no fixed backend, like Home Assistant. It does two jobs:
 
-1. **A full client**: Home, Accounts, Transactions and Statistics, with create/edit/delete of transactions, light/dark/system theme and its own settings screen. Every screen respects the permissions of the device token; if one is missing it says “No permission” instead of failing.
+1. **A full client** (with optional **local alerts** for budgets at 80 %/100 % and upcoming payments, off by default): Home, Accounts, Transactions and Statistics, with create/edit/delete of transactions, light/dark/system theme and its own settings screen. Every screen respects the permissions of the device token; if one is missing it says “No permission” instead of failing.
 2. **A payment reader**: a notification listener that reads **only the apps you choose** (Google Wallet by default), understands the notice (amount, merchant, last 4 digits of the card, refunds) and sends it to `POST /api/v1/ingest`. Anything it does not understand is *not* guessed: it lands in “Unparsed” or “Review” with the reason.
 
 **Offline-safe.** If the phone cannot reach the server, the payment waits in a persistent queue on the device (it survives reboots and process kills) and is re-sent on first contact: when the network returns, when you open the app, with every new notice and, as a safety net, every 15 minutes. A resent notice never duplicates the payment (idempotency key).
@@ -183,6 +185,8 @@ curl -H "Authorization: Bearer ctb_…" http://localhost:8080/api/v1/accounts
 | `DELETE /api/v1/transactions/{id}` | `transactions:delete` | Delete a transaction (cannot be undone) |
 | `POST /api/v1/ingest` | `transactions:write` | Payment detected on the phone: amount + merchant + (`cardLast4` or `accountId`). **Requires `Idempotency-Key`** |
 | `GET /api/v1/summary` | `summary:read` | Month summary (`month=YYYY-MM`, `currency`): assets, debts, net worth, income, expenses, spending by category |
+| `GET /api/v1/budgets` | `summary:read` | Budgets of the month with spent, remaining and percentage (`month`, `currency`) |
+| `GET /api/v1/upcoming` | `summary:read` | Upcoming payments (`days`) and fixed expenses left this month |
 | `GET /api/v1/stats` | `stats:read` | Statistics (`months` 1–24, `currency`, `microThreshold`): income, expenses, savings, net worth, categories and micro-spending |
 
 Full OpenAPI documentation is served at `/api/openapi.json` (signed in).
