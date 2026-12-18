@@ -96,7 +96,7 @@ A native app (Jetpack Compose, no WebView) that follows the same visual language
 
 - **Budgets**: a monthly limit per category and currency, with progress, “over by / left” and previous months.
 - **Statistics** for 3, 6 or 12 months: average savings, savings rate, change versus the previous period, income vs. expenses, net savings per month, net worth, category breakdown with sparklines, plain-language readings (“What your numbers say”) and a **micro-spending** section (“ant spending”) with automatic or custom threshold, yearly projection, repeat-merchant ranking and day-of-week distribution. Charts are pure SVG, with no charting library.
-- **Notifications** (admins): e-mail (SMTP, or a trusted relay), Telegram and signed webhooks (HMAC-SHA256). Each alert has its own switch: payment reminders for recurring items, **card due dates** (5, 3, 1 days before and the same day), **budgets** at 80 % and 100 %, and a **weekly summary**. Secrets are stored encrypted.
+- **Notifications** (admins): e-mail (SMTP, or a trusted relay), Telegram, signed webhooks (HMAC-SHA256) and an **Android app channel** that pushes alerts to your phone in real time over SignalR (no Google services). Each alert has its own switch: payment reminders for recurring items, **card due dates** (5, 3, 1 days before and the same day), **budgets** at 80 % and 100 %, and a **weekly summary**. Secrets are stored encrypted.
 
 ### Integrations
 
@@ -109,6 +109,8 @@ The app connects to **your** server — there is no fixed backend, like Home Ass
 
 1. **A full client** (with optional **local alerts** for budgets at 80 %/100 % and upcoming payments, off by default): Home, Accounts, Transactions and Statistics, with create/edit/delete of transactions, light/dark/system theme and its own settings screen. Every screen respects the permissions of the device token; if one is missing it says “No permission” instead of failing.
 2. **A payment reader**: a notification listener that reads **only the apps you choose** (Google Wallet by default), understands the notice (amount, merchant, last 4 digits of the card, refunds) and sends it to `POST /api/v1/ingest`. Anything it does not understand is *not* guessed: it lands in “Unparsed” or “Review” with the reason.
+
+**Real-time alerts, no Google.** Turn on *Settings → Real time* and the app keeps a SignalR connection to *your* server (a discreet foreground-service notice, as Android requires). Create an *Android app* channel in the web's Notifications and every alert arrives instantly, with a **Snooze 1 h** button and a tap that opens the right screen; whatever was sent while the phone was offline is replayed on reconnect (the server keeps 24 h). A payment read from Wallet also raises a *Payment recorded* notice with a **Categorize** shortcut.
 
 **Offline-safe.** If the phone cannot reach the server, the payment waits in a persistent queue on the device (it survives reboots and process kills) and is re-sent on first contact: when the network returns, when you open the app, with every new notice and, as a safety net, every 15 minutes. A resent notice never duplicates the payment (idempotency key).
 

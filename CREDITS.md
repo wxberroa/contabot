@@ -50,6 +50,13 @@ Las licencias se comprobaron en los metadatos oficiales de cada paquete (NuGet) 
 | Kotlin Compose compiler plugin | 2.2.0 | Apache-2.0 | <https://kotlinlang.org/> · JetBrains |
 | ZXing Android Embedded | 4.3.0 | Apache-2.0 | <https://github.com/journeyapps/zxing-android-embedded> · JourneyApps (escáner de QR) |
 | ZXing core (transitiva) | 3.4.1 | Apache-2.0 | <https://github.com/zxing/zxing> · ZXing authors |
+| SignalR Java client (`com.microsoft.signalr:signalr`) | 10.0.0 | MIT | <https://github.com/dotnet/aspnetcore> · Microsoft (avisos en tiempo real desde tu servidor, sin servicios de terceros) |
+| OkHttp (transitiva de SignalR) | 4.12.0 | Apache-2.0 | <https://square.github.io/okhttp/> · Square |
+| Okio (transitiva) | 3.6.0 | Apache-2.0 | <https://square.github.io/okio/> · Square |
+| RxJava 3 (transitiva de SignalR) | 3.0.11 | Apache-2.0 | <https://github.com/ReactiveX/RxJava> · RxJava contributors |
+| Reactive Streams (transitiva) | 1.0.3 | MIT-0 | <https://www.reactive-streams.org/> |
+| Gson (transitiva de SignalR) | 2.8.9 | Apache-2.0 | <https://github.com/google/gson> · Google |
+| SLF4J API (transitiva de SignalR) | 1.7.25 | MIT | <https://www.slf4j.org/> |
 | JUnit (solo pruebas) | 4.13.2 | EPL-1.0 | <https://junit.org/junit4/> |
 
 La app no usa servicios de Google Play ni de terceros: solo habla con el servidor que el usuario indica.

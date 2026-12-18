@@ -45,6 +45,7 @@ import app.contabot.android.AppViewModel
 import app.contabot.android.PaymentQueue
 import app.contabot.android.PaymentState
 import app.contabot.android.QueuedPayment
+import app.contabot.android.Route
 import app.contabot.android.data.Tx
 import app.contabot.android.ui.screens.AccountDetailScreen
 import app.contabot.android.ui.screens.AccountsScreen
@@ -96,6 +97,18 @@ private fun Shell(vm: AppViewModel) {
     var overlay by remember { mutableStateOf<Overlay?>(null) }
     var editor by remember { mutableStateOf<Editor?>(null) }
     val payments = remember { mutableStateListOf<QueuedPayment>() }
+
+    // Un aviso tocado lleva a su pantalla. Los movimientos se buscan entre los cargados (se recargan al llegar).
+    val route = vm.pendingRoute
+    val txs = vm.transactions.data
+    LaunchedEffect(route, txs) {
+        when (route) {
+            null -> {}
+            Route.Home -> { tab = Tab.Home; overlay = null; vm.routeHandled() }
+            is Route.Account -> { overlay = Overlay.Account(route.id); vm.routeHandled() }
+            is Route.Transaction -> txs?.firstOrNull { it.id == route.id }?.let { tab = Tab.Transactions; overlay = null; editor = Editor.Edit(it); vm.routeHandled() }
+        }
+    }
 
     // Datos al entrar y al volver a la app.
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { vm.refresh(force = false); onPauseOrDispose { } }

@@ -35,6 +35,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     val store = SecureStore(app)
 
+    /** Destino pedido desde una notificación; la pantalla principal lo consume y lo deja en null. */
+    var pendingRoute by mutableStateOf<Route?>(null); private set
+    fun openRoute(route: Route) { pendingRoute = route; if (route is Route.Transaction) refresh(force = true) }
+    fun routeHandled() { pendingRoute = null }
+
     var connected by mutableStateOf(store.isConnected); private set
     var token by mutableStateOf<TokenInfo?>(null); private set
     /** El servidor dijo 401: el token ya no vale y hay que vincular otra vez. */

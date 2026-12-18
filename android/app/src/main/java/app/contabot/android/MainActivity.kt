@@ -26,17 +26,26 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         handleLink(intent)
+        handleRoute(intent)
         setContent { ContabotApp(vm, linkServer, linkToken) }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleLink(intent)
+        handleRoute(intent)
     }
 
     override fun onResume() {
         super.onResume()
-        if (vm.connected) { SyncWorker.enqueue(this); SyncWorker.schedulePeriodic(this); AlertsWorker.sync(this, vm.store.alertsEnabled && AlertsWorker.canNotify(this)) }
+        if (vm.connected) { SyncWorker.enqueue(this); SyncWorker.schedulePeriodic(this); AlertsWorker.sync(this, vm.store.alertsEnabled && AlertsWorker.canNotify(this)); LiveService.sync(this, vm.store.liveEnabled) }
+    }
+
+    /** Un aviso tocado trae a dónde ir (p. ej. «tx/…» o «account/…»). */
+    private fun handleRoute(intent: Intent?) {
+        val raw = intent?.getStringExtra(Notices.EXTRA_ROUTE) ?: return
+        intent.removeExtra(Notices.EXTRA_ROUTE)
+        vm.openRoute(Route.parse(raw))
     }
 
     private fun handleLink(intent: Intent?) {
