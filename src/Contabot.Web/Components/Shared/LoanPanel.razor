@@ -82,16 +82,16 @@
             {
                 var rows = (_showOriginal ? _original! : (_withExtra is { PaysOff: true } && _extra > 0 ? _withExtra : _remaining)).Rows;
                 <div class="amort" role="table" aria-label="Tabla de amortización">
-                    <div class="ar th" role="row"><span role="columnheader">#</span><span role="columnheader">Fecha</span><span class="r" role="columnheader">Cuota</span><span class="r" role="columnheader">Interés</span><span class="r" role="columnheader">Capital</span><span class="r" role="columnheader">Saldo</span></div>
+                    <div class="ar hd" role="row"><span role="columnheader">#</span><span role="columnheader">Fecha</span><span class="r c-fee" role="columnheader">Cuota</span><span class="r" role="columnheader">Interés</span><span class="r" role="columnheader">Capital</span><span class="r" role="columnheader">Saldo</span></div>
                     @foreach (var r in rows)
                     {
-                        <div class="ar td @(r.Date <= Today ? "past" : null)" role="row">
+                        <div class="ar rw @(r.Date <= Today ? "past" : null)" role="row">
                             <span class="mono" role="cell">@r.Number</span>
                             <span role="cell">@r.Date.ToString("d MMM yy", es)</span>
-                            <span class="r mono" role="cell">@r.Payment.ToString("N2", es)</span>
-                            <span class="r mono" role="cell">@r.Interest.ToString("N2", es)</span>
-                            <span class="r mono" role="cell">@r.Principal.ToString("N2", es)</span>
-                            <span class="r mono" role="cell">@r.Balance.ToString("N2", es)</span>
+                            <span class="r mono c-fee" role="cell">@Fmt.Num(r.Payment, A.Currency)</span>
+                            <span class="r mono" role="cell">@Fmt.Num(r.Interest, A.Currency)</span>
+                            <span class="r mono" role="cell">@Fmt.Num(r.Principal, A.Currency)</span>
+                            <span class="r mono" role="cell">@Fmt.Num(r.Balance, A.Currency)</span>
                         </div>
                     }
                 </div>

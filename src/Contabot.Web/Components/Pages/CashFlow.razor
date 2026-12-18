@@ -113,10 +113,10 @@ else
     {
         _flow = await Queries.GetAsync(Today, _days, _currency);
         _currency = _flow.Currency;
-        // Etiquetas escasas (unas seis): el resto va solo en el tooltip.
-        var step = Math.Max(1, _flow.Days.Count / 6);
+        // Etiquetas escasas (unas cinco, sin pegarse al borde): el resto va solo en el tooltip.
+        var step = Math.Max(1, (_flow.Days.Count - 1) / 4);
         var es = System.Globalization.CultureInfo.GetCultureInfo("es-ES");
-        _labels = _flow.Days.Select((d, i) => i % step == 0 || i == _flow.Days.Count - 1 ? d.Date.ToString("d MMM", es) : string.Empty).ToList();
+        _labels = _flow.Days.Select((d, i) => i % step == 0 ? d.Date.ToString("d MMM", es) : string.Empty).ToList();
         _longs = _flow.Days.Select(d => d.Date.ToString("dddd d MMM yyyy", es)).ToList();
     }
 
