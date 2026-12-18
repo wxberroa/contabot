@@ -55,6 +55,15 @@ public static class ApiEndpoints
             .RequireAuthorization(ApiAuth.AnyTokenPolicy)
             .WithSummary("El nombre del token usado y sus permisos actuales.");
 
+        // Para que la app avise de versiones nuevas sin hablar con nadie más que con tu servidor.
+        api.MapGet("/updates", (Contabot.Application.Updates.IUpdateChecker updates) =>
+            {
+                var u = updates.Current;
+                return new ApiUpdates(u.Current, u.LatestServer, u.LatestApp, u.ReleaseUrl, u.ApkUrl);
+            })
+            .RequireAuthorization(ApiAuth.AnyTokenPolicy)
+            .WithSummary("Versión instalada del servidor y últimas publicadas (servidor y APK de Android). Vacías si la comprobación está desactivada o aún no se hizo.");
+
         api.MapGet("/categories", async (IFinanceQueries queries, CancellationToken ct) =>
                 (await queries.GetCategoriesAsync(ct)).Select(ApiCategory.From))
             .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.CategoriesRead))

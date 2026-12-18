@@ -121,6 +121,15 @@ builder.Services.AddSingleton<Contabot.Web.Api.AppPush>();
 builder.Services.AddSingleton<Contabot.Application.Notifications.IAppPush>(sp => sp.GetRequiredService<Contabot.Web.Api.AppPush>());
 builder.Services.AddHostedService<RecurringWorker>();
 builder.Services.AddHostedService<PaymentReminderWorker>();
+builder.Services.AddHttpClient(UpdateChecker.ClientName, c =>
+{
+    c.Timeout = TimeSpan.FromSeconds(15);
+    c.DefaultRequestHeaders.UserAgent.ParseAdd("Contabot");   // genérico: no identifica la instalación
+    c.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+});
+builder.Services.AddSingleton<UpdateChecker>();
+builder.Services.AddSingleton<Contabot.Application.Updates.IUpdateChecker>(sp => sp.GetRequiredService<UpdateChecker>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<UpdateChecker>());
 
 var app = builder.Build();
 

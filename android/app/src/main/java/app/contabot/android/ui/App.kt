@@ -121,7 +121,8 @@ private fun Shell(vm: AppViewModel) {
         queue.onChange = { android.os.Handler(android.os.Looper.getMainLooper()).post { load() } }
         onDispose { queue.onChange = null }
     }
-    val attention = !listenerEnabled(context) || payments.any { it.state == PaymentState.REVIEW }
+    val installedVersion = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() }
+    val attention = !listenerEnabled(context) || payments.any { it.state == PaymentState.REVIEW } || vm.update?.newerThan(installedVersion) != null
 
     BackHandler(enabled = overlay != null || tab != Tab.Home) { if (overlay != null) overlay = null else tab = Tab.Home }
 

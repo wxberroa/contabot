@@ -155,3 +155,6 @@ public sealed record ApiUpcoming(DateOnly Start, DateOnly End, IReadOnlyList<Api
         new(o.From, o.To, o.Payments.Select(ApiUpcomingPayment.From).ToList(),
             o.FixedLeftThisMonth.Select(f => new ApiFixedLeft(f.Currency, f.Amount, f.Count)).ToList());
 }
+
+/// <summary>Versiones conocidas: la del servidor y las últimas publicadas. Los campos «latest» son null si no se sabe.</summary>
+public sealed record ApiUpdates(string Current, string? LatestServer, string? LatestApp, string? ReleaseUrl, string? ApkUrl);

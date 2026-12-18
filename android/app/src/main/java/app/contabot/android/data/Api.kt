@@ -41,6 +41,8 @@ class Api(private val server: String, private val token: String) {
             .map { Currency(it.getString("code"), it.optString("name"), it.optString("symbol"), it.optInt("decimals", 2)) }
     }
 
+    fun updates(): Call<AppUpdate> = get("/api/v1/updates") { AppUpdate.from(JSONObject(it)) }
+
     fun accounts(): Call<List<Account>> = get("/api/v1/accounts") { body -> JSONArray(body).objects().map(Account::from) }
 
     fun categories(): Call<List<Category>> = get("/api/v1/categories") { body -> JSONArray(body).objects().map(Category::from) }

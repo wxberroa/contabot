@@ -180,6 +180,7 @@ curl -H "Authorization: Bearer ctb_…" http://localhost:8080/api/v1/accounts
 |---|---|---|
 | `GET /api/v1/server-info` | public | `{"app":"contabot","apiVersion":1}`: lets a client check that an address is a Contabot before sending credentials |
 | `GET /api/v1/token` | any token | Name and current scopes of the calling token (the app uses it to know what to show) |
+| `GET /api/v1/updates` | any token | Installed server version and the latest published ones (server and Android APK), so the app can tell you there is a new version |
 | `GET /api/v1/currencies` | `accounts:read` | Currencies with symbol and decimals |
 | `GET /api/v1/accounts` · `/{id}` | `accounts:read` | Accounts and balances (debts negative) with their terms (limit, statement day, payment…) |
 | `POST /api/v1/accounts` | `accounts:write` | Create an account (`checking`, `savings`, `cash`, `investment`, `creditCard`, `loan`, `mortgage`) |
@@ -233,6 +234,7 @@ Use the **HTTP Request** node and reuse one credential across nodes:
 - **Redirects**: after signing in only local routes are followed (`LocalRedirect`), against open redirects. Sign-out is a POST with an antiforgery token.
 - **Tokens belong to their owner**: each person sees and revokes only their own — not even an administrator can access others' — and the owner comes from the session, not a parameter. A token never exceeds its owner's role, and loses scopes instantly if the owner is demoted; deleting a user deletes their tokens.
 - **Cookies** are `HttpOnly`, `SameSite=Lax`. If you expose the app outside your network, put it behind an **HTTPS** proxy.
+- **Update notices (notify only)**: every 12 hours the server asks the public GitHub releases API whether a newer version exists and shows a notice to administrators (Settings) and, through `/api/v1/updates`, in the Android app — which only ever talks to your server. Nothing about your installation is sent, nothing is installed automatically, and `Updates__Check=false` turns it off.
 - Users and tokens live in an `identity` schema, separate from financial data (a different `DbContext`).
 
 ## Architecture (DDD + layers)

@@ -901,3 +901,11 @@ h1[tabindex="-1"]:focus { outline: none; }
 /* Configuración: título de sección dentro de una pestaña */
 .sec-title { margin: 8px 24px 0; font-size: 14px; font-weight: 600; }
 @media (max-width: 760px) { .sec-title { margin-left: 16px; margin-right: 16px; } }
+
+/* Aviso de versión nueva */
+.note.update { margin: 12px 24px 0; }
+.note.update code { font-size: 12px; }
+.nv, .tb { position: relative; }
+.nv .dot, .tb .dot { position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--pos, #4ade80); }
+.tb .dot { right: calc(50% - 16px); }
+@media (max-width: 760px) { .note.update { margin-left: 16px; margin-right: 16px; } }
