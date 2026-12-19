@@ -47,7 +47,7 @@ public static class MerchantMatch
     }
 }
 
-internal sealed class IngestPaymentHandler(IAccountRepository accounts, ITransactionRepository transactions, ICommandHandler<RecordTransactionCommand, RecordedTransaction> record)
+internal sealed class IngestPaymentHandler(IAccountRepository accounts, ITransactionRepository transactions, IIdempotencyStore idempotency, ICommandHandler<RecordTransactionCommand, RecordedTransaction> record)
     : ICommandHandler<IngestPaymentCommand, RecordedTransaction>
 {
     public async Task<Result<RecordedTransaction>> HandleAsync(IngestPaymentCommand c, CancellationToken ct = default)
@@ -63,7 +63,8 @@ internal sealed class IngestPaymentHandler(IAccountRepository accounts, ITransac
 
         // El mismo pago avisado por dos apps (Wallet y el banco) o ya anotado a mano: mismo importe, cuenta y comercio
         // parecido, con un día de margen. No se registra a ciegas; el cliente puede insistir con AllowDuplicate.
-        if (!c.AllowDuplicate)
+        // Un reintento del mismo aviso (misma clave) no es un duplicado: lo resuelve la idempotencia de RecordTransaction.
+        if (!c.AllowDuplicate && await idempotency.FindAsync(c.Idempotency, ct) is null)
         {
             var existing = await transactions.ListKeysAsync(c.Date.AddDays(-1), c.Date.AddDays(1), ct);
             var accountId = account.Value.Id;

@@ -10,7 +10,7 @@ public sealed record Error(string Code, string Message, string? Template = null,
     /// texto ya formateado y <see cref="Template"/>/<see cref="Args"/> permiten a la interfaz y a la API traducirlo.
     /// </summary>
     private static Error Make(string code, string template, object?[] args) =>
-        new(code, args.Length == 0 ? template : string.Format(System.Globalization.CultureInfo.CurrentCulture, template, args), template, args);
+        new(code, args.Length == 0 ? template : string.Format(System.Globalization.CultureInfo.GetCultureInfo("es-ES"), template, args), template, args);
 
     public static Error Validation(string template, params object?[] args) => Make("validation", template, args);
     public static Error NotFound(string template, params object?[] args) => Make("not_found", template, args);
