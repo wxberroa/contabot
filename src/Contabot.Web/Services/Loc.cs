@@ -92,11 +92,14 @@ public sealed class Loc
 /// <summary>Cookie con el idioma elegido; la lee el middleware de localización en cada petición.</summary>
 public static class LanguageCookie
 {
-    public static void Set(HttpContext http, string code) =>
+    public static void Set(HttpContext http, string code)
+    {
+        var options = new CookieOptions { Expires = DateTimeOffset.UtcNow.AddYears(1), IsEssential = true, SameSite = SameSiteMode.Lax, HttpOnly = true };
+        if (http.Request.IsHttps) options.Secure = true; // por http (red de casa) un navegador descartaría la cookie
         http.Response.Cookies.Append(Microsoft.AspNetCore.Localization.CookieRequestCultureProvider.DefaultCookieName,
             Microsoft.AspNetCore.Localization.CookieRequestCultureProvider.MakeCookieValue(
-                new Microsoft.AspNetCore.Localization.RequestCulture(Languages.Of(code).Culture)),
-            new CookieOptions { Expires = DateTimeOffset.UtcNow.AddYears(1), IsEssential = true, SameSite = SameSiteMode.Lax, HttpOnly = true, Secure = http.Request.IsHttps });
+                new Microsoft.AspNetCore.Localization.RequestCulture(Languages.Of(code).Culture)), options);
+    }
 }
 
 /// <summary>
