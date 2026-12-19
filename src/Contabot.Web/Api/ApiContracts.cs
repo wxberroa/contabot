@@ -128,7 +128,8 @@ public sealed record ApiCurrency(string Code, string Name, string Symbol, int De
 }
 
 /// <summary>Qué token está usando el cliente: su nombre y los permisos que tiene HOY (ya recortados al rol de su dueño).</summary>
-public sealed record ApiTokenInfo(string Name, IReadOnlyList<string> Scopes);
+/// <param name="Language">Idioma elegido por su dueño en el perfil (<c>es</c>, <c>en</c>…), o <c>null</c> si no eligió ninguno: el cliente usa entonces el del dispositivo.</param>
+public sealed record ApiTokenInfo(string Name, IReadOnlyList<string> Scopes, string? Language = null);
 
 /// <param name="Percent">Porcentaje del límite ya gastado (puede pasar de 100).</param>
 public sealed record ApiBudgetLine(Guid CategoryId, string Category, decimal Limit, decimal Spent, decimal Remaining, decimal Percent)

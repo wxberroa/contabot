@@ -1,3 +1,5 @@
+using Contabot.Infrastructure.Identity;
+using Microsoft.AspNetCore.Identity;
 using Contabot.Web.Services;
 using System.Security.Claims;
 using Contabot.Application.Abstractions;
@@ -50,9 +52,15 @@ public static class ApiEndpoints
             .WithSummary("Monedas activas con su símbolo y número de decimales.");
 
         // Cualquier token válido puede preguntar qué permisos tiene: así un cliente adapta su interfaz sin adivinar.
-        api.MapGet("/token", (HttpContext http) => new ApiTokenInfo(
-                http.User.Identity?.Name ?? string.Empty,
-                http.User.FindAll(ApiAuth.ScopeClaim).Select(c => c.Value).Order().ToList()))
+        api.MapGet("/token", async (HttpContext http, UserManager<ApplicationUser> users) =>
+            {
+                var owner = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
+                var language = owner is null ? null : (await users.FindByIdAsync(owner))?.Language;
+                return new ApiTokenInfo(
+                    http.User.Identity?.Name ?? string.Empty,
+                    http.User.FindAll(ApiAuth.ScopeClaim).Select(c => c.Value).Order().ToList(),
+                    Languages.IsSupported(language) ? language : null);
+            })
             .RequireAuthorization(ApiAuth.AnyTokenPolicy)
             .WithSummary("El nombre del token usado y sus permisos actuales.");
 
