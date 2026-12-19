@@ -1,5 +1,6 @@
 package app.contabot.android.ui
 
+import app.contabot.android.i18n.Tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -66,7 +67,7 @@ fun CardVisual(account: Account, modifier: Modifier = Modifier, onClick: (() -> 
         Box(Modifier.matchParentSize().background(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.2f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(1200f, 0f), radius = 620f)))
         Column(Modifier.padding(16.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                T(account.institution ?: "Tarjeta de crédito", Type.bodyStrong.copy(fontWeight = FontWeight(600)), Color.White, Modifier.weight(1f), 1)
+                T(account.institution ?: Tr.t("Tarjeta de crédito"), Type.bodyStrong.copy(fontWeight = FontWeight(600)), Color.White, Modifier.weight(1f), 1)
                 Ico("card", Color.White, 22.dp)
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -100,8 +101,8 @@ fun AccountRow(a: Account, modifier: Modifier = Modifier, onClick: () -> Unit) {
             Spacer(Modifier.width(12.dp))
             Column(horizontalAlignment = Alignment.End) {
                 Money(Fmt.money(a.balance, a.currency), Type.bodyStrong, if (a.balance.signum() < 0) c.neg else c.t1)
-                a.usedPercent?.let { Pill("$it% usado", if (it > 80) Tone.Warn else Tone.Neutral) }
-                if (a.kind in setOf("Loan", "Mortgage") && a.termMonths != null) Pill("${a.termMonths} cuotas")
+                a.usedPercent?.let { Pill(Tr.f("{0}% usado", it), if (it > 80) Tone.Warn else Tone.Neutral) }
+                if (a.kind in setOf("Loan", "Mortgage") && a.termMonths != null) Pill(Tr.f("{0} cuotas", a.termMonths))
             }
         }
         a.usedPercent?.let { Usage(it, Modifier.padding(top = 8.dp)) }

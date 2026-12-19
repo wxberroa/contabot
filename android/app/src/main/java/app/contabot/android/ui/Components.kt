@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
+import app.contabot.android.i18n.Tr
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -47,7 +48,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.material3.Text as MText
 
 private val Ease = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
 
@@ -79,7 +79,7 @@ fun Money(text: String, style: TextStyle = Type.bodyStrong, color: Color = CThem
 /** Etiqueta pequeña en mayúsculas (`.lbl`). */
 @Composable
 fun Lbl(text: String, color: Color = CTheme.c.t3, modifier: Modifier = Modifier) =
-    MText(text.uppercase(), modifier, color = color, style = Type.label, maxLines = 1)
+    MText(Tr.t(text).uppercase(), modifier, color = color, style = Type.label, maxLines = 1)
 
 /** Tarjeta: superficie 1, radio 16 y un hairline interior (la profundidad es solo de bordes). */
 @Composable
@@ -287,3 +287,17 @@ fun Sheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
         },
     ) { content() }
 }
+
+/** Texto de toda la app: pasa por [Tr] para mostrarse en el idioma del teléfono. */
+@Composable
+fun MText(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    style: TextStyle = androidx.compose.material3.LocalTextStyle.current,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: TextOverflow = TextOverflow.Clip,
+    textAlign: androidx.compose.ui.text.style.TextAlign? = null,
+    softWrap: Boolean = true,
+    onTextLayout: ((androidx.compose.ui.text.TextLayoutResult) -> Unit)? = null,
+) = androidx.compose.material3.Text(Tr.t(text), modifier, color = color, style = style, maxLines = maxLines, overflow = overflow, textAlign = textAlign, softWrap = softWrap, onTextLayout = onTextLayout)

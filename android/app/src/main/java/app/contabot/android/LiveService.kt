@@ -1,5 +1,6 @@
 package app.contabot.android
 
+import app.contabot.android.i18n.Tr
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -124,15 +125,15 @@ class LiveService : Service() {
     private fun goForeground() {
         val manager = getSystemService(NotificationManager::class.java)
         if (manager.getNotificationChannel(CHANNEL) == null)
-            manager.createNotificationChannel(NotificationChannel(CHANNEL, "Conexión en tiempo real", NotificationManager.IMPORTANCE_MIN).apply {
-                description = "Aviso fijo y discreto que Android exige mientras Contabot escucha a tu servidor."
+            manager.createNotificationChannel(NotificationChannel(CHANNEL, Tr.t("Conexión en tiempo real"), NotificationManager.IMPORTANCE_MIN).apply {
+                description = Tr.t("Aviso fijo y discreto que Android exige mientras Contabot escucha a tu servidor.")
                 setShowBadge(false)
             })
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_contabot)
-            .setContentTitle("Contabot escucha a tu servidor")
-            .setContentText("Avisos en tiempo real activados")
+            .setContentTitle(Tr.t("Contabot escucha a tu servidor"))
+            .setContentText(Tr.t("Avisos en tiempo real activados"))
             .setPriority(NotificationCompat.PRIORITY_MIN).setOngoing(true).setContentIntent(open)
             .build()
         ServiceCompat.startForeground(

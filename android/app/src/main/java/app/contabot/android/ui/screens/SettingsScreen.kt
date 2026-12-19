@@ -1,5 +1,6 @@
 package app.contabot.android.ui.screens
 
+import app.contabot.android.i18n.Tr
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -117,8 +118,8 @@ fun SettingsScreen(vm: AppViewModel, payments: List<QueuedPayment>, onBack: () -
                         }
                         val missing = nativeScopes.filter { !t.can(it) }
                         if (missing.isNotEmpty()) Notice(
-                            "Este token no tiene: ${missing.joinToString(", ") { scopeLabel(it).lowercase() }}. Esas partes de la app no funcionarán. " +
-                                "Genera un código nuevo en Mi perfil → App móvil y vincula otra vez.", Tone.Neutral,
+                            Tr.f("Este token no tiene: {0}. Esas partes de la app no funcionarán. ", missing.joinToString(", ") { Tr.t(scopeLabel(it)).lowercase() }) +
+                                Tr.t("Genera un código nuevo en Mi perfil → App móvil y vincula otra vez."), Tone.Neutral,
                         )
                     }
                     if (Pairing.isInsecure(server)) Notice("Esta dirección usa http (sin cifrar). Úsala solo en tu red de casa; fuera, publica Contabot con HTTPS.", Tone.Warn)
@@ -204,8 +205,8 @@ fun SettingsScreen(vm: AppViewModel, payments: List<QueuedPayment>, onBack: () -
                 val installed = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() }
                 vm.update?.newerThan(installed)?.let { latest ->
                     Card {
-                        T("Hay una versión nueva de la app: $latest", Type.body, c.t1)
-                        T("Tienes la ${installed ?: "?"}. Descárgala e instálala sobre esta: conserva tus datos.", Type.meta, c.t3)
+                        T(Tr.f("Hay una versión nueva de la app: {0}", latest), Type.body, c.t1)
+                        T(Tr.f("Tienes la {0}. Descárgala e instálala sobre esta: conserva tus datos.", installed ?: "?"), Type.meta, c.t3)
                         val link = vm.update?.apkUrl ?: vm.update?.releaseUrl
                         if (link != null) GhostButton("Descargar", { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) } })
                     }
@@ -213,7 +214,7 @@ fun SettingsScreen(vm: AppViewModel, payments: List<QueuedPayment>, onBack: () -
                 GhostButton("Abrir Contabot en el navegador", { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(server))) } })
                 GhostButton("Cambiar de servidor", { confirmDisconnect = true }, danger = true)
                 val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "" }
-                T("Contabot Android $version · Código abierto", Type.meta, c.t3, Modifier.fillMaxWidth(), align = androidx.compose.ui.text.style.TextAlign.Center)
+                T(Tr.f("Contabot Android {0} · Código abierto", version), Type.meta, c.t3, Modifier.fillMaxWidth(), align = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
     }
@@ -230,8 +231,8 @@ fun SettingsScreen(vm: AppViewModel, payments: List<QueuedPayment>, onBack: () -
         val pending = queue.pending().size
         ConfirmDialog(
             "Cambiar de servidor",
-            "Se olvidará el token de este servidor." + (if (pending > 0) " Los $pending pagos pendientes de enviar se descartarán." else "") +
-                "\n\nPara dejar de usar este dispositivo del todo, revoca también su token en Contabot (Mi perfil → Tokens de API).",
+            Tr.t("Se olvidará el token de este servidor.") + (if (pending > 0) Tr.f(" Los {0} pagos pendientes de enviar se descartarán.", pending) else "") +
+                Tr.t("\n\nPara dejar de usar este dispositivo del todo, revoca también su token en Contabot (Mi perfil → Tokens de API)."),
             "Desconectar", { confirmDisconnect = false; vm.disconnect() },
         ) { confirmDisconnect = false }
     }

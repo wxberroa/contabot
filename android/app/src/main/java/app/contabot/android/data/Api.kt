@@ -1,5 +1,6 @@
 package app.contabot.android.data
 
+import app.contabot.android.i18n.Tr
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -105,6 +106,7 @@ class Api(private val server: String, private val token: String) {
             readTimeout = 20_000
             instanceFollowRedirects = false
             setRequestProperty("Accept", "application/json")
+            setRequestProperty("Accept-Language", Tr.acceptLanguage)
             setRequestProperty("Authorization", "Bearer $token")
             idempotencyKey?.let { setRequestProperty("Idempotency-Key", it) }
             if (json != null) {
@@ -120,7 +122,7 @@ class Api(private val server: String, private val token: String) {
             status == 403 -> Call.Denied("Este dispositivo no tiene permiso para esto. Genera un código de vinculación nuevo con ese permiso.")
             status == 429 -> Call.Failed("Demasiadas peticiones seguidas. Espera un momento.")
             status in 300..399 -> Call.Failed("El servidor redirige a otra dirección. Usa la dirección final (https://).")
-            else -> Call.Failed(problem(conn) ?: "El servidor respondió $status.")
+            else -> Call.Failed(problem(conn) ?: Tr.f("El servidor respondió {0}.", status))
         }
     } catch (e: IOException) {
         Call.Failed("No se pudo conectar con el servidor.", offline = true)

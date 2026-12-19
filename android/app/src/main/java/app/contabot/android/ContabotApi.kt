@@ -1,5 +1,6 @@
 package app.contabot.android
 
+import app.contabot.android.i18n.Tr
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -33,7 +34,7 @@ class ContabotApi(private val server: String, private val token: String? = null)
         val status = conn.responseCode
         when {
             status in 300..399 -> ServerCheck.Failed("La dirección redirige a otra. Prueba con https:// o con la dirección final.")
-            status != 200 -> ServerCheck.Failed("Respondió con el código $status: no parece un Contabot.")
+            status != 200 -> ServerCheck.Failed(Tr.f("Respondió con el código {0}: no parece un Contabot.", status))
             else -> {
                 val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
                 if (json.optString("app") == "contabot") ServerCheck.Ok
@@ -43,7 +44,7 @@ class ContabotApi(private val server: String, private val token: String? = null)
     } catch (e: org.json.JSONException) {
         ServerCheck.Failed("Esa dirección responde, pero no es un Contabot.")
     } catch (e: IOException) {
-        ServerCheck.Failed("No se pudo conectar (${e.message ?: "sin red"}). Revisa la dirección y que el servidor sea accesible desde este teléfono.")
+        ServerCheck.Failed(Tr.f("No se pudo conectar ({0}). Revisa la dirección y que el servidor sea accesible desde este teléfono.", e.message ?: Tr.t("sin red")))
     }
 
     /** Cuentas propias. Sirve también para comprobar que el token funciona. */
@@ -58,7 +59,7 @@ class ContabotApi(private val server: String, private val token: String? = null)
                 })
             }
             401, 403 -> Result.failure(IllegalStateException("El token no es válido o no tiene permiso para leer cuentas."))
-            else -> Result.failure(IllegalStateException("El servidor respondió $status."))
+            else -> Result.failure(IllegalStateException(Tr.f("El servidor respondió {0}.", status)))
         }
     } catch (e: Exception) {
         Result.failure(e)
@@ -90,7 +91,7 @@ class ContabotApi(private val server: String, private val token: String? = null)
             401, 403 -> IngestResult.Unauthorized(problem(conn).second.ifBlank { "El token ya no es válido." })
             400, 404, 409, 422 -> problem(conn).let { (code, msg) -> IngestResult.Rejected(code, msg) }
             429 -> IngestResult.Retry("Demasiadas peticiones; se reintentará.")
-            else -> IngestResult.Retry("El servidor respondió $status.")
+            else -> IngestResult.Retry(Tr.f("El servidor respondió {0}.", status))
         }
     } catch (e: IOException) {
         IngestResult.Retry(e.message ?: "Sin conexión")
@@ -114,6 +115,7 @@ class ContabotApi(private val server: String, private val token: String? = null)
             readTimeout = 15_000
             instanceFollowRedirects = false // un redirect http→https no se sigue solo: evita enviar el token a otro sitio
             setRequestProperty("Accept", "application/json")
+            setRequestProperty("Accept-Language", Tr.acceptLanguage)
             if (auth) setRequestProperty("Authorization", "Bearer $token")
         }
 }

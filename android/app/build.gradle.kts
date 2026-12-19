@@ -43,6 +43,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true }
+    // Las pruebas comprueban los textos en español, el idioma de referencia, vaya como vaya el ordenador que las ejecuta.
+    testOptions { unitTests.all { it.jvmArgs("-Duser.language=es", "-Duser.country=ES") } }
     kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 }
 

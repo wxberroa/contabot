@@ -25,6 +25,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="Contabot"
+        android:localeConfig="@xml/locales_config"
         android:theme="@style/Theme.Contabot"
         android:usesCleartextTraffic="true">
 
