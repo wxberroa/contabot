@@ -70,7 +70,7 @@ public static class Fmt
             t = comma > dot ? t.Replace(".", string.Empty).Replace(',', '.') : t.Replace(",", string.Empty);
         else if (comma >= 0)
             t = t.Replace(',', '.');
-        else if (dot >= 0 && System.Text.RegularExpressions.Regex.IsMatch(t, @"^\d{1,3}(\.\d{3})+$"))
+        else if (dot >= 0 && System.Text.RegularExpressions.Regex.IsMatch(t, @"^\d{1,3}(\.\d{3})+$", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromMilliseconds(250)))
             t = t.Replace(".", string.Empty); // «1.234» se entiende como mil doscientos treinta y cuatro
 
         return decimal.TryParse(t, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value);

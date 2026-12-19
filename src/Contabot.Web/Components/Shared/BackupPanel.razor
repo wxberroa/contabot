@@ -61,7 +61,10 @@
         _error = null; _file = null; _fileName = null;
         try
         {
+            // El respaldo completo (con comprobantes) puede ser grande a propósito: el tope es MaxBytes, no el de 8 MB por defecto.
+#pragma warning disable S5693
             await using var stream = e.File.OpenReadStream(MaxBytes);
+#pragma warning restore S5693
             using var ms = new MemoryStream();
             await stream.CopyToAsync(ms);
             _file = ms.ToArray();

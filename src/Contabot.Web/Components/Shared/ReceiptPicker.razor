@@ -50,7 +50,10 @@
     {
         try
         {
+            // Tope propio de los comprobantes (Receipt.MaxBytes), validado también en el dominio.
+#pragma warning disable S5693
             await using var stream = file.OpenReadStream(Receipt.MaxBytes);
+#pragma warning restore S5693
             using var buffer = new MemoryStream();
             await stream.CopyToAsync(buffer);
             var bytes = buffer.ToArray();
