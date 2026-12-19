@@ -1,5 +1,8 @@
 package app.contabot.android.i18n
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import java.util.Locale
 
 /**
@@ -14,7 +17,10 @@ object Tr {
     /** Para pruebas o ajustes manuales; `null` = el idioma del teléfono. */
     @Volatile var override: String? = null
 
-    val code: String get() = override ?: if (Locale.getDefault().language == "en") "en" else "es"
+    /** Idioma elegido en el perfil de la web (`es`, `en`); `null` = no eligió: se usa el del teléfono. Es estado de Compose para que la pantalla se redibuje al cambiar. */
+    var profile: String? by mutableStateOf(null)
+
+    val code: String get() = override ?: profile?.takeIf { it == "en" || it == "es" } ?: if (Locale.getDefault().language == "en") "en" else "es"
     val isEnglish get() = code == "en"
 
     /** Cultura para fechas y números según el idioma de la app. */

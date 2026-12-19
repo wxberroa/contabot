@@ -1,5 +1,6 @@
 package app.contabot.android
 
+import app.contabot.android.i18n.Tr
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -17,6 +18,8 @@ import javax.crypto.spec.GCMParameterSpec
 class SecureStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("contabot", Context.MODE_PRIVATE)
 
+    init { Tr.profile = prefs.getString(KEY_LANGUAGE, null) }
+
     val server: String? get() = prefs.getString(KEY_SERVER, null)
     val token: String? get() = prefs.getString(KEY_TOKEN, null)?.let { runCatching { decrypt(it) }.getOrNull() }
     val isConnected: Boolean get() = server != null && token != null
@@ -27,7 +30,8 @@ class SecureStore(context: Context) {
 
     /** «Cambiar de servidor»: se olvida todo lo que pertenece al servidor anterior. */
     fun disconnect() {
-        prefs.edit().remove(KEY_SERVER).remove(KEY_TOKEN).remove(KEY_ACCOUNT_ID).remove(KEY_ACCOUNT_NAME).apply()
+        prefs.edit().remove(KEY_SERVER).remove(KEY_TOKEN).remove(KEY_ACCOUNT_ID).remove(KEY_ACCOUNT_NAME).remove(KEY_LANGUAGE).apply()
+        Tr.profile = null
     }
 
     var defaultAccountId: String?
@@ -38,6 +42,11 @@ class SecureStore(context: Context) {
     fun setDefaultAccount(id: String, name: String) {
         prefs.edit().putString(KEY_ACCOUNT_ID, id).putString(KEY_ACCOUNT_NAME, name).apply()
     }
+
+    /** Idioma del perfil en la web, recordado para que también los avisos en segundo plano salgan en él. */
+    var profileLanguage: String?
+        get() = prefs.getString(KEY_LANGUAGE, null)
+        set(value) { prefs.edit().putString(KEY_LANGUAGE, value).apply(); Tr.profile = value }
 
     /** Apariencia: "system" (por defecto), "dark" o "light". */
     var themeMode: String
@@ -107,6 +116,7 @@ class SecureStore(context: Context) {
         private const val KEY_ACCOUNT_ID = "default_account_id"
         private const val KEY_ACCOUNT_NAME = "default_account_name"
         private const val KEY_PACKAGES = "watched_packages"
+        private const val KEY_LANGUAGE = "profile_language"
         private const val KEY_THEME = "theme_mode"
         private const val KEY_ALERTS = "alerts_enabled"
         private const val KEY_LIVE = "live_enabled"
