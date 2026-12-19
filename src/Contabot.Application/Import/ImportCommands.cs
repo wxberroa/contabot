@@ -71,7 +71,7 @@ internal sealed class ImportTransactionsHandler(
             var movements = parsed.Rows.Where(r => r.Kind != ImportKind.Opening).ToList();
             if (movements.Count == 0)
                 return Error.Validation(parsed.Errors.Count > 0
-                    ? $"No hay movimientos que importar. {parsed.Errors[0].Message}"
+                    ? Tr.T("No hay movimientos que importar. {0}", parsed.Errors[0].Message)
                     : "No hay movimientos que importar.");
 
             var errors = parsed.Errors.ToList();
@@ -110,7 +110,7 @@ internal sealed class ImportTransactionsHandler(
                     var mine = await OwnAsync(row.Own, row.OwnKind, row.Currency);
                     if (row.Currency is { } rc && Currency.Of(rc) != mine.Currency)
                     {
-                        errors.Add(new(row.Line, $"«{mine.Name}» es una cuenta en {mine.Currency} y el movimiento está en {rc}."));
+                        errors.Add(new(row.Line, Tr.T("«{0}» es una cuenta en {1} y el movimiento está en {2}.", mine.Name, mine.Currency, rc)));
                         continue;
                     }
 

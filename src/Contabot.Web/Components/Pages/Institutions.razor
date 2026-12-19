@@ -8,18 +8,17 @@
 @inject ISnackbar Snackbar
 @inject AppEvents Events
 
-<PageTitle>Entidades · Contabot</PageTitle>
+<PageTitle>@T["Entidades · Contabot"]</PageTitle>
 
 <div class="ph">
-    <h1>Entidades</h1>
+    <h1>@T["Entidades"]</h1>
     <div class="tools">
-        <a class="btn text" href="cuentas">Cuentas</a>
-        <button class="btn" type="button" @onclick="() => OpenDialog(null)"><Ico Name="plus" Size="16" /> Nueva entidad</button>
+        <a class="btn text" href="cuentas">@T["Cuentas"]</a>
+        <button class="btn" type="button" @onclick="() => OpenDialog(null)"><Ico Name="plus" Size="16" /> @T["Nueva entidad"]</button>
     </div>
 </div>
 <p class="intro">
-    Bancos, emisores de tarjetas y financieras. Asígnalas a tus cuentas, tarjetas y préstamos desde
-    <a class="link" href="cuentas">Cuentas</a>, o créalas directamente al abrir una cuenta.
+    @T.Html("Bancos, emisores de tarjetas y financieras. Asígnalas a tus cuentas, tarjetas y préstamos desde <a class=\"link\" href=\"cuentas\">Cuentas</a>, o créalas directamente al abrir una cuenta.")
 </p>
 
 @if (_items is null)
@@ -29,14 +28,14 @@
 else if (_items.Count == 0)
 {
     <div class="empty edge">
-        Todavía no hay entidades.
-        <div><button class="btn" type="button" @onclick="() => OpenDialog(null)"><Ico Name="plus" Size="16" /> Crear la primera</button></div>
+        @T["Todavía no hay entidades."]
+        <div><button class="btn" type="button" @onclick="() => OpenDialog(null)"><Ico Name="plus" Size="16" /> @T["Crear la primera"]</button></div>
     </div>
 }
 else
 {
     <div class="tbl">
-        <div class="th en" role="presentation"><span>Entidad</span><span class="c-x">Cuentas</span><span></span></div>
+        <div class="th en" role="presentation"><span>@T["Entidad"]</span><span class="c-x">@T["Cuentas"]</span><span></span></div>
         @foreach (var i in _items)
         {
             var item = i;
@@ -45,10 +44,10 @@ else
                     @item.Name
                     <span class="sub m-only">@Count(item)</span>
                 </span>
-                <span class="c-x muted">@(item.AccountCount == 0 ? "Sin cuentas" : string.Join(" · ", item.AccountNames))</span>
+                <span class="c-x muted">@(item.AccountCount == 0 ? T["Sin cuentas"] : string.Join(" · ", item.AccountNames))</span>
                 <span class="acts">
-                    <button class="btn btn-sm text" type="button" @onclick="() => OpenDialog(item)">Renombrar</button>
-                    <button class="btn btn-sm text danger" type="button" @onclick="() => Remove(item)">Eliminar</button>
+                    <button class="btn btn-sm text" type="button" @onclick="() => OpenDialog(item)">@T["Renombrar"]</button>
+                    <button class="btn btn-sm text danger" type="button" @onclick="() => Remove(item)">@T["Eliminar"]</button>
                 </span>
             </div>
         }
@@ -68,26 +67,26 @@ else
 
     private void OnDataChanged() => _ = InvokeAsync(async () => { await Load(); StateHasChanged(); });
 
-    private static string Count(InstitutionDto i) =>
-        i.AccountCount == 0 ? "Sin cuentas" : $"{i.AccountCount} {(i.AccountCount == 1 ? "cuenta" : "cuentas")}";
+    private string Count(InstitutionDto i) =>
+        i.AccountCount == 0 ? T["Sin cuentas"] : i.AccountCount == 1 ? T.F("{0} cuenta", i.AccountCount) : T.F("{0} cuentas", i.AccountCount);
 
     private async Task OpenDialog(InstitutionDto? institution)
     {
         var parameters = new DialogParameters<InstitutionDialog> { { x => x.Institution, institution } };
         var dialog = await DialogService.ShowAsync<InstitutionDialog>(
-            institution is null ? "Nueva entidad" : "Renombrar entidad", parameters,
+            institution is null ? T["Nueva entidad"] : T["Renombrar entidad"], parameters,
             new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
         if (await dialog.Result is { Canceled: false }) Events.NotifyDataChanged();
     }
 
     private async Task Remove(InstitutionDto i)
     {
-        var confirmed = await DialogService.ShowMessageBoxAsync("Eliminar entidad",
-            $"¿Eliminar «{i.Name}»?", yesText: "Eliminar", cancelText: "Cancelar");
+        var confirmed = await DialogService.ShowMessageBoxAsync(T["Eliminar entidad"],
+            T.F("¿Eliminar «{0}»?", i.Name), yesText: T["Eliminar"], cancelText: T["Cancelar"]);
         if (confirmed != true) return;
 
         var result = await Delete.HandleAsync(new DeleteInstitutionCommand(i.Id));
-        if (result.IsFailure) Snackbar.Add(result.Error!.Message, Severity.Error);
+        if (result.IsFailure) Snackbar.Add(T.Err(result.Error!), Severity.Error);
         else Events.NotifyDataChanged();
     }
 

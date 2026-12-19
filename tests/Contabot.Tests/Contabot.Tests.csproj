@@ -13,6 +13,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Al referenciar Contabot.Web, el framework compartido de ASP.NET aporta (ya parcheado) lo que si no llegaría como paquete. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 
@@ -20,6 +25,7 @@
     <ProjectReference Include="..\..\src\Contabot.Domain\Contabot.Domain.csproj" />
     <ProjectReference Include="..\..\src\Contabot.Application\Contabot.Application.csproj" />
     <ProjectReference Include="..\..\src\Contabot.Infrastructure\Contabot.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Contabot.Web\Contabot.Web.csproj" />
   </ItemGroup>
 
 </Project>

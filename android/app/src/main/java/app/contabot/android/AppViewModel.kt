@@ -88,6 +88,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val info = io { api.tokenInfo() }
             if (!handle(info)) return@launch
             token = (info as? Call.Ok)?.value
+            (info as? Call.Ok)?.value?.let { store.profileLanguage = it.language }
             (io { api.currencies() } as? Call.Ok)?.let { Fmt.load(it.value) }
             (io { api.updates() } as? Call.Ok)?.let { update = it.value }
             loadAccounts(api); loadCategories(api); loadSummary(api); loadTransactions(api)

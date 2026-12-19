@@ -103,7 +103,7 @@ public sealed class Account : AggregateRoot<AccountId>
     {
         if (Group == AccountGroup.External) throw new DomainException("Las cuentas externas no tienen fecha de apertura.");
         if (date is { } d && earliestMovement is { } first && d > first)
-            throw new DomainException($"La cuenta tiene movimientos desde el {first:dd/MM/yyyy}: la fecha de apertura no puede ser posterior.");
+            throw new DomainException("La cuenta tiene movimientos desde el {0:dd/MM/yyyy}: la fecha de apertura no puede ser posterior.", first);
         OpeningDate = date;
     }
 
@@ -113,7 +113,7 @@ public sealed class Account : AggregateRoot<AccountId>
         if (clean.Length == 0) { AccountNumber = null; return; }
 
         if (Group == AccountGroup.External) throw new DomainException("Los comercios y las fuentes de ingreso no tienen número de cuenta.");
-        if (clean.Length > MaxAccountNumberLength) throw new DomainException($"El número admite como máximo {MaxAccountNumberLength} caracteres.");
+        if (clean.Length > MaxAccountNumberLength) throw new DomainException("El número admite como máximo {0} caracteres.", MaxAccountNumberLength);
         if (!clean.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is ' ' or '-'))
             throw new DomainException("El número solo admite letras, dígitos, espacios y guiones.");
         if (Kind == AccountKind.CreditCard && !(clean.Length == 4 && clean.All(char.IsAsciiDigit)))

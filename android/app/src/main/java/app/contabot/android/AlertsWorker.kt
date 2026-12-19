@@ -1,5 +1,6 @@
 package app.contabot.android
 
+import app.contabot.android.i18n.Tr
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -52,8 +53,8 @@ class AlertsWorker(context: Context, params: WorkerParameters) : Worker(context,
         if (plan.isEmpty) return Result.success()
 
         channel(ctx)
-        if (plan.budgets.isNotEmpty()) post(ctx, ID_BUDGETS, if (plan.budgets.any { it.key.endsWith(":100") }) "Presupuesto alcanzado" else "Presupuesto casi agotado", plan.budgets.map { it.text })
-        if (plan.payments.isNotEmpty()) post(ctx, ID_PAYMENTS, if (plan.payments.any { it.text.startsWith("Hoy") || it.text.startsWith("Vencido") }) "Tienes pagos que atender" else "Próximos pagos", plan.payments.map { it.text })
+        if (plan.budgets.isNotEmpty()) post(ctx, ID_BUDGETS, if (plan.budgets.any { it.key.endsWith(":100") }) Tr.t("Presupuesto alcanzado") else Tr.t("Presupuesto casi agotado"), plan.budgets.map { it.text })
+        if (plan.payments.isNotEmpty()) post(ctx, ID_PAYMENTS, if (plan.payments.any { it.urgent }) Tr.t("Tienes pagos que atender") else Tr.t("Próximos pagos"), plan.payments.map { it.text })
         log.mark(plan.keys)
         return Result.success()
     }
@@ -80,8 +81,8 @@ class AlertsWorker(context: Context, params: WorkerParameters) : Worker(context,
             if (Build.VERSION.SDK_INT < 26) return
             val manager = context.getSystemService(NotificationManager::class.java)
             if (manager.getNotificationChannel(CHANNEL) != null) return
-            manager.createNotificationChannel(NotificationChannel(CHANNEL, "Presupuestos y pagos", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Avisa cuando un presupuesto llega al 80 % o al 100 % y antes de que venza un pago."
+            manager.createNotificationChannel(NotificationChannel(CHANNEL, Tr.t("Presupuestos y pagos"), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = Tr.t("Avisa cuando un presupuesto llega al 80 % o al 100 % y antes de que venza un pago.")
             })
         }
 

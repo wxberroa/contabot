@@ -117,7 +117,7 @@ public sealed class Transaction : AggregateRoot<TransactionId>
 
         foreach (var a in own)
             if (a.OpeningDate is { } opened && date < opened)
-                throw new DomainException($"«{a.Name}» empieza el {opened:dd/MM/yyyy}: no puede tener movimientos anteriores a esa fecha.");
+                throw new DomainException("«{0}» empieza el {1:dd/MM/yyyy}: no puede tener movimientos anteriores a esa fecha.", a.Name, opened);
     }
 
     /// <summary>

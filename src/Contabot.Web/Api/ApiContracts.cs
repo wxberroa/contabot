@@ -75,9 +75,10 @@ public sealed record CreatedTransaction(Guid Id, [property: JsonPropertyName("re
 /// <param name="OccurredAt">Cuándo ocurrió, con la zona horaria del dispositivo; sin valor, hoy.</param>
 /// <param name="Currency">Opcional: si se indica, debe coincidir con la divisa de la cuenta.</param>
 /// <param name="Direction">expense (por defecto) o income (devoluciones, cobros).</param>
+/// <param name="AllowDuplicate">Si ya hay un movimiento parecido (mismo importe, cuenta y comercio, ±1 día) se responde 409 con code «duplicate»; con true se registra igualmente.</param>
 public sealed record IngestPaymentRequest(
     decimal Amount, string Merchant, string? CardLast4 = null, Guid? AccountId = null,
-    DateTimeOffset? OccurredAt = null, string? Currency = null, string? Direction = null);
+    DateTimeOffset? OccurredAt = null, string? Currency = null, string? Direction = null, bool AllowDuplicate = false);
 
 /// <summary>
 /// Cuenta nueva. <c>kind</c>: checking, savings, cash, investment, creditCard, loan o mortgage. En una deuda
@@ -128,7 +129,8 @@ public sealed record ApiCurrency(string Code, string Name, string Symbol, int De
 }
 
 /// <summary>Qué token está usando el cliente: su nombre y los permisos que tiene HOY (ya recortados al rol de su dueño).</summary>
-public sealed record ApiTokenInfo(string Name, IReadOnlyList<string> Scopes);
+/// <param name="Language">Idioma elegido por su dueño en el perfil (<c>es</c>, <c>en</c>…), o <c>null</c> si no eligió ninguno: el cliente usa entonces el del dispositivo.</param>
+public sealed record ApiTokenInfo(string Name, IReadOnlyList<string> Scopes, string? Language = null);
 
 /// <param name="Percent">Porcentaje del límite ya gastado (puede pasar de 100).</param>
 public sealed record ApiBudgetLine(Guid CategoryId, string Category, decimal Limit, decimal Spent, decimal Remaining, decimal Percent)

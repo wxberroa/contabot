@@ -1,10 +1,10 @@
 @using QRCoder
 @* QR en SVG puro, generado en el servidor (sin JavaScript ni servicios externos): el contenido nunca sale de tu instalación. *@
-<div class="qr" role="img" aria-label="@Label">@((MarkupString)_svg)</div>
+<div class="qr" role="img" aria-label="@(Label ?? T["Código QR"])">@((MarkupString)_svg)</div>
 
 @code {
     [Parameter, EditorRequired] public string Content { get; set; } = string.Empty;
-    [Parameter] public string Label { get; set; } = "Código QR";
+    [Parameter] public string? Label { get; set; }
 
     private string _svg = string.Empty;
     private string? _built;

@@ -131,4 +131,43 @@ public sealed class StatsTests
         Assert.Contains("más de lo que ingresas", first.Title);
         Assert.Contains("400", first.Detail);
     }
+
+    [Fact]
+    public void Las_lecturas_cubren_ahorro_concentracion_y_microgastos()
+    {
+        string Money(decimal m) => m.ToString("0");
+
+        // Ahorro alto: se felicita.
+        var good = StatsInsights.Build(Run([Earn("2026-11-01", 3000m), Spend("2026-11-02", 900m, "Alquiler", "Vivienda")]), Money);
+        Assert.Equal(InsightKind.Good, good[0].Kind);
+
+        // Ahorro bajo pero positivo: informa de cuánto falta para el 20 %.
+        var low = StatsInsights.Build(Run([Earn("2026-11-01", 1000m), Spend("2026-11-02", 900m, "Alquiler", "Vivienda")]), Money);
+        Assert.Equal(InsightKind.Info, low[0].Kind);
+
+        // Sin ingresos: pide registrarlos; una categoría domina y los microgastos pesan.
+        var tx = new List<StatTransaction> { Spend("2026-11-02", 900m, "Alquiler", "Vivienda") };
+        for (var i = 1; i <= 20; i++) tx.Add(Spend($"2026-11-{i:00}", 3m, "Cafetería", "Ocio"));
+        var none = StatsInsights.Build(Run(tx, threshold: 5m), Money);
+        Assert.Contains(none, x => x.Title.Contains("ingresos"));
+        Assert.Contains(none, x => x.Title.Contains("Vivienda"));
+        Assert.Contains(none, x => x.Title.Contains("microgastos"));
+        Assert.Contains(none, x => x.Title.Contains("Cafetería"));
+
+        // En inglés los mismos textos salen traducidos.
+        var (c, u) = (System.Globalization.CultureInfo.CurrentCulture, System.Globalization.CultureInfo.CurrentUICulture);
+        var previous = Contabot.Application.Abstractions.Tr.Provider;
+        Contabot.Application.Abstractions.Tr.Provider = Contabot.Web.Services.Loc.OfF;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("en-US");
+            var en = StatsInsights.Build(Run(tx, threshold: 5m), Money);
+            Assert.Contains(en, x => x.Title.Contains("small expenses"));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = c; System.Globalization.CultureInfo.CurrentUICulture = u;
+            Contabot.Application.Abstractions.Tr.Provider = previous;
+        }
+    }
 }

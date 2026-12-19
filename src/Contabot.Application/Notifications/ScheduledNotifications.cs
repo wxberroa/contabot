@@ -50,7 +50,7 @@ internal static class Text
     public static string Amount(decimal amount, string currency) =>
         $"{amount.ToString("N2", CultureInfo.InvariantCulture)} {currency}";
 
-    public static string Day(DateOnly date) => date.ToString("ddd d MMM", Spanish);
+    public static string Day(DateOnly date) => date.ToString("ddd d MMM", CultureInfo.CurrentCulture);
 }
 
 internal sealed record PaymentDue(string Key, int DaysBefore, DateOnly Date, string Name, decimal Amount, string Currency, string Detail);
@@ -77,8 +77,8 @@ internal sealed class PaymentSchedule(IRecurringQueries recurring, IFinanceQueri
 
     private static PaymentDue Due(RecurringDto item, DateOnly date, int daysBefore)
     {
-        var name = string.IsNullOrWhiteSpace(item.Description) ? item.CategoryName ?? "Pago" : item.Description;
-        var detail = item.Type == TransactionType.Transfer ? $"(a {item.DestinationName})" : $"({item.SourceName})";
+        var name = string.IsNullOrWhiteSpace(item.Description) ? item.CategoryName ?? Tr.T("Pago") : item.Description;
+        var detail = item.Type == TransactionType.Transfer ? Tr.T("(a {0})", item.DestinationName) : $"({item.SourceName})";
         return new PaymentDue($"reminder:rec:{item.Id}:{date:yyyyMMdd}:{daysBefore}", daysBefore, date, name, item.Amount, item.Currency, detail);
     }
 
@@ -95,7 +95,7 @@ internal sealed class PaymentSchedule(IRecurringQueries recurring, IFinanceQueri
             var d = card.DueDate.DayNumber - today.DayNumber;
             if (card.ToPay > 0 && days.Contains(d))
                 result.Add(new PaymentDue($"reminder:card:{card.AccountId}:{card.DueDate:yyyyMMdd}:{d}", d, card.DueDate,
-                    $"Tarjeta {card.Name}", card.ToPay, card.Currency, $"del corte del {Text.Day(card.StatementDate)} · fecha límite de pago"));
+                    Tr.T("Tarjeta {0}", card.Name), card.ToPay, card.Currency, Tr.T("del corte del {0} · fecha límite de pago", Text.Day(card.StatementDate))));
         }
         return result;
     }
@@ -137,15 +137,15 @@ internal sealed class SendPaymentRemindersHandler(
                 body.AppendLine($"• {r.Name} — {Text.Amount(r.Amount, r.Currency)} {r.Detail}");
         }
 
-        var title = reminders.Any(r => r.DaysBefore == 0) ? "Contabot: tienes pagos hoy" : "Contabot: próximos pagos";
+        var title = reminders.Any(r => r.DaysBefore == 0) ? Tr.T("Contabot: tienes pagos hoy") : Tr.T("Contabot: próximos pagos");
         return new NotificationMessage(title, body.ToString().TrimEnd(), "upcoming");
     }
 
     private static string Heading(int days, DateOnly date) => days switch
     {
-        0 => "HOY",
-        1 => $"MAÑANA ({Text.Day(date)})",
-        _ => $"EN {days} DÍAS ({Text.Day(date)})",
+        0 => Tr.T("HOY"),
+        1 => Tr.T("MAÑANA ({0})", Text.Day(date)),
+        _ => Tr.T("EN {0} DÍAS ({1})", days, Text.Day(date)),
     };
 }
 
@@ -197,12 +197,12 @@ internal sealed class SendBudgetAlertsHandler(
         foreach (var group in alerts.GroupBy(a => a.Percent).OrderByDescending(g => g.Key))
         {
             if (body.Length > 0) body.AppendLine();
-            body.AppendLine(group.Key >= PaymentReminderRules.BudgetLimitPercent ? "LÍMITE ALCANZADO" : $"CERCA DEL LÍMITE ({group.Key} %)");
+            body.AppendLine(group.Key >= PaymentReminderRules.BudgetLimitPercent ? Tr.T("LÍMITE ALCANZADO") : Tr.T("CERCA DEL LÍMITE ({0} %)", group.Key));
             foreach (var a in group.OrderBy(a => a.Category))
-                body.AppendLine($"• {a.Category}: {Text.Amount(a.Spent, a.Currency)} de {Text.Amount(a.Limit, a.Currency)} ({Math.Round(a.Spent * 100 / a.Limit)} %)");
+                body.AppendLine(Tr.T("• {0}: {1} de {2} ({3} %)", a.Category, Text.Amount(a.Spent, a.Currency), Text.Amount(a.Limit, a.Currency), Math.Round(a.Spent * 100 / a.Limit)));
         }
         var title = alerts.Any(a => a.Percent >= PaymentReminderRules.BudgetLimitPercent)
-            ? "Contabot: presupuesto alcanzado" : "Contabot: presupuesto casi agotado";
+            ? Tr.T("Contabot: presupuesto alcanzado") : Tr.T("Contabot: presupuesto casi agotado");
         return new NotificationMessage(title, body.ToString().TrimEnd(), "budgets");
     }
 }
@@ -237,9 +237,9 @@ internal sealed class SendCashFlowAlertsHandler(
 
         var body = new StringBuilder();
         foreach (var a in fresh.OrderBy(a => a.FirstNegative))
-            body.AppendLine($"• {Text.Day(a.FirstNegative)}: tu dinero disponible en {a.Currency} quedaría por debajo de cero; el punto más bajo es {Text.Amount(a.Low, a.Currency)} ({Text.Day(a.LowDate)}).");
-        body.AppendLine().Append("Mueve dinero a esa cuenta o revisa los pagos de esos días en Flujo de caja.");
-        if (await notifier.NotifyAsync(new NotificationMessage("Contabot: saldo previsto en negativo", body.ToString().TrimEnd(), "home"), ct) == 0) return 0;
+            body.AppendLine(Tr.T("• {0}: tu dinero disponible en {1} quedaría por debajo de cero; el punto más bajo es {2} ({3}).", Text.Day(a.FirstNegative), a.Currency, Text.Amount(a.Low, a.Currency), Text.Day(a.LowDate)));
+        body.AppendLine().Append(Tr.T("Mueve dinero a esa cuenta o revisa los pagos de esos días en Flujo de caja."));
+        if (await notifier.NotifyAsync(new NotificationMessage(Tr.T("Contabot: saldo previsto en negativo"), body.ToString().TrimEnd(), "home"), ct) == 0) return 0;
 
         await log.MarkSentAsync(fresh.Select(a => new ReminderMark(a.Key, a.FirstNegative.AddDays(3))).ToList(), today, ct);
         return fresh.Count;
@@ -285,7 +285,7 @@ internal sealed class SendWeeklySummaryHandler(
             .Concat(await schedule.CardsAsync(today, Enumerable.Range(0, 8), ct)).OrderBy(d => d.Date).ThenBy(d => d.Name).ToList();
         if (upcoming.Count > 0)
         {
-            body.AppendLine().AppendLine("PRÓXIMOS 7 DÍAS");
+            body.AppendLine().AppendLine(Tr.T("PRÓXIMOS 7 DÍAS"));
             foreach (var d in upcoming) body.AppendLine($"• {Text.Day(d.Date)} — {d.Name}: {Text.Amount(d.Amount, d.Currency)}");
         }
 
@@ -295,9 +295,9 @@ internal sealed class SendWeeklySummaryHandler(
             near.AddRange((await budgets.GetAsync(month, currency, ct)).Budgets
                 .Where(b => b.Limit > 0 && b.Spent * 100 >= b.Limit * PaymentReminderRules.BudgetWarnPercent)
                 .Select(b => $"{b.Category} {Math.Round(b.Spent * 100 / b.Limit)} %"));
-        if (near.Count > 0) body.AppendLine().AppendLine("PRESUPUESTOS AL LÍMITE: " + string.Join(" · ", near));
+        if (near.Count > 0) body.AppendLine().AppendLine(Tr.T("PRESUPUESTOS AL LÍMITE: ") + string.Join(" · ", near));
 
-        return new NotificationMessage($"Contabot: resumen de la semana ({from.Day}–{to.ToString("d MMM", Text.Spanish)})", body.ToString().TrimEnd(), "home");
+        return new NotificationMessage(Tr.T("Contabot: resumen de la semana ({0}–{1})", from.Day, to.ToString("d MMM", CultureInfo.CurrentCulture)), body.ToString().TrimEnd(), "home");
     }
 
     private async Task AppendCurrencyAsync(StringBuilder body, string currency, DateOnly today, CancellationToken ct)
@@ -312,19 +312,19 @@ internal sealed class SendWeeklySummaryHandler(
         var netWorth = (await finance.GetDashboardAsync(today, currency, ct)).NetWorth;
 
         body.AppendLine(currency);
-        body.AppendLine($"Gastos: {Text.Amount(spent, currency)}{Versus(spent, spentBefore)}");
-        body.AppendLine($"Ingresos: {Text.Amount(earned, currency)}");
+        body.AppendLine(Tr.T("Gastos: {0}{1}", Text.Amount(spent, currency), Versus(spent, spentBefore)));
+        body.AppendLine(Tr.T("Ingresos: {0}", Text.Amount(earned, currency)));
 
-        var top = expenses.GroupBy(t => t.CategoryName ?? "Sin categoría").Select(g => (Name: g.Key, Total: g.Sum(t => t.Amount)))
+        var top = expenses.GroupBy(t => t.CategoryName ?? Tr.T("Sin categoría")).Select(g => (Name: g.Key, Total: g.Sum(t => t.Amount)))
             .OrderByDescending(g => g.Total).Take(3).ToList();
-        if (top.Count > 0) body.AppendLine("Más gastado en: " + string.Join(" · ", top.Select(t => $"{t.Name} {Text.Amount(t.Total, currency)}")));
-        body.AppendLine($"Patrimonio: {Text.Amount(netWorth, currency)}");
+        if (top.Count > 0) body.AppendLine(Tr.T("Más gastado en: ") + string.Join(" · ", top.Select(t => $"{t.Name} {Text.Amount(t.Total, currency)}")));
+        body.AppendLine(Tr.T("Patrimonio: {0}", Text.Amount(netWorth, currency)));
     }
 
     private static string Versus(decimal now, decimal before)
     {
         if (before <= 0) return string.Empty;
         var sign = now >= before ? "+" : "−";
-        return $" ({sign}{Math.Round(Math.Abs(now - before) * 100 / before)} % vs. semana anterior)";
+        return Tr.T(" ({0}{1} % vs. semana anterior)", sign, Math.Round(Math.Abs(now - before) * 100 / before));
     }
 }

@@ -159,7 +159,7 @@ internal sealed class SendTestNotificationHandler(
 
         var outcome = ChannelSecrets.Reveal(channel, protector) is { } settings
             ? await sender.SendAsync(channel.Kind, settings,
-                new NotificationMessage("Contabot: prueba", "Si lees esto, el canal está bien configurado."), ct)
+                new NotificationMessage(Tr.T("Contabot: prueba"), Tr.T("Si lees esto, el canal está bien configurado.")), ct)
             : SendOutcome.Fail("No se pueden leer los datos guardados (cambiaron las claves del servidor). Vuelve a escribir los secretos.");
 
         channel.RecordTest(clock.GetUtcNow(), outcome.Succeeded, outcome.Error);

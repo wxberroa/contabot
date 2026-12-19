@@ -9,7 +9,7 @@
         @if (Channel is null)
         {
             <div class="field">
-                <label for="c-kind">Tipo de canal</label>
+                <label for="c-kind">@T["Tipo de canal"]</label>
                 <select id="c-kind" class="in" @bind="_kind" @bind:after="OnKindChanged">
                     @foreach (var k in Enum.GetValues<ChannelKind>())
                     {
@@ -20,7 +20,7 @@
         }
 
         <div class="field">
-            <label for="c-name">Nombre</label>
+            <label for="c-name">@T["Nombre"]</label>
             <input id="c-name" class="in" type="text" maxlength="@NotificationChannel.MaxNameLength" placeholder="@NamePlaceholder"
                    @bind="_name" @bind:event="oninput" />
         </div>
@@ -29,35 +29,35 @@
         {
             @if (_kind == ChannelKind.SmtpRelay)
             {
-                <p class="hint">Un relay SMTP de confianza (Postfix, Exchange, relay de Google Workspace…) acepta correo desde la IP de Contabot sin usuario ni contraseña. Si tu servidor sí pide credenciales, usa «SMTP».</p>
+                <p class="hint">@T["Un relay SMTP de confianza (Postfix, Exchange, relay de Google Workspace…) acepta correo desde la IP de Contabot sin usuario ni contraseña. Si tu servidor sí pide credenciales, usa «SMTP»."]</p>
             }
             <div class="row2">
                 <div class="field">
-                    <label for="c-host">Servidor</label>
+                    <label for="c-host">@T["Servidor"]</label>
                     <input id="c-host" class="in" type="text" maxlength="200" placeholder="smtp.ejemplo.com" @bind="V[ChannelSettingKeys.Host]" @bind:event="oninput" />
                 </div>
                 <div class="field">
-                    <label for="c-port">Puerto</label>
+                    <label for="c-port">@T["Puerto"]</label>
                     <input id="c-port" class="in" type="text" inputmode="numeric" maxlength="5" @bind="V[ChannelSettingKeys.Port]" @bind:event="oninput" />
                 </div>
             </div>
             <div class="field">
-                <label for="c-sec">Seguridad</label>
+                <label for="c-sec">@T["Seguridad"]</label>
                 <select id="c-sec" class="in" @bind="V[ChannelSettingKeys.Security]">
-                    <option value="starttls">STARTTLS (puerto 587)</option>
-                    <option value="ssl">SSL/TLS (puerto 465)</option>
-                    <option value="none">Ninguna (puerto 25)</option>
+                    <option value="starttls">@T["STARTTLS (puerto 587)"]</option>
+                    <option value="ssl">@T["SSL/TLS (puerto 465)"]</option>
+                    <option value="none">@T["Ninguna (puerto 25)"]</option>
                 </select>
             </div>
             @if (_kind == ChannelKind.Smtp)
             {
                 <div class="row2">
                     <div class="field">
-                        <label for="c-user">Usuario</label>
+                        <label for="c-user">@T["Usuario"]</label>
                         <input id="c-user" class="in" type="text" autocomplete="off" maxlength="200" @bind="V[ChannelSettingKeys.Username]" @bind:event="oninput" />
                     </div>
                     <div class="field">
-                        <label for="c-pass">Contraseña</label>
+                        <label for="c-pass">@T["Contraseña"]</label>
                         <input id="c-pass" class="in" type="password" autocomplete="new-password" maxlength="400"
                                placeholder="@SecretPlaceholder(ChannelSettingKeys.Password)" @bind="V[ChannelSettingKeys.Password]" @bind:event="oninput" />
                     </div>
@@ -65,49 +65,49 @@
             }
             <div class="row2">
                 <div class="field">
-                    <label for="c-from">Remitente</label>
+                    <label for="c-from">@T["Remitente"]</label>
                     <input id="c-from" class="in" type="email" maxlength="200" placeholder="contabot@ejemplo.com" @bind="V[ChannelSettingKeys.From]" @bind:event="oninput" />
                 </div>
                 <div class="field">
-                    <label for="c-fname">Nombre del remitente <span class="muted">(opcional)</span></label>
+                    <label for="c-fname">@T["Nombre del remitente"] <span class="muted">@T["(opcional)"]</span></label>
                     <input id="c-fname" class="in" type="text" maxlength="80" placeholder="Contabot" @bind="V[ChannelSettingKeys.FromName]" @bind:event="oninput" />
                 </div>
             </div>
             <div class="field">
-                <label for="c-to">Destinatarios</label>
+                <label for="c-to">@T["Destinatarios"]</label>
                 <input id="c-to" class="in" type="text" maxlength="400" placeholder="tu@correo.com, otra@persona.com" @bind="V[ChannelSettingKeys.To]" @bind:event="oninput" />
             </div>
             <label class="chk">
                 <input type="checkbox" @bind="_validateCertificate" />
-                <span>Exigir un certificado válido <span class="muted">(desmárcalo solo para servidores internos con certificado autofirmado)</span></span>
+                <span>@T["Exigir un certificado válido"] <span class="muted">@T["(desmárcalo solo para servidores internos con certificado autofirmado)"]</span></span>
             </label>
         }
         else if (_kind == ChannelKind.Telegram)
         {
-            <p class="hint">Crea un bot con <b>@@BotFather</b> y copia su token. Escríbele un mensaje al bot y obtén tu número de chat con <b>@@userinfobot</b> (o usa <b>@@canal</b> si es un canal donde el bot es administrador).</p>
+            <p class="hint">@T.Html("Crea un bot con <b>@BotFather</b> y copia su token. Escríbele un mensaje al bot y obtén tu número de chat con <b>@userinfobot</b> (o usa <b>@canal</b> si es un canal donde el bot es administrador).")</p>
             <div class="field">
-                <label for="c-token">Token del bot</label>
+                <label for="c-token">@T["Token del bot"]</label>
                 <input id="c-token" class="in" type="password" autocomplete="off" maxlength="200"
                        placeholder="@SecretPlaceholder(ChannelSettingKeys.BotToken)" @bind="V[ChannelSettingKeys.BotToken]" @bind:event="oninput" />
             </div>
             <div class="field">
-                <label for="c-chat">Chat</label>
+                <label for="c-chat">@T["Chat"]</label>
                 <input id="c-chat" class="in" type="text" maxlength="60" placeholder="123456789" @bind="V[ChannelSettingKeys.ChatId]" @bind:event="oninput" />
             </div>
         }
         else if (_kind == ChannelKind.App)
         {
-            <p class="hint">Los avisos llegan a la app de Android por una conexión en tiempo real con este servidor (SignalR), sin pasar por Google. Activa «Avisos en tiempo real» en los Ajustes de la app. Si el móvil está sin conexión, el aviso espera hasta 24 horas.</p>
+            <p class="hint">@T["Los avisos llegan a la app de Android por una conexión en tiempo real con este servidor (SignalR), sin pasar por Google. Activa «Avisos en tiempo real» en los Ajustes de la app. Si el móvil está sin conexión, el aviso espera hasta 24 horas."]</p>
         }
         else
         {
-            <p class="hint">Contabot hace un <b>POST</b> con JSON (<code>title</code>, <code>message</code>, <code>text</code>, <code>sentAt</code>) a esta URL: n8n, Home Assistant, Make, Discord… Con un secreto, cada envío lleva la cabecera <code>X-Contabot-Signature: sha256=…</code> (HMAC-SHA256 del cuerpo) para que el receptor compruebe que viene de aquí.</p>
+            <p class="hint">@T.Html("Contabot hace un <b>POST</b> con JSON (<code>title</code>, <code>message</code>, <code>text</code>, <code>sentAt</code>) a esta URL: n8n, Home Assistant, Make, Discord… Con un secreto, cada envío lleva la cabecera <code>X-Contabot-Signature: sha256=…</code> (HMAC-SHA256 del cuerpo) para que el receptor compruebe que viene de aquí.")</p>
             <div class="field">
-                <label for="c-url">URL</label>
-                <input id="c-url" class="in" type="url" maxlength="500" placeholder="https://…" @bind="V[ChannelSettingKeys.Url]" @bind:event="oninput" />
+                <label for="c-url">@T["URL"]</label>
+                <input id="c-url" class="in" type="url" maxlength="500" placeholder="@T["https://…"]" @bind="V[ChannelSettingKeys.Url]" @bind:event="oninput" />
             </div>
             <div class="field">
-                <label for="c-secret">Secreto de firma <span class="muted">(opcional)</span></label>
+                <label for="c-secret">@T["Secreto de firma"] <span class="muted">@T["(opcional)"]</span></label>
                 <input id="c-secret" class="in" type="password" autocomplete="off" maxlength="200"
                        placeholder="@SecretPlaceholder(ChannelSettingKeys.Secret)" @bind="V[ChannelSettingKeys.Secret]" @bind:event="oninput" />
             </div>
@@ -117,14 +117,14 @@
         {
             <label class="chk">
                 <input type="checkbox" @bind="_enabled" />
-                <span>Canal activo</span>
+                <span>@T["Canal activo"]</span>
             </label>
         }
     </DialogContent>
     <DialogActions>
         <div class="dlg-actions">
-            <button class="btn ghost" type="button" @onclick="() => Dialog.Cancel()">Cancelar</button>
-            <button class="btn" type="button" @onclick="Save" disabled="@_saving">@(Channel is null ? "Crear" : "Guardar")</button>
+            <button class="btn ghost" type="button" @onclick="() => Dialog.Cancel()">@T["Cancelar"]</button>
+            <button class="btn" type="button" @onclick="Save" disabled="@_saving">@(Channel is null ? T["Crear"] : T["Guardar"])</button>
         </div>
     </DialogActions>
 </MudDialog>
@@ -150,10 +150,10 @@
 
     private string NamePlaceholder => _kind switch
     {
-        ChannelKind.Telegram => "Telegram del hogar",
+        ChannelKind.Telegram => T["Telegram del hogar"],
         ChannelKind.Webhook => "Home Assistant",
-        ChannelKind.App => "Móvil",
-        _ => "Correo",
+        ChannelKind.App => T["Móvil"],
+        _ => T["Correo"],
     };
 
     protected override void OnInitialized()
@@ -176,7 +176,7 @@
 
     /// <summary>En edición, los secretos guardados no se muestran: el campo vacío significa «no cambiar».</summary>
     private string? SecretPlaceholder(string key) =>
-        Channel?.SecretsSet.Contains(key) == true ? "•••••••• (guardado; déjalo vacío para conservarlo)" : null;
+        Channel?.SecretsSet.Contains(key) == true ? T["•••••••• (guardado; déjalo vacío para conservarlo)"] : null;
 
     private async Task Save()
     {
@@ -193,8 +193,8 @@
             : await Update.HandleAsync(new UpdateChannelCommand(Channel.Id, _name, settings, _enabled));
         _saving = false;
 
-        if (result.IsFailure) { Snackbar.Add(result.Error!.Message, Severity.Error); return; }
-        Snackbar.Add(Channel is null ? "Canal creado. Pulsa «Probar» para comprobarlo." : "Canal actualizado.", Severity.Success);
+        if (result.IsFailure) { Snackbar.Add(T.Err(result.Error!), Severity.Error); return; }
+        Snackbar.Add(Channel is null ? T["Canal creado. Pulsa «Probar» para comprobarlo."] : T["Canal actualizado."], Severity.Success);
         Dialog.Close(DialogResult.Ok(true));
     }
 }

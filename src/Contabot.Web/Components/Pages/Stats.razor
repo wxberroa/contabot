@@ -4,22 +4,22 @@
 @inject TimeProvider Clock
 @inject AppEvents Events
 
-<PageTitle>Estadísticas · Contabot</PageTitle>
+<PageTitle>@T["Estadísticas · Contabot"]</PageTitle>
 
 <div class="ph">
-    <h1>Estadísticas <span class="sub inline">@Subtitle</span></h1>
+    <h1>@T["Estadísticas"] <span class="sub inline">@Subtitle</span></h1>
 </div>
 
-<div class="chips" role="group" aria-label="Periodo">
-    <span class="chips-lbl">Periodo</span>
+<div class="chips" role="group" aria-label="@T["Periodo"]">
+    <span class="chips-lbl">@T["Periodo"]</span>
     @foreach (var m in new[] { 3, 6, 12 })
     {
         var months = m;
-        <button type="button" class="chip @(months == _months ? "on" : null)" aria-pressed="@(months == _months)" @onclick="() => SelectMonths(months)">@months meses</button>
+        <button type="button" class="chip @(months == _months ? "on" : null)" aria-pressed="@(months == _months)" @onclick="() => SelectMonths(months)">@T.F("{0} meses", months)</button>
     }
     @if (_report is { CurrenciesInUse.Count: > 1 } multi)
     {
-        <span class="chips-lbl st-gap">Ver en</span>
+        <span class="chips-lbl st-gap">@T["Ver en"]</span>
         @foreach (var code in multi.CurrenciesInUse)
         {
             var c = code;
@@ -36,9 +36,9 @@ else if (!_report.HasData)
 {
     <div class="empty edge st-empty">
         <Ico Name="chart" Size="28" />
-        <p>Aún no hay gastos ni ingresos que analizar en @_report.Currency.</p>
-        <p class="sub">Registra tus movimientos o importa un archivo y aquí verás tendencias, hacia dónde se va tu dinero y tus microgastos.</p>
-        <div><a class="btn" href="movimientos"><Ico Name="swap" Size="16" /> Ver movimientos</a> <a class="btn text" href="importar">Importar</a></div>
+        <p>@T.F("Aún no hay gastos ni ingresos que analizar en {0}.", _report.Currency)</p>
+        <p class="sub">@T["Registra tus movimientos o importa un archivo y aquí verás tendencias, hacia dónde se va tu dinero y tus microgastos."]</p>
+        <div><a class="btn" href="movimientos"><Ico Name="swap" Size="16" /> @T["Ver movimientos"]</a> <a class="btn text" href="importar">@T["Importar"]</a></div>
     </div>
 }
 else
@@ -55,44 +55,44 @@ else
 
     @if (r.Provisional)
     {
-        <div class="note edge gap">Solo hay datos del mes en curso: las medias son de este mes y cambiarán según lo termines. Con un mes completo ya se compara contra el periodo anterior.</div>
+        <div class="note edge gap">@T["Solo hay datos del mes en curso: las medias son de este mes y cambiarán según lo termines. Con un mes completo ya se compara contra el periodo anterior."]</div>
     }
 
-    <section class="strip" aria-label="Indicadores del periodo">
+    <section class="strip" aria-label="@T["Indicadores del periodo"]">
         <div class="cell hero">
-            <div class="lbl">@(saved >= 0 ? "Ahorras al mes" : "Te faltan al mes")</div>
+            <div class="lbl">@(saved >= 0 ? T["Ahorras al mes"] : T["Te faltan al mes"])</div>
             <div class="val hero mono">@(saved > 0 ? "+" : null)@Fmt.Money(saved, cur)</div>
             @if (r.SavingsRate is { } rate)
             {
-                <span class="sub">@Math.Round(rate * 100, 0).ToString("0")&nbsp;% de lo que ingresas</span>
-                <div class="meter" role="img" aria-label="Parte de los ingresos que se ahorra">
+                <span class="sub">@T.F("{0} % de lo que ingresas", Math.Round(rate * 100, 0).ToString("0"))</span>
+                <div class="meter" role="img" aria-label="@T["Parte de los ingresos que se ahorra"]">
                     <i style="flex:@Flex(Math.Max(0, rate));background:var(--acc)"></i>
                     <i style="flex:@Flex(Math.Max(0, 1 - rate));background:rgba(255,255,255,.22)"></i>
                 </div>
             }
-            else { <span class="sub">Sin ingresos en el periodo</span> }
+            else { <span class="sub">@T["Sin ingresos en el periodo"]</span> }
         </div>
         <div class="cell">
-            <div class="lbl">Ingreso medio</div>
+            <div class="lbl">@T["Ingreso medio"]</div>
             <div class="val mono">@Fmt.Money(r.AvgIncome, cur)</div>
-            <span class="sub">al mes <Delta Change="r.IncomeChangePercent" UpIsGood="true" /></span>
+            <span class="sub">@T["al mes"] <Delta Change="r.IncomeChangePercent" UpIsGood="true" /></span>
         </div>
         <div class="cell">
-            <div class="lbl">Gasto medio</div>
+            <div class="lbl">@T["Gasto medio"]</div>
             <div class="val mono">@Fmt.Money(r.AvgExpenses, cur)</div>
-            <span class="sub">al mes <Delta Change="r.ExpensesChangePercent" UpIsGood="false" /></span>
+            <span class="sub">@T["al mes"] <Delta Change="r.ExpensesChangePercent" UpIsGood="false" /></span>
         </div>
         <div class="cell last">
-            <div class="lbl">Patrimonio neto</div>
+            <div class="lbl">@T["Patrimonio neto"]</div>
             <div class="val mono @(r.NetWorth < 0 ? "neg" : null)">@Fmt.Money(r.NetWorth, cur)</div>
-            <span class="sub"><span class="mono @(r.NetWorthChange < 0 ? "neg" : "pos")">@(r.NetWorthChange > 0 ? "+" : null)@Fmt.Money(r.NetWorthChange, cur)</span> en el periodo</span>
+            <span class="sub"><span class="mono @(r.NetWorthChange < 0 ? "neg" : "pos")">@(r.NetWorthChange > 0 ? "+" : null)@Fmt.Money(r.NetWorthChange, cur)</span> @T["en el periodo"]</span>
         </div>
     </section>
 
     @if (_insights.Count > 0)
     {
         <section class="pane st-pane" aria-labelledby="h-ins">
-            <div class="pane-h"><span class="lbl" id="h-ins">Lo que dicen tus números</span></div>
+            <div class="pane-h"><span class="lbl" id="h-ins">@T["Lo que dicen tus números"]</span></div>
             <div class="insights">
                 @foreach (var i in _insights)
                 {
@@ -106,29 +106,29 @@ else
     }
 
     <section class="pane st-pane" aria-labelledby="h-flow">
-        <div class="pane-h"><span class="lbl" id="h-flow">Ingresos y gastos por mes</span><a href="movimientos">Ver movimientos</a></div>
-        <ColumnChart Title="Ingresos y gastos por mes" Labels="labels" LongLabels="longs" Format="money" LastInProgress="last"
-                     Series="@(new ChartSeries[] { new("Ingresos", r.Series.Select(s => s.Income).ToList(), "s-inc"), new("Gastos", r.Series.Select(s => s.Expenses).ToList(), "s-exp") })" />
+        <div class="pane-h"><span class="lbl" id="h-flow">@T["Ingresos y gastos por mes"]</span><a href="movimientos">@T["Ver movimientos"]</a></div>
+        <ColumnChart Title="@T["Ingresos y gastos por mes"]" Labels="labels" LongLabels="longs" Format="money" LastInProgress="last"
+                     Series="@(new ChartSeries[] { new(T["Ingresos"], r.Series.Select(s => s.Income).ToList(), "s-inc"), new(T["Gastos"], r.Series.Select(s => s.Expenses).ToList(), "s-exp") })" />
     </section>
 
     <div class="cols st-cols">
         <section class="pane" aria-labelledby="h-net">
-            <div class="pane-h"><span class="lbl" id="h-net">Ahorro neto por mes</span><span class="sub">@(netSeries.Count < r.Series.Count ? "meses completos" : "ingresos − gastos")</span></div>
-            <ColumnChart Title="Ahorro neto por mes" Labels="@netSeries.Select(s => ChartMath.MonthLabel(s.Month)).ToList()" LongLabels="@netSeries.Select(s => ChartMath.MonthLong(s.Month)).ToList()"
+            <div class="pane-h"><span class="lbl" id="h-net">@T["Ahorro neto por mes"]</span><span class="sub">@(netSeries.Count < r.Series.Count ? T["meses completos"] : T["ingresos − gastos"])</span></div>
+            <ColumnChart Title="@T["Ahorro neto por mes"]" Labels="@netSeries.Select(s => ChartMath.MonthLabel(s.Month)).ToList()" LongLabels="@netSeries.Select(s => ChartMath.MonthLong(s.Month)).ToList()"
                          Format="money" LastInProgress="@(netSeries.Count == r.Series.Count && last)" NegativeCss="s-exp"
-                         Series="@(new ChartSeries[] { new("Ahorro", netSeries.Select(s => s.Net).ToList(), "s-inc") })" />
+                         Series="@(new ChartSeries[] { new(T["Ahorro"], netSeries.Select(s => s.Net).ToList(), "s-inc") })" />
         </section>
         <section class="pane" aria-labelledby="h-nw">
-            <div class="pane-h"><span class="lbl" id="h-nw">Patrimonio neto</span><span class="sub">al cierre de cada mes</span></div>
-            <LineChart Title="Patrimonio neto al cierre de cada mes" Name="Patrimonio" Labels="labels" LongLabels="longs" Format="money" Values="r.Series.Select(s => s.NetWorth).ToList()" />
+            <div class="pane-h"><span class="lbl" id="h-nw">@T["Patrimonio neto"]</span><span class="sub">@T["al cierre de cada mes"]</span></div>
+            <LineChart Title="@T["Patrimonio neto al cierre de cada mes"]" Name="Patrimonio" Labels="labels" LongLabels="longs" Format="money" Values="r.Series.Select(s => s.NetWorth).ToList()" />
         </section>
     </div>
 
     <section class="pane st-pane" aria-labelledby="h-cat">
-        <div class="pane-h"><span class="lbl" id="h-cat">Dónde se va tu dinero</span><span class="sub">media mensual y cambio frente al periodo anterior</span></div>
+        <div class="pane-h"><span class="lbl" id="h-cat">@T["Dónde se va tu dinero"]</span><span class="sub">@T["media mensual y cambio frente al periodo anterior"]</span></div>
         @if (r.Categories.Count == 0)
         {
-            <div class="empty">Aún no hay gastos en este periodo.</div>
+            <div class="empty">@T["Aún no hay gastos en este periodo."]</div>
         }
         else
         {
@@ -138,10 +138,10 @@ else
                 {
                     <div class="catrow">
                         <span class="nm">@c.Name</span>
-                        <span class="mb" role="img" aria-label="@Pct(c.Share) del gasto"><i style="width:@Width(c.Share, top)%"></i></span>
-                        <span class="mono av">@Fmt.Money(c.AveragePerMonth, cur)<span class="sub">@Pct(c.Share) del gasto</span></span>
+                        <span class="mb" role="img" aria-label="@T.F("{0} del gasto", Pct(c.Share))"><i style="width:@Width(c.Share, top)%"></i></span>
+                        <span class="mono av">@Fmt.Money(c.AveragePerMonth, cur)<span class="sub">@T.F("{0} del gasto", Pct(c.Share))</span></span>
                         <span class="dl"><Delta Change="c.ChangePercent" UpIsGood="false" /></span>
-                        <span class="sp"><Spark Values="c.Monthly" Label="@($"Tendencia mensual de {c.Name}")" /></span>
+                        <span class="sp"><Spark Values="c.Monthly" Label="@(T.F("Tendencia mensual de {0}", c.Name))" /></span>
                     </div>
                 }
             </div>
@@ -151,51 +151,51 @@ else
     var mi = r.Micro;
     <div class="ph sub-h st-micro-h">
         <div>
-            <h2>Microgastos <span class="sub inline">compras pequeñas que se repiten</span></h2>
+            <h2>@T["Microgastos"] <span class="sub inline">@T["compras pequeñas que se repiten"]</span></h2>
         </div>
     </div>
-    <div class="chips" role="group" aria-label="Qué se considera microgasto">
-        <span class="chips-lbl">Hasta</span>
+    <div class="chips" role="group" aria-label="@T["Qué se considera microgasto"]">
+        <span class="chips-lbl">@T["Hasta"]</span>
         <button type="button" class="chip @(_threshold is null ? "on" : null)" aria-pressed="@(_threshold is null)" @onclick="() => SelectThreshold(null)">
-            Automático@(mi.ThresholdIsAuto ? " · " + Fmt.Money(mi.Threshold, cur) : null)
+            @T.F("Automático{0}", mi.ThresholdIsAuto ? " · " + Fmt.Money(mi.Threshold, cur) : null)
         </button>
         <label class="chip-in @(_threshold is not null ? "on" : null)">
-            <input class="in" type="number" inputmode="decimal" min="1" step="1" placeholder="Otro importe"
-                   aria-label="Importe máximo de un microgasto" value="@_thresholdText" @onchange="OnThreshold" />
+            <input class="in" type="number" inputmode="decimal" min="1" step="1" placeholder="@T["Otro importe"]"
+                   aria-label="@T["Importe máximo de un microgasto"]" value="@_thresholdText" @onchange="OnThreshold" />
             <span>@Fmt.Symbol(cur)</span>
         </label>
     </div>
 
     @if (mi.Count == 0)
     {
-        <div class="empty edge">No hay compras de @Fmt.Money(mi.Threshold, cur) o menos en este periodo.</div>
+        <div class="empty edge">@T.F("No hay compras de {0} o menos en este periodo.", Fmt.Money(mi.Threshold, cur))</div>
     }
     else
     {
-        <section class="strip micro-strip" aria-label="Resumen de microgastos">
+        <section class="strip micro-strip" aria-label="@T["Resumen de microgastos"]">
             <div class="cell">
-                <div class="lbl">Suman al mes</div>
+                <div class="lbl">@T["Suman al mes"]</div>
                 <div class="val mono">@Fmt.Money(mi.MonthlyRate, cur)</div>
-                <span class="sub">@mi.Count compras de @Fmt.Money(mi.Threshold, cur) o menos</span>
+                <span class="sub">@T.F("{0} compras de {1} o menos", mi.Count, Fmt.Money(mi.Threshold, cur))</span>
             </div>
             <div class="cell">
-                <div class="lbl">A este ritmo, al año</div>
+                <div class="lbl">@T["A este ritmo, al año"]</div>
                 <div class="val mono neg">@Fmt.Money(mi.AnnualProjection, cur)</div>
-                <span class="sub">si nada cambia</span>
+                <span class="sub">@T["si nada cambia"]</span>
             </div>
             <div class="cell">
-                <div class="lbl">Peso en tus gastos</div>
+                <div class="lbl">@T["Peso en tus gastos"]</div>
                 <div class="val mono">@Pct(mi.ShareOfSpending)</div>
-                <span class="sub">del dinero, en el @Pct(mi.ShareOfMovements) de las compras</span>
+                <span class="sub">@T.F("del dinero, en el {0} de las compras", Pct(mi.ShareOfMovements))</span>
             </div>
         </section>
 
         <div class="cols st-cols">
             <section class="pane" aria-labelledby="h-payee">
-                <div class="pane-h"><span class="lbl" id="h-payee">Los que más suman</span><span class="sub">comercios con 2 o más compras</span></div>
+                <div class="pane-h"><span class="lbl" id="h-payee">@T["Los que más suman"]</span><span class="sub">@T["comercios con 2 o más compras"]</span></div>
                 @if (mi.Payees.Count == 0)
                 {
-                    <div class="empty">Ningún comercio se repite todavía: son compras sueltas.</div>
+                    <div class="empty">@T["Ningún comercio se repite todavía: son compras sueltas."]</div>
                 }
                 else
                 {
@@ -205,19 +205,19 @@ else
                             <div class="catrow payee">
                                 <span class="nm">@p.Name<span class="sub">@p.Category</span></span>
                                 <span class="mono av">@Fmt.Money(p.Total, cur)<span class="sub">@p.Count × @Fmt.Money(p.Average, cur)</span></span>
-                                <span class="dl mono yr"><span class="sub">al año</span>@Fmt.Money(p.AnnualProjection, cur)</span>
+                                <span class="dl mono yr"><span class="sub">@T["al año"]</span>@Fmt.Money(p.AnnualProjection, cur)</span>
                             </div>
                         }
                     </div>
                 }
             </section>
             <section class="pane" aria-labelledby="h-wd">
-                <div class="pane-h"><span class="lbl" id="h-wd">¿Qué días se te escapan?</span><span class="sub">microgastos por día de la semana</span></div>
-                <ColumnChart Title="Microgastos por día de la semana" Labels="WeekdayLabels" LongLabels="WeekdayLong" Format="money"
-                             Series="@(new ChartSeries[] { new("Microgastos", mi.Weekdays.Select(w => w.Total).ToList(), "s-exp") })" />
+                <div class="pane-h"><span class="lbl" id="h-wd">@T["¿Qué días se te escapan?"]</span><span class="sub">@T["microgastos por día de la semana"]</span></div>
+                <ColumnChart Title="@T["Microgastos por día de la semana"]" Labels="WeekdayLabels" LongLabels="WeekdayLong" Format="money"
+                             Series="@(new ChartSeries[] { new(T["Microgastos"], mi.Weekdays.Select(w => w.Total).ToList(), "s-exp") })" />
                 @if (mi.Categories.Count > 0)
                 {
-                    <div class="pane-h st-sub"><span class="lbl">Por categoría</span></div>
+                    <div class="pane-h st-sub"><span class="lbl">@T["Por categoría"]</span></div>
                     <div class="chipcloud">
                         @foreach (var c in mi.Categories)
                         {
@@ -229,16 +229,16 @@ else
         </div>
 
         <section class="pane st-pane" aria-labelledby="h-mm">
-            <div class="pane-h"><span class="lbl" id="h-mm">Microgastos por mes</span></div>
-            <ColumnChart Title="Microgastos por mes" Labels="labels" LongLabels="longs" Format="money" LastInProgress="last"
-                         Series="@(new ChartSeries[] { new("Microgastos", mi.MonthlyTotals, "s-exp") })" />
+            <div class="pane-h"><span class="lbl" id="h-mm">@T["Microgastos por mes"]</span></div>
+            <ColumnChart Title="@T["Microgastos por mes"]" Labels="labels" LongLabels="longs" Format="money" LastInProgress="last"
+                         Series="@(new ChartSeries[] { new(T["Microgastos"], mi.MonthlyTotals, "s-exp") })" />
         </section>
     }
 }
 
 @code {
-    private static readonly string[] WeekdayLabels = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
-    private static readonly string[] WeekdayLong = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+    private string[] WeekdayLabels => [T["Lun"], T["Mar"], T["Mié"], T["Jue"], T["Vie"], T["Sáb"], T["Dom"]];
+    private string[] WeekdayLong => [T["Lunes"], T["Martes"], T["Miércoles"], T["Jueves"], T["Viernes"], T["Sábado"], T["Domingo"]];
 
     private StatsReport? _report;
     private IReadOnlyList<Insight> _insights = [];

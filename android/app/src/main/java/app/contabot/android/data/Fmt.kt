@@ -1,5 +1,6 @@
 package app.contabot.android.data
 
+import app.contabot.android.i18n.Tr
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.DecimalFormat
@@ -13,8 +14,9 @@ import java.util.Locale
  * catálogo de monedas del servidor.
  */
 object Fmt {
-    private val es = Locale.forLanguageTag("es-ES")
+    private val es = Locale.forLanguageTag("es-ES")   // el euro se escribe a la española en cualquier idioma
     private val symbols = DecimalFormatSymbols(es)
+    private val loc get() = Tr.locale
     private const val MINUS = "−"
 
     @Volatile private var catalog: Map<String, Currency> = emptyMap()
@@ -51,7 +53,7 @@ object Fmt {
     fun signed(v: BigDecimal, currency: String, positive: Boolean) =
         write(if (positive) "+" else MINUS, v, currency)
 
-    fun percent(v: Double) = (if (v > 0) "+" else if (v < 0) MINUS else "") + Math.abs(v).let { "%.0f".format(es, it) } + " %"
+    fun percent(v: Double) = (if (v > 0) "+" else if (v < 0) MINUS else "") + Math.abs(v).let { "%.0f".format(loc, it) } + " %"
 
     /** Lee un importe escrito por una persona: «12,50», «12.50» y «1.234,56». Misma regla que la web. */
     fun parseAmount(text: String): BigDecimal? {
@@ -69,25 +71,25 @@ object Fmt {
     }
 
     fun kind(kind: String) = when (kind) {
-        "Checking" -> "Cuenta corriente"; "Savings" -> "Ahorro"; "Cash" -> "Efectivo"; "Investment" -> "Inversión"
-        "CreditCard" -> "Tarjeta de crédito"; "Loan" -> "Préstamo"; "Mortgage" -> "Hipoteca"
+        "Checking" -> Tr.t("Cuenta corriente"); "Savings" -> Tr.t("Ahorro"); "Cash" -> Tr.t("Efectivo"); "Investment" -> Tr.t("Inversión")
+        "CreditCard" -> Tr.t("Tarjeta de crédito"); "Loan" -> Tr.t("Préstamo"); "Mortgage" -> Tr.t("Hipoteca")
         else -> kind
     }
 
-    fun type(t: TxType) = when (t) { TxType.Expense -> "Gasto"; TxType.Income -> "Ingreso"; TxType.Transfer -> "Transferencia" }
+    fun type(t: TxType) = when (t) { TxType.Expense -> Tr.t("Gasto"); TxType.Income -> Tr.t("Ingreso"); TxType.Transfer -> Tr.t("Transferencia") }
 
-    private fun month(d: LocalDate) = d.month.getDisplayName(TextStyle.SHORT, es).trimEnd('.')
+    private fun month(d: LocalDate) = d.month.getDisplayName(TextStyle.SHORT, loc).trimEnd('.')
 
     fun day(d: LocalDate) = "${d.dayOfMonth} ${month(d)} ${d.year}"
     fun dayShort(d: LocalDate) = "%02d/%02d".format(d.dayOfMonth, d.monthValue)
-    fun monthShort(d: LocalDate) = d.month.getDisplayName(TextStyle.SHORT, es).trimEnd('.').replaceFirstChar { it.uppercase() }
+    fun monthShort(d: LocalDate) = d.month.getDisplayName(TextStyle.SHORT, loc).trimEnd('.').replaceFirstChar { it.uppercase() }
 
-    fun monthName(d: LocalDate) = d.month.getDisplayName(TextStyle.FULL, es).replaceFirstChar { it.uppercase() } + " " + d.year
+    fun monthName(d: LocalDate) = d.month.getDisplayName(TextStyle.FULL, loc).replaceFirstChar { it.uppercase() } + " " + d.year
 
     /** Cabecera de día de la lista: «Hoy», «Ayer» o «14 dic». */
     fun dayHeader(d: LocalDate, today: LocalDate): String = when (d) {
-        today -> "Hoy"
-        today.minusDays(1) -> "Ayer"
+        today -> Tr.t("Hoy")
+        today.minusDays(1) -> Tr.t("Ayer")
         else -> "${d.dayOfMonth} ${month(d)}" + if (d.year != today.year) " ${d.year}" else ""
     }
 }

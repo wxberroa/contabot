@@ -1,5 +1,6 @@
 package app.contabot.android.ui.screens
 
+import app.contabot.android.i18n.Tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -94,7 +95,7 @@ fun AccountDetailScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onEdit
             } else if (account.kind in setOf("Loan", "Mortgage") && account.monthlyPayment != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Metric("Cuota", Fmt.money(account.monthlyPayment, account.currency), Modifier.weight(1f))
-                    Metric("Plazo", "${account.termMonths ?: "—"} meses", Modifier.weight(1f))
+                    Metric("Plazo", Tr.f("{0} meses", account.termMonths ?: "—"), Modifier.weight(1f))
                 }
             }
         }
@@ -156,8 +157,8 @@ private fun CardDates(a: Account) {
         val due = app.contabot.android.data.CardCycle.nextDueDate(day, grace, today)
         val daysLeft = java.time.temporal.ChronoUnit.DAYS.between(today, due)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Card(Modifier.weight(1f)) { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { Lbl("Último corte"); Money(Fmt.day(cut), Type.title); T("Cada día $day", Type.meta, c.t3) } }
-            Card(Modifier.weight(1f)) { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { Lbl("Fecha límite de pago"); Money(Fmt.day(due), Type.title); T(if (daysLeft == 0L) "Vence hoy" else "Faltan $daysLeft días", Type.meta, if (daysLeft <= 5) c.neg else c.t3) } }
+            Card(Modifier.weight(1f)) { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { Lbl("Último corte"); Money(Fmt.day(cut), Type.title); T(Tr.f("Cada día {0}", day), Type.meta, c.t3) } }
+            Card(Modifier.weight(1f)) { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { Lbl("Fecha límite de pago"); Money(Fmt.day(due), Type.title); T(if (daysLeft == 0L) "Vence hoy" else Tr.f("Faltan {0} días", daysLeft), Type.meta, if (daysLeft <= 5) c.neg else c.t3) } }
         }
         return
     }
@@ -167,9 +168,9 @@ private fun CardDates(a: Account) {
     val nextDue = if (owing) st.dueDate else app.contabot.android.data.CardCycle.nextDueDate(day, grace, today)
     val daysLeft = java.time.temporal.ChronoUnit.DAYS.between(today, st.dueDate)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Metric("Saldo del corte", Fmt.money(st.statementBalance, a.currency), Modifier.weight(1f), sub = "Corte del ${Fmt.day(st.statementDate)}")
+        Metric("Saldo del corte", Fmt.money(st.statementBalance, a.currency), Modifier.weight(1f), sub = Tr.f("Corte del {0}", Fmt.day(st.statementDate)))
         Metric("Por pagar", Fmt.money(st.toPay, a.currency), Modifier.weight(1f), negative = owing, positive = !owing,
-            sub = if (owing) "Abonado ${Fmt.money(st.paidSince, a.currency)}" else "Corte pagado")
+            sub = if (owing) Tr.f("Abonado {0}", Fmt.money(st.paidSince, a.currency)) else "Corte pagado")
     }
     Card { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Lbl("Fecha límite de pago")
@@ -177,9 +178,9 @@ private fun CardDates(a: Account) {
         T(
             when {
                 !owing -> "Sin saldo pendiente del último corte"
-                st.overdue -> "Venció hace ${-daysLeft} ${if (daysLeft == -1L) "día" else "días"}: págala cuanto antes"
+                st.overdue -> Tr.f(if (daysLeft == -1L) "Venció hace {0} día: págala cuanto antes" else "Venció hace {0} días: págala cuanto antes", -daysLeft)
                 daysLeft == 0L -> "Vence hoy"
-                else -> "Faltan $daysLeft días"
+                else -> Tr.f("Faltan {0} días", daysLeft)
             },
             Type.meta, if (owing && (st.overdue || daysLeft <= 5)) c.neg else c.t3,
         )

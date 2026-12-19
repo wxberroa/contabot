@@ -1,5 +1,6 @@
 package app.contabot.android
 
+import app.contabot.android.i18n.Tr
 import app.contabot.android.data.BudgetLine
 import app.contabot.android.data.Budgets
 import app.contabot.android.data.Fmt
@@ -16,7 +17,7 @@ object Alerts {
     const val WARN_PERCENT = 80.0
     const val LIMIT_PERCENT = 100.0
 
-    data class Item(val key: String, val text: String)
+    data class Item(val key: String, val text: String, val urgent: Boolean = false)
     data class Plan(val budgets: List<Item>, val payments: List<Item>) {
         val isEmpty get() = budgets.isEmpty() && payments.isEmpty()
         val keys get() = (budgets + payments).map { it.key }
@@ -37,19 +38,19 @@ object Alerts {
 
     private fun budgetItem(b: Budgets, line: BudgetLine): Item? {
         val level = level(line).takeIf { it > 0 } ?: return null
-        val text = "${line.category}: ${Fmt.money(line.spent, b.currency)} de ${Fmt.money(line.limit, b.currency)} (${line.percent.toInt()} %)"
-        return Item("budget:${b.month}:${b.currency}:${line.categoryId}:$level", (if (level >= 100) "Límite alcanzado · " else "Casi agotado · ") + text)
+        val text = Tr.f("{0}: {1} de {2} ({3} %)", line.category, Fmt.money(line.spent, b.currency), Fmt.money(line.limit, b.currency), line.percent.toInt())
+        return Item("budget:${b.month}:${b.currency}:${line.categoryId}:$level", Tr.t(if (level >= 100) "Límite alcanzado · " else "Casi agotado · ") + text)
     }
 
     private fun payments(upcoming: Upcoming?, today: LocalDate): List<Item> = upcoming?.payments.orEmpty().mapNotNull { p ->
         val days = ChronoUnit.DAYS.between(today, p.date).toInt()
         val amount = Fmt.money(p.amount, p.currency)
         when {
-            p.overdue -> Item("pay:late:${p.name}:${p.date}", "Vencido · ${p.name}: $amount")
+            p.overdue -> Item("pay:late:${p.name}:${p.date}", Tr.f("Vencido · {0}: {1}", p.name, amount), urgent = true)
             days in 0..3 -> {
                 val bucket = if (days >= 2) 3 else days     // 3 días antes, el día anterior y el mismo día
-                val whenText = when (days) { 0 -> "Hoy"; 1 -> "Mañana"; else -> "En $days días (${Fmt.dayShort(p.date)})" }
-                Item("pay:${p.name}:${p.date}:$bucket", "$whenText · ${p.name}: $amount")
+                val whenText = when (days) { 0 -> Tr.t("Hoy"); 1 -> Tr.t("Mañana"); else -> Tr.f("En {0} días ({1})", days, Fmt.dayShort(p.date)) }
+                Item("pay:${p.name}:${p.date}:$bucket", "$whenText · ${p.name}: $amount", urgent = days == 0)
             }
             else -> null
         }

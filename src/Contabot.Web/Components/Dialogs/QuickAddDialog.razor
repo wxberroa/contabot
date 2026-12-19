@@ -12,22 +12,22 @@
     <DialogContent>
         @if (Editing is null)
         {
-        <div class="seg" role="group" aria-label="Tipo de movimiento">
-            <button type="button" class="@(_type == TransactionType.Expense ? "on" : null)" @onclick="() => _type = TransactionType.Expense">Gasto</button>
-            <button type="button" class="@(_type == TransactionType.Income ? "on" : null)" @onclick="() => _type = TransactionType.Income">Ingreso</button>
-            <button type="button" class="@(_type == TransactionType.Transfer ? "on" : null)" @onclick="() => _type = TransactionType.Transfer">Transferencia</button>
+        <div class="seg" role="group" aria-label="@T["Tipo de movimiento"]">
+            <button type="button" class="@(_type == TransactionType.Expense ? "on" : null)" @onclick="() => _type = TransactionType.Expense">@T["Gasto"]</button>
+            <button type="button" class="@(_type == TransactionType.Income ? "on" : null)" @onclick="() => _type = TransactionType.Income">@T["Ingreso"]</button>
+            <button type="button" class="@(_type == TransactionType.Transfer ? "on" : null)" @onclick="() => _type = TransactionType.Transfer">@T["Transferencia"]</button>
         </div>
         }
 
         <div class="amount">
             <input class="mono @(_type == TransactionType.Expense ? "neg" : _type == TransactionType.Income ? "pos" : null)"
-                   type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="Importe" autofocus @bind="_amountText" @bind:event="oninput" @bind:after="Recalc" />
+                   type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="@T["Importe"]" autofocus @bind="_amountText" @bind:event="oninput" @bind:after="Recalc" />
             <span>@Fmt.Symbol(AmountCurrency)</span>
         </div>
 
         <div>
             <div class="field">
-                <label for="q-acc">@(_type == TransactionType.Income ? "Ingresa en" : "Desde")</label>
+                <label for="q-acc">@(_type == TransactionType.Income ? T["Ingresa en"] : T["Desde"])</label>
                 <select id="q-acc" class="in" @bind="_account" @bind:after="AccountChanged">
                     @foreach (var a in Choices)
                     {
@@ -39,9 +39,9 @@
             @if (_type == TransactionType.Transfer)
             {
                 <div class="field">
-                    <label for="q-to">Hacia</label>
+                    <label for="q-to">@T["Hacia"]</label>
                     <select id="q-to" class="in" @bind="_target" @bind:after="Recalc">
-                        <option value="">Elegir cuenta…</option>
+                        <option value="">@T["Elegir cuenta…"]</option>
                         @foreach (var a in TargetChoices)
                         {
                             <option value="@a.Id.Value">@a.Name · @Fmt.Kind(a.Kind)@(_multiCurrency ? " · " + a.Currency : null)</option>
@@ -50,11 +50,11 @@
                 </div>
                 @if (Converting)
                 {
-                    <div class="fx" role="group" aria-label="Conversión de moneda">
+                    <div class="fx" role="group" aria-label="@T["Conversión de moneda"]">
                         <div class="fx-row">
                             <span class="fx-l mono">1 @LeftCurrency =</span>
                             <input class="in mono" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00"
-                                   aria-label="Cuánto vale 1 @LeftCurrency en @RightCurrency" @bind="_rateText" @bind:event="oninput" @bind:after="RateChanged" />
+                                   aria-label="@T.F("Cuánto vale 1 {0} en {1}", LeftCurrency, RightCurrency)" @bind="_rateText" @bind:event="oninput" @bind:after="RateChanged" />
                             <span class="fx-r">@RightCurrency</span>
                         </div>
                         <div class="fx-row">
@@ -63,15 +63,15 @@
                                    aria-label="@OtherLabel" @bind="_otherText" @bind:event="oninput" @bind:after="OtherChanged" />
                             <span class="fx-r">@RightCurrency</span>
                         </div>
-                        <span class="hint">Escribe cuánto vale una unidad de @LeftCurrency en @RightCurrency, o el importe exacto que cobra el banco.</span>
+                        <span class="hint">@T.F("Escribe cuánto vale una unidad de {0} en {1}, o el importe exacto que cobra el banco.", LeftCurrency, RightCurrency)</span>
                     </div>
                 }
-                <div class="note">Para pagar una tarjeta o amortizar un préstamo, elige la deuda como destino. Si es de otra moneda, indica la tasa de cambio.</div>
+                <div class="note">@T["Para pagar una tarjeta o amortizar un préstamo, elige la deuda como destino. Si es de otra moneda, indica la tasa de cambio."]</div>
             }
             else
             {
                 <div class="field">
-                    <label for="q-payee">@(_type == TransactionType.Expense ? "Comercio" : "Origen")</label>
+                    <label for="q-payee">@(_type == TransactionType.Expense ? T["Comercio"] : T["Origen"])</label>
                     <input id="q-payee" class="in" type="text" maxlength="120" @bind="_payee" @bind:event="oninput" />
                 </div>
             }
@@ -79,9 +79,9 @@
             @if (_type == TransactionType.Expense)
             {
                 <div class="field">
-                    <label for="q-cat">Categoría</label>
+                    <label for="q-cat">@T["Categoría"]</label>
                     <select id="q-cat" class="in" @bind="_category">
-                        <option value="">Sin categoría</option>
+                        <option value="">@T["Sin categoría"]</option>
                         @foreach (var c in _categories)
                         {
                             <option value="@c.Id.Value">@c.Name</option>
@@ -91,18 +91,18 @@
             }
 
             <div class="field">
-                <label for="q-date">Fecha</label>
+                <label for="q-date">@T["Fecha"]</label>
                 <input id="q-date" class="in" type="date" min="@MinDate" @bind="_date" />
             </div>
             <div class="field">
-                <label for="q-note">Nota</label>
-                <input id="q-note" class="in" type="text" maxlength="200" placeholder="Opcional" @bind="_description" @bind:event="oninput" />
+                <label for="q-note">@T["Nota"]</label>
+                <input id="q-note" class="in" type="text" maxlength="200" placeholder="@T["Opcional"]" @bind="_description" @bind:event="oninput" />
             </div>
 
             @if (_type == TransactionType.Expense && Editing is null)
             {
                 <div class="field top" role="group" aria-labelledby="q-rcpt">
-                    <span class="flbl" id="q-rcpt">Factura</span>
+                    <span class="flbl" id="q-rcpt">@T["Factura"]</span>
                     <div class="rcpt-box">
                         @if (_receipts.Count < Receipt.MaxPerTransaction)
                         {
@@ -120,7 +120,7 @@
                         }
                         @if (_receipts.Count == 0)
                         {
-                            <span class="hint">Opcional: foto o PDF del comprobante.</span>
+                            <span class="hint">@T["Opcional: foto o PDF del comprobante."]</span>
                         }
                     </div>
                 </div>
@@ -129,8 +129,8 @@
     </DialogContent>
     <DialogActions>
         <div class="dlg-actions">
-            <button class="btn ghost" type="button" @onclick="() => Dialog.Cancel()">Cancelar</button>
-            <button class="btn" type="button" @onclick="Save" disabled="@_saving">Guardar</button>
+            <button class="btn ghost" type="button" @onclick="() => Dialog.Cancel()">@T["Cancelar"]</button>
+            <button class="btn" type="button" @onclick="Save" disabled="@_saving">@T["Guardar"]</button>
         </div>
     </DialogActions>
 </MudDialog>
@@ -195,9 +195,9 @@
     /// <summary>El importe principal va en la moneda de la izquierda cuando hay conversión; si no, en la de la cuenta.</summary>
     private string AmountCurrency => Converting ? LeftCurrency : CurrentCurrency;
 
-    private string OtherLabel => Source is not null && RightCurrency == Source.Currency ? $"Sale de «{Source.Name}»" : $"Recibe «{Target?.Name}»";
+    private string OtherLabel => Source is not null && RightCurrency == Source.Currency ? T.F("Sale de «{0}»", Source.Name) : T.F("Recibe «{0}»", Target?.Name);
 
-    private static readonly System.Globalization.CultureInfo Es = System.Globalization.CultureInfo.GetCultureInfo("es-ES");
+    private static System.Globalization.CultureInfo Es => System.Globalization.CultureInfo.CurrentCulture;
 
     private void AccountChanged() { _target = null; _rateText = _otherText = null; }
 
@@ -274,10 +274,10 @@
 
     private async Task Save()
     {
-        if (_account is not { } account) { Snackbar.Add("Selecciona una cuenta.", Severity.Warning); return; }
-        if (!Fmt.TryParseAmount(_amountText, out var amount) || amount <= 0) { Snackbar.Add("Indica un importe mayor que cero.", Severity.Warning); return; }
-        if (_type == TransactionType.Transfer && _target is null) { Snackbar.Add("Selecciona la cuenta de destino.", Severity.Warning); return; }
-        if (!TryConversion(amount, out var sourceAmount, out var destinationAmount)) { Snackbar.Add("Indica la tasa de cambio o el importe que recibe el destino.", Severity.Warning); return; }
+        if (_account is not { } account) { Snackbar.Add(T["Selecciona una cuenta."], Severity.Warning); return; }
+        if (!Fmt.TryParseAmount(_amountText, out var amount) || amount <= 0) { Snackbar.Add(T["Indica un importe mayor que cero."], Severity.Warning); return; }
+        if (_type == TransactionType.Transfer && _target is null) { Snackbar.Add(T["Selecciona la cuenta de destino."], Severity.Warning); return; }
+        if (!TryConversion(amount, out var sourceAmount, out var destinationAmount)) { Snackbar.Add(T["Indica la tasa de cambio o el importe que recibe el destino."], Severity.Warning); return; }
         amount = sourceAmount;
 
         if (Editing is { } editing)
@@ -289,8 +289,8 @@
                 _category is { } cat ? new CategoryId(cat) : null, destinationAmount));
             _saving = false;
 
-            if (edited.IsFailure) { Snackbar.Add(edited.Error!.Message, Severity.Error); return; }
-            Snackbar.Add("Movimiento actualizado.", Severity.Success);
+            if (edited.IsFailure) { Snackbar.Add(T.Err(edited.Error!), Severity.Error); return; }
+            Snackbar.Add(T["Movimiento actualizado."], Severity.Success);
             Dialog.Close(DialogResult.Ok(true));
             return;
         }
@@ -306,7 +306,7 @@
 
         if (result.IsFailure)
         {
-            Snackbar.Add(result.Error!.Message, Severity.Error);
+            Snackbar.Add(T.Err(result.Error!), Severity.Error);
             return;
         }
 
@@ -320,12 +320,12 @@
                 if (attached.IsFailure)
                 {
                     missing++;
-                    Snackbar.Add($"No se pudo adjuntar «{file.Name}»: {attached.Error!.Message}", Severity.Warning);
+                    Snackbar.Add(T.F("No se pudo adjuntar «{0}»: {1}", file.Name, T.Err(attached.Error!)), Severity.Warning);
                 }
             }
         }
 
-        Snackbar.Add(missing == 0 ? "Movimiento guardado." : "Movimiento guardado, pero faltan comprobantes por adjuntar.",
+        Snackbar.Add(missing == 0 ? T["Movimiento guardado."] : T["Movimiento guardado, pero faltan comprobantes por adjuntar."],
             missing == 0 ? Severity.Success : Severity.Warning);
         Dialog.Close(DialogResult.Ok(true));
     }

@@ -6,12 +6,12 @@
 
 <div class="pickers">
     @* Solo en pantallas táctiles: en un ordenador «capture» se ignora y sería un botón duplicado. *@
-    <label class="btn ghost pick pick-cam" aria-label="Hacer foto de la factura">
-        <Ico Name="camera" Size="16" /> @(_busy ? "Leyendo…" : "Hacer foto")
+    <label class="btn ghost pick pick-cam" aria-label="@T["Hacer foto de la factura"]">
+        <Ico Name="camera" Size="16" /> @(_busy ? T["Leyendo…"] : T["Hacer foto"])
         <InputFile @key="_generation" OnChange="OnPicked" accept="image/*" capture="environment" disabled="@_busy" />
     </label>
-    <label class="btn ghost pick" aria-label="Adjuntar una imagen o un PDF">
-        <Ico Name="clip" Size="16" /> @(_busy ? "Leyendo…" : "Adjuntar archivo")
+    <label class="btn ghost pick" aria-label="@T["Adjuntar una imagen o un PDF"]">
+        <Ico Name="clip" Size="16" /> @(_busy ? T["Leyendo…"] : T["Adjuntar archivo"])
         <InputFile @key="_generation" OnChange="OnPicked" accept="image/*,application/pdf" multiple disabled="@_busy" />
     </label>
 </div>
@@ -31,7 +31,7 @@
         {
             var files = e.GetMultipleFiles(20);
             if (files.Count > Remaining)
-                Snackbar.Add($"Solo caben {Remaining} archivo(s) más; se ignoran los demás.", Severity.Warning);
+                Snackbar.Add(T.F("Solo caben {0} archivo(s) más; se ignoran los demás.", Remaining), Severity.Warning);
 
             foreach (var file in files.Take(Math.Max(0, Remaining)))
             {
@@ -50,7 +50,10 @@
     {
         try
         {
+            // Tope propio de los comprobantes (Receipt.MaxBytes), validado también en el dominio.
+#pragma warning disable S5693
             await using var stream = file.OpenReadStream(Receipt.MaxBytes);
+#pragma warning restore S5693
             using var buffer = new MemoryStream();
             await stream.CopyToAsync(buffer);
             var bytes = buffer.ToArray();
@@ -58,14 +61,14 @@
             // Se avisa aquí y no al guardar; el dominio vuelve a comprobarlo igualmente.
             if (ReceiptFormat.Detect(bytes) is null)
             {
-                Snackbar.Add($"«{file.Name}»: formato no admitido. Usa una foto (JPG, PNG, WebP, HEIC) o un PDF.", Severity.Warning);
+                Snackbar.Add(T.F("«{0}»: formato no admitido. Usa una foto (JPG, PNG, WebP, HEIC) o un PDF.", file.Name), Severity.Warning);
                 return null;
             }
             return bytes;
         }
         catch (IOException)
         {
-            Snackbar.Add($"«{file.Name}» supera el máximo de {Receipt.MaxBytes / 1024 / 1024} MB.", Severity.Warning);
+            Snackbar.Add(T.F("«{0}» supera el máximo de {1} MB.", file.Name, Receipt.MaxBytes / 1024 / 1024), Severity.Warning);
             return null;
         }
     }

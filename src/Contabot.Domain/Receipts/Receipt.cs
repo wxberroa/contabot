@@ -38,7 +38,7 @@ public sealed class Receipt : AggregateRoot<ReceiptId>
         if (content.Length == 0)
             throw new DomainException("El archivo está vacío.");
         if (content.Length > MaxBytes)
-            throw new DomainException($"El archivo supera el máximo de {MaxBytes / 1024 / 1024} MB.");
+            throw new DomainException("El archivo supera el máximo de {0} MB.", MaxBytes / 1024 / 1024);
         var contentType = ReceiptFormat.Detect(content)
             ?? throw new DomainException("Formato no admitido. Usa una foto (JPG, PNG, WebP, HEIC) o un PDF.");
 

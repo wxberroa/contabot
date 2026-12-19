@@ -144,11 +144,11 @@ internal sealed class UserDirectory(UserManager<ApplicationUser> users, RoleMana
     /// <summary>Los mensajes de Identity vienen en inglés: se traducen los habituales.</summary>
     private static string Translate(IdentityError e) => e.Code switch
     {
-        "DuplicateUserName" or "DuplicateEmail" => "Ya existe un usuario con ese correo.",
-        "InvalidEmail" or "InvalidUserName" => "El correo no es válido.",
-        "PasswordTooShort" => "La contraseña es demasiado corta (mínimo 10 caracteres).",
-        "PasswordRequiresDigit" => "La contraseña necesita un número.",
-        "PasswordRequiresLower" or "PasswordRequiresUpper" or "PasswordRequiresNonAlphanumeric" => "La contraseña no cumple los requisitos.",
+        "DuplicateUserName" or "DuplicateEmail" => Tr.T("Ya existe un usuario con ese correo."),
+        "InvalidEmail" or "InvalidUserName" => Tr.T("El correo no es válido."),
+        "PasswordTooShort" => Tr.T("La contraseña es demasiado corta (mínimo 10 caracteres)."),
+        "PasswordRequiresDigit" => Tr.T("La contraseña necesita un número."),
+        "PasswordRequiresLower" or "PasswordRequiresUpper" or "PasswordRequiresNonAlphanumeric" => Tr.T("La contraseña no cumple los requisitos."),
         _ => e.Description,
     };
 }

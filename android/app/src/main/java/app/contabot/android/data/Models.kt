@@ -90,6 +90,9 @@ data class Tx(
     val destinationName: String,
     val categoryId: String?,
     val categoryName: String?,
+    /** Solo transferencias entre monedas distintas: lo que recibe el destino, en su moneda. */
+    val destinationAmount: BigDecimal? = null,
+    val destinationCurrency: String? = null,
 ) {
     /** Lo que se ve como «comercio»: el destino de un gasto, la fuente de un ingreso. */
     val counterparty: String get() = when (type) { TxType.Expense -> destinationName; TxType.Income -> sourceName; TxType.Transfer -> "$sourceName → $destinationName" }
@@ -101,6 +104,8 @@ data class Tx(
             sourceId = o.getString("sourceAccountId"), sourceName = o.optString("sourceName"),
             destinationId = o.getString("destinationAccountId"), destinationName = o.optString("destinationName"),
             categoryId = o.strOrNull("categoryId"), categoryName = o.strOrNull("categoryName"),
+            destinationAmount = o.moneyOrNull("destinationAmount"),
+            destinationCurrency = o.strOrNull("destinationCurrency"),
         )
     }
 }
@@ -213,7 +218,7 @@ data class Stats(
 data class Currency(val code: String, val name: String, val symbol: String, val decimals: Int)
 
 /** Qué token es este y qué puede hacer hoy (ya recortado al rol de su dueño). */
-data class TokenInfo(val name: String, val scopes: Set<String>) {
+data class TokenInfo(val name: String, val scopes: Set<String>, val language: String? = null) {
     fun can(scope: String) = scope in scopes
 }
 
@@ -239,6 +244,8 @@ data class TxDraft(
     val payee: String,
     val description: String,
     val categoryId: String?,
+    /** Transferencia entre monedas distintas: lo que recibe la cuenta de destino. */
+    val destinationAmount: BigDecimal? = null,
 )
 
 // -- ayudas de JSON ----------------------------------------------------------------------------------------------------

@@ -32,7 +32,7 @@ public sealed record CreditCardTerms
     {
         if (creditLimit.IsNegative) throw new DomainException("El límite no puede ser negativo.");
         if (statementDay is < 1 or > 31) throw new DomainException("El día de corte debe estar entre 1 y 31.");
-        if (graceDays is < 1 or > MaxGraceDays) throw new DomainException($"Los días para pagar deben estar entre 1 y {MaxGraceDays}.");
+        if (graceDays is < 1 or > MaxGraceDays) throw new DomainException("Los días para pagar deben estar entre 1 y {0}.", MaxGraceDays);
         if (annualRate is < 0) throw new DomainException("El interés no puede ser negativo.");
         return new CreditCardTerms(creditLimit, statementDay, graceDays, annualRate);
     }
@@ -77,7 +77,7 @@ public sealed record LoanTerms
         decimal? originalPrincipal = null, DateOnly? startDate = null, int? paymentDay = null)
     {
         if (monthlyPayment.IsNegative) throw new DomainException("La cuota no puede ser negativa.");
-        if (termMonths is <= 0 or > MaxTermMonths) throw new DomainException($"El plazo debe estar entre 1 y {MaxTermMonths} meses.");
+        if (termMonths is <= 0 or > MaxTermMonths) throw new DomainException("El plazo debe estar entre 1 y {0} meses.", MaxTermMonths);
         if (annualRate is < 0) throw new DomainException("El interés no puede ser negativo.");
         if (originalPrincipal is <= 0) throw new DomainException("El monto original debe ser mayor que cero.");
         if (paymentDay is < 1 or > 31) throw new DomainException("El día de pago debe estar entre 1 y 31.");

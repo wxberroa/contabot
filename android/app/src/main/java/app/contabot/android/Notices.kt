@@ -1,5 +1,6 @@
 package app.contabot.android
 
+import app.contabot.android.i18n.Tr
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -46,8 +47,8 @@ object Notices {
     fun channel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
         if (manager.getNotificationChannel(CHANNEL) != null) return
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Presupuestos y pagos", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = "Avisa cuando un presupuesto llega al 80 % o al 100 % y antes de que venza un pago."
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, Tr.t("Presupuestos y pagos"), NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = Tr.t("Avisa cuando un presupuesto llega al 80 % o al 100 % y antes de que venza un pago.")
         })
     }
 
@@ -57,7 +58,7 @@ object Notices {
         channel(context)
         val id = (notice.id % Int.MAX_VALUE).toInt()
         val builder = base(context, id, notice.title.removePrefix("Contabot: ").replaceFirstChar(Char::uppercase), notice.body, notice.route)
-        builder.addAction(0, "Posponer 1 h", snoozeIntent(context, id, notice))
+        builder.addAction(0, Tr.t("Posponer 1 h"), snoozeIntent(context, id, notice))
         context.getSystemService(NotificationManager::class.java).notify(id, builder.build())
     }
 
@@ -66,11 +67,11 @@ object Notices {
         if (!AlertsWorker.canNotify(context) || !SecureStore(context).paymentNotices) return
         channel(context)
         val id = 5000 + (transactionId.hashCode() and 0xFFFF)
-        val sign = if (payment.isIncome) "Ingreso registrado" else "Pago registrado"
+        val sign = Tr.t(if (payment.isIncome) "Ingreso registrado" else "Pago registrado")
         val amount = "${payment.amount.stripTrailingZeros().toPlainString()} ${payment.currency ?: ""}".trim()
         val route = "tx/$transactionId"
         val builder = base(context, id, sign, "$amount · ${payment.merchant}".trim(' ', '·'), route)
-        builder.addAction(0, "Categorizar", open(context, id + 1, route))
+        builder.addAction(0, Tr.t("Categorizar"), open(context, id + 1, route))
         context.getSystemService(NotificationManager::class.java).notify(id, builder.build())
     }
 

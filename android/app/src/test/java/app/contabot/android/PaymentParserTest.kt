@@ -92,4 +92,17 @@ class PaymentParserTest {
         assertEquals(true, p.isIncome)
         assertEquals("4321", p.cardLast4)
     }
+
+    @Test fun `aviso de Google Wallet con el comercio de titulo y el importe al empezar el texto`() {
+        val p = parse("LAB REF HIGUEY BONAO", "DOP 5,269.40 con Qik Mastercard ••0912")!!
+        assertEquals(BigDecimal("5269.40"), p.amount)
+        assertEquals("DOP", p.currency)
+        assertEquals("LAB REF HIGUEY BONAO", p.merchant)
+        assertEquals("0912", p.cardLast4)
+        assertFalse(p.isIncome)
+    }
+
+    @Test fun `un importe con tarjeta pero sin forma de pago de Wallet sigue sin interpretarse`() {
+        assertNull(parse("Aviso", "Tu saldo es DOP 5,269.40; tarjeta ••0912"))
+    }
 }

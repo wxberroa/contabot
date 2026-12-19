@@ -10,16 +10,16 @@
 @inject TimeProvider Clock
 @inject AppEvents Events
 
-<PageTitle>Presupuestos · Contabot</PageTitle>
+<PageTitle>@T["Presupuestos · Contabot"]</PageTitle>
 
 <div class="ph">
-    <h1>Presupuestos <span class="sub inline">@MonthLabel</span></h1>
+    <h1>@T["Presupuestos"] <span class="sub inline">@MonthLabel</span></h1>
     <div class="tools">
-        <a class="btn text" href="reglas">Reglas</a>
-        <a class="btn text" href="recurrentes">Recurrentes</a>
+        <a class="btn text" href="reglas">@T["Reglas"]</a>
+        <a class="btn text" href="recurrentes">@T["Recurrentes"]</a>
         @if (Session.CanWrite)
         {
-        <button class="btn" type="button" @onclick="() => OpenDialog(null)" disabled="@(_categories.Count == 0)"><Ico Name="plus" Size="16" /> Nuevo presupuesto</button>
+        <button class="btn" type="button" @onclick="() => OpenDialog(null)" disabled="@(_categories.Count == 0)"><Ico Name="plus" Size="16" /> @T["Nuevo presupuesto"]</button>
         }
     </div>
 </div>
@@ -33,12 +33,12 @@
 else
 {
     var o = _overview;
-    <div class="chips" role="group" aria-label="Mes">
-        <button type="button" class="chip" @onclick="() => Move(-1)" aria-label="Mes anterior">‹ Anterior</button>
-        <button type="button" class="chip" @onclick="() => Move(1)" disabled="@(_month >= ThisMonth)" aria-label="Mes siguiente">Siguiente ›</button>
+    <div class="chips" role="group" aria-label="@T["Mes"]">
+        <button type="button" class="chip" @onclick="() => Move(-1)" aria-label="@T["Mes anterior"]">@T["‹ Anterior"]</button>
+        <button type="button" class="chip" @onclick="() => Move(1)" disabled="@(_month >= ThisMonth)" aria-label="@T["Mes siguiente"]">@T["Siguiente ›"]</button>
         @if (_currencies.Count > 1)
         {
-            <span class="chips-lbl">Ver en</span>
+            <span class="chips-lbl">@T["Ver en"]</span>
             @foreach (var code in _currencies)
             {
                 var c = code;
@@ -49,13 +49,13 @@ else
 
     @if (_categories.Count == 0)
     {
-        <div class="empty edge">Aún no hay categorías: se crean al registrar gastos con categoría.</div>
+        <div class="empty edge">@T["Aún no hay categorías: se crean al registrar gastos con categoría."]</div>
     }
     else if (o.Budgets.Count == 0)
     {
         <div class="empty edge">
-            Todavía no hay presupuestos en @o.Currency. Fija un límite mensual por categoría y verás cuánto llevas gastado.
-            <div><button class="btn" type="button" @onclick="() => OpenDialog(null)"><Ico Name="plus" Size="16" /> Crear el primero</button></div>
+            @T.F("Todavía no hay presupuestos en {0}. Fija un límite mensual por categoría y verás cuánto llevas gastado.", o.Currency)
+            <div><button class="btn" type="button" @onclick="() => OpenDialog(null)"><Ico Name="plus" Size="16" /> @T["Crear el primero"]</button></div>
         </div>
     }
     else
@@ -72,16 +72,16 @@ else
                     </span>
                     <span class="c-x">
                         <span class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100"
-                              aria-valuenow="@Math.Min(100, (int)Math.Round(pct * 100))" aria-label="Gastado en @line.Category">
+                              aria-valuenow="@Math.Min(100, (int)Math.Round(pct * 100))" aria-label="@T.F("Gastado en {0}", line.Category)">
                             <i style="width:@Percent(pct)%"></i>
                         </span>
                     </span>
                     <span class="mono r @(line.IsOver ? "neg" : null)">
-                        @(line.IsOver ? "Te pasas " + Fmt.Abs(-line.Remaining, o.Currency) : "Quedan " + Fmt.Abs(line.Remaining, o.Currency))
+                        @(line.IsOver ? T.F("Te pasas {0}", Fmt.Abs(-line.Remaining, o.Currency)) : T.F("Quedan {0}", Fmt.Abs(line.Remaining, o.Currency)))
                     </span>
                     <span class="acts">
-                        <button class="btn btn-sm text" type="button" @onclick="() => OpenDialog(line)">Cambiar</button>
-                        <button class="btn btn-sm text danger" type="button" @onclick="() => Remove(line)">Quitar</button>
+                        <button class="btn btn-sm text" type="button" @onclick="() => OpenDialog(line)">@T["Cambiar"]</button>
+                        <button class="btn btn-sm text danger" type="button" @onclick="() => Remove(line)">@T["Quitar"]</button>
                     </span>
                 </div>
             }
@@ -90,7 +90,7 @@ else
 
     @if (o.Unbudgeted.Count > 0)
     {
-        <div class="ph sub-h"><h2>Sin presupuesto este mes</h2></div>
+        <div class="ph sub-h"><h2>@T["Sin presupuesto este mes"]</h2></div>
         <div class="tbl">
             @foreach (var u in o.Unbudgeted)
             {
@@ -99,7 +99,7 @@ else
                     <span>@line.Category</span>
                     <span class="c-x"></span>
                     <span class="mono r">@Fmt.Money(line.Spent, o.Currency)</span>
-                    <span class="acts"><button class="btn btn-sm text" type="button" @onclick="() => OpenDialog(line)">Presupuestar</button></span>
+                    <span class="acts"><button class="btn btn-sm text" type="button" @onclick="() => OpenDialog(line)">@T["Presupuestar"]</button></span>
                 </div>
             }
         </div>
@@ -118,7 +118,7 @@ else
         get { var t = Clock.GetLocalNow(); return new DateOnly(t.Year, t.Month, 1); }
     }
 
-    private string MonthLabel => _month.ToString("MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("es-ES"));
+    private string MonthLabel => _month.ToString("MMMM yyyy", System.Globalization.CultureInfo.CurrentCulture);
 
     protected override async Task OnInitializedAsync()
     {
@@ -162,7 +162,7 @@ else
             : _categories.Where(c => !taken.Contains(c.Id)).ToList();
         if (categories.Count == 0)
         {
-            Snackbar.Add("Todas las categorías ya tienen presupuesto.", Severity.Info);
+            Snackbar.Add(T["Todas las categorías ya tienen presupuesto."], Severity.Info);
             return;
         }
 
@@ -172,7 +172,7 @@ else
             { x => x.Categories, categories },
             { x => x.Line, line },
         };
-        var dialog = await DialogService.ShowAsync<BudgetDialog>("Presupuesto", parameters,
+        var dialog = await DialogService.ShowAsync<BudgetDialog>(T["Presupuesto"], parameters,
             new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
         if (await dialog.Result is { Canceled: false }) Events.NotifyDataChanged();
     }
@@ -180,12 +180,12 @@ else
     private async Task Remove(BudgetLine line)
     {
         if (line.Id is not { } id) return;
-        var confirmed = await DialogService.ShowMessageBoxAsync("Quitar presupuesto",
-            $"¿Quitar el presupuesto de «{line.Category}»? Los gastos no se tocan.", yesText: "Quitar", cancelText: "Cancelar");
+        var confirmed = await DialogService.ShowMessageBoxAsync(T["Quitar presupuesto"],
+            T.F("¿Quitar el presupuesto de «{0}»? Los gastos no se tocan.", line.Category), yesText: T["Quitar"], cancelText: T["Cancelar"]);
         if (confirmed != true) return;
 
         var result = await Delete.HandleAsync(new DeleteBudgetCommand(id));
-        if (result.IsFailure) Snackbar.Add(result.Error!.Message, Severity.Error);
+        if (result.IsFailure) Snackbar.Add(T.Err(result.Error!), Severity.Error);
         else Events.NotifyDataChanged();
     }
 

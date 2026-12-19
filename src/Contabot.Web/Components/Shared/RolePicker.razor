@@ -5,7 +5,7 @@
         var r = role;
         <label class="role-opt">
             <input type="radio" name="@Name" checked="@(Value == r)" @onchange="() => Select(r)" />
-            <span><b>@AppRoles.Label(r)</b><span>@AppRoles.Description(r)</span></span>
+            <span><b>@T[AppRoles.Label(r)]</b><span>@T[AppRoles.Description(r)]</span></span>
         </label>
     }
 </div>

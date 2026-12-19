@@ -36,9 +36,9 @@ public sealed class CategoryRule : AggregateRoot<CategoryRuleId>
     {
         var normalized = Normalize(pattern);
         if (normalized.Length < MinPatternLength)
-            throw new DomainException($"El texto de la regla necesita al menos {MinPatternLength} letras: con menos coincidiría con casi todo.");
+            throw new DomainException("El texto de la regla necesita al menos {0} letras: con menos coincidiría con casi todo.", MinPatternLength);
         if (normalized.Length > MaxPatternLength)
-            throw new DomainException($"El texto de la regla admite como máximo {MaxPatternLength} caracteres.");
+            throw new DomainException("El texto de la regla admite como máximo {0} caracteres.", MaxPatternLength);
         Pattern = normalized;
         CategoryId = categoryId;
     }

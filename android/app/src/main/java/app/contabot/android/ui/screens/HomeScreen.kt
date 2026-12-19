@@ -1,5 +1,6 @@
 package app.contabot.android.ui.screens
 
+import app.contabot.android.i18n.Tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -88,7 +89,7 @@ private fun SummaryBody(vm: AppViewModel, s: Summary, onAccount: (String) -> Uni
         Metric(
             "Ahorro del mes", (if (net.signum() > 0) "+" else "") + Fmt.money(net, s.currency), Modifier.fillMaxWidth(),
             negative = net.signum() < 0, positive = net.signum() >= 0,
-            sub = if (s.income.signum() > 0) "${net.multiply(BigDecimal(100)).divide(s.income, 0, java.math.RoundingMode.HALF_UP)}% de tus ingresos" else null,
+            sub = if (s.income.signum() > 0) Tr.f("{0}% de tus ingresos", net.multiply(BigDecimal(100)).divide(s.income, 0, java.math.RoundingMode.HALF_UP)) else null,
         )
     }
 
@@ -162,7 +163,7 @@ private fun PlanningSections(vm: AppViewModel, currency: String) {
             SectionHeader("Próximos pagos")
             if (fixed != null) Card(Modifier.fillMaxWidth(), padding = 14.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Lbl("Fijos que te quedan este mes"); T("${fixed.count} ${if (fixed.count == 1) "pago" else "pagos"} recurrentes", Type.meta, c.t3, Modifier.padding(top = 2.dp)) }
+                    Column(Modifier.weight(1f)) { Lbl("Fijos que te quedan este mes"); T(Tr.f(if (fixed.count == 1) "{0} pago recurrente" else "{0} pagos recurrentes", fixed.count), Type.meta, c.t3, Modifier.padding(top = 2.dp)) }
                     Money(Fmt.money(fixed.amount, currency), Type.title)
                 }
             }
@@ -174,7 +175,7 @@ private fun PlanningSections(vm: AppViewModel, currency: String) {
                     Column(Modifier.weight(1f)) {
                         T(p.name, Type.bodyStrong, maxLines = 1)
                         T(
-                            when { p.overdue -> "Vencido"; days == 0L -> "Hoy"; days == 1L -> "Mañana"; else -> Fmt.day(p.date) } + if (p.isCard) " · saldo del último corte" else "",
+                            Tr.t(when { p.overdue -> "Vencido"; days == 0L -> "Hoy"; days == 1L -> "Mañana"; else -> Fmt.day(p.date) }) + if (p.isCard) Tr.t(" · saldo del último corte") else "",
                             Type.meta, if (p.overdue) c.neg else c.t3, maxLines = 1,
                         )
                     }
@@ -194,7 +195,7 @@ private fun PlanningSections(vm: AppViewModel, currency: String) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             T(b.category, Type.body, maxLines = 1)
-                            T("${Fmt.money(b.spent, currency)} de ${Fmt.money(b.limit, currency)}", Type.meta, c.t3, maxLines = 1)
+                            T(Tr.f("{0} de {1}", Fmt.money(b.spent, currency), Fmt.money(b.limit, currency)), Type.meta, c.t3, maxLines = 1)
                         }
                         Money("${b.percent.toInt()} %", Type.bodyStrong, if (b.percent >= 80) tone else c.t1)
                     }

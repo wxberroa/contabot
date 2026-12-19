@@ -61,7 +61,7 @@ else
             : null;
     }
 
-    private static string Subtitle(AccountDto a)
+    private string Subtitle(AccountDto a)
     {
         var parts = new List<string>();
         if (a.InstitutionName is { } bank) parts.Add(bank);
@@ -69,8 +69,8 @@ else
         if (a.AccountNumber is { Length: > 0 } n) parts.Add(Fmt.MaskedNumber(n));
         if (a.Kind is AccountKind.Loan or AccountKind.Mortgage)
         {
-            if (a.MonthlyPayment is { } fee) parts.Add($"cuota {Fmt.Money(fee, a.Currency)}");
-            if (PaidPercent(a) is { } pct) parts.Add($"{pct}% pagado");
+            if (a.MonthlyPayment is { } fee) parts.Add(T.F("cuota {0}", Fmt.Money(fee, a.Currency)));
+            if (PaidPercent(a) is { } pct) parts.Add(T.F("{0}% pagado", pct));
         }
         return string.Join(" · ", parts);
     }

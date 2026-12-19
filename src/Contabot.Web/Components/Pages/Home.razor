@@ -8,11 +8,11 @@
 @inject IDialogService DialogService
 @inject UserSession Session
 
-<PageTitle>Resumen · Contabot</PageTitle>
+<PageTitle>@T["Resumen · Contabot"]</PageTitle>
 
 <div class="ph">
-    <h1>Resumen <span class="sub inline">@MonthLabel</span></h1>
-    <div class="tools"><a class="btn text" href="estadisticas">Estadísticas</a><a class="btn text" href="presupuestos">Presupuestos</a><a class="btn text" href="recurrentes">Recurrentes</a><a class="btn text" href="importar">Importar</a></div>
+    <h1>@T["Resumen"] <span class="sub inline">@MonthLabel</span></h1>
+    <div class="tools"><a class="btn text" href="estadisticas">@T["Estadísticas"]</a><a class="btn text" href="presupuestos">@T["Presupuestos"]</a><a class="btn text" href="recurrentes">@T["Recurrentes"]</a><a class="btn text" href="importar">@T["Importar"]</a></div>
 </div>
 
 @if (_summary is null)
@@ -26,8 +26,8 @@ else
     var net = s.MonthIncome - s.MonthExpenses;
     @if (s.CurrenciesInUse.Count > 1)
     {
-        <div class="chips" role="group" aria-label="Moneda del resumen">
-            <span class="chips-lbl">Ver en</span>
+        <div class="chips" role="group" aria-label="@T["Moneda del resumen"]">
+            <span class="chips-lbl">@T["Ver en"]</span>
             @foreach (var code in s.CurrenciesInUse)
             {
                 var c = code;
@@ -35,13 +35,13 @@ else
             }
         </div>
     }
-    <section class="strip" aria-label="Resumen del patrimonio">
+    <section class="strip" aria-label="@T["Resumen del patrimonio"]">
         <div class="cell hero">
-            <div class="lbl">Patrimonio neto</div>
+            <div class="lbl">@T["Patrimonio neto"]</div>
             <div class="val hero mono @(s.NetWorth < 0 ? "neg" : null)">@Fmt.Money(s.NetWorth, s.Currency)</div>
             @if (total > 0)
             {
-                <div class="meter" role="img" aria-label="Proporción entre lo que tienes y lo que debes">
+                <div class="meter" role="img" aria-label="@T["Proporción entre lo que tienes y lo que debes"]">
                     <i style="flex:@Flex(s.Assets);background:var(--acc)"></i>
                     @if (s.Debts != 0) { <i style="flex:@Flex(Math.Abs(s.Debts));background:var(--neg)"></i> }
                 </div>
@@ -52,19 +52,19 @@ else
             }
         </div>
         <div class="cell">
-            <div class="lbl">Tienes</div>
+            <div class="lbl">@T["Tienes"]</div>
             <div class="val mono">@Fmt.Money(s.Assets, s.Currency)</div>
         </div>
         <div class="cell">
-            <div class="lbl">Debes</div>
+            <div class="lbl">@T["Debes"]</div>
             <div class="val mono @(s.Debts < 0 ? "neg" : null)">@Fmt.Money(s.Debts, s.Currency)</div>
         </div>
         <div class="cell last">
-            <div class="lbl">Ahorro del mes</div>
+            <div class="lbl">@T["Ahorro del mes"]</div>
             <div class="val mono @(net < 0 ? "neg" : "pos")">@(net > 0 ? "+" : null)@Fmt.Money(net, s.Currency)</div>
             @if (s.MonthIncome > 0)
             {
-                <span class="sub">@(Math.Round(net / s.MonthIncome * 100, 0).ToString("0", System.Globalization.CultureInfo.InvariantCulture))% de tus ingresos</span>
+                <span class="sub">@T.F("{0}% de tus ingresos", Math.Round(net / s.MonthIncome * 100, 0).ToString("0", System.Globalization.CultureInfo.InvariantCulture))</span>
             }
         </div>
     </section>
@@ -74,8 +74,8 @@ else
     @if (cards.Count > 0)
     {
         <section class="wallet-sec" aria-labelledby="h-cards">
-            <div class="pane-h pad"><span class="lbl" id="h-cards">Tarjetas</span><a href="cuentas">Ver todas</a></div>
-            <div class="wallet" role="list" aria-label="Tarjetas de crédito">
+            <div class="pane-h pad"><span class="lbl" id="h-cards">@T["Tarjetas"]</span><a href="cuentas">@T["Ver todas"]</a></div>
+            <div class="wallet" role="list" aria-label="@T["Tarjetas de crédito"]">
                 @foreach (var c in cards) { <div role="listitem" class="wallet-i"><CardVisual Account="c" /></div> }
             </div>
         </section>
@@ -83,27 +83,27 @@ else
 
     <div class="cols">
         <section class="pane" aria-labelledby="h-acc">
-            <div class="pane-h"><span class="lbl" id="h-acc">Cuentas</span><a href="cuentas">Ver todas</a></div>
+            <div class="pane-h"><span class="lbl" id="h-acc">@T["Cuentas"]</span><a href="cuentas">@T["Ver todas"]</a></div>
             @if (_accounts.Count == 0)
             {
-                <div class="empty">Aún no tienes cuentas. Crea tu cuenta corriente para empezar.
-                    @if (Session.CanWrite) { <div><button class="btn" type="button" @onclick="OpenAccount"><Ico Name="plus" Size="16" /> Nueva cuenta</button></div> }
+                <div class="empty">@T["Aún no tienes cuentas. Crea tu cuenta corriente para empezar."]
+                    @if (Session.CanWrite) { <div><button class="btn" type="button" @onclick="OpenAccount"><Ico Name="plus" Size="16" /> @T["Nueva cuenta"]</button></div> }
                 </div>
             }
             else
             {
-                <AccountRows Title="Ahorro y cuentas" Currency="@s.Currency" Empty="Sin cuentas de ahorro todavía."
+                <AccountRows Title="@T["Ahorro y cuentas"]" Currency="@s.Currency" Empty="@T["Sin cuentas de ahorro todavía."]"
                              Accounts="mine.Where(a => a.Group == AccountGroup.Asset).ToList()" />
-                <AccountRows Title="Préstamos" Currency="@s.Currency" Empty="Sin préstamos."
+                <AccountRows Title="@T["Préstamos"]" Currency="@s.Currency" Empty="@T["Sin préstamos."]"
                              Accounts="mine.Where(a => a.Kind is AccountKind.Loan or AccountKind.Mortgage).ToList()" />
             }
         </section>
 
         <section class="pane" aria-labelledby="h-cat">
-            <div class="pane-h"><span class="lbl" id="h-cat">Gasto por categoría</span><span class="sub mono">@Fmt.Money(s.MonthExpenses, s.Currency)</span></div>
+            <div class="pane-h"><span class="lbl" id="h-cat">@T["Gasto por categoría"]</span><span class="sub mono">@Fmt.Money(s.MonthExpenses, s.Currency)</span></div>
             @if (s.SpendingByCategory.Count == 0)
             {
-                <div class="empty">Todavía no hay gastos este mes. Pulsa «Nuevo movimiento» para registrar el primero.</div>
+                <div class="empty">@T["Todavía no hay gastos este mes. Pulsa «Nuevo movimiento» para registrar el primero."]</div>
             }
             else
             {
@@ -124,25 +124,25 @@ else
     {
         <section class="pane" aria-labelledby="h-up">
             <div class="pane-h">
-                <span class="lbl" id="h-up">Próximos pagos</span>
+                <span class="lbl" id="h-up">@T["Próximos pagos"]</span>
                 @if (_fixedLeft is { } left)
                 {
-                    <span class="sub">Fijos que te quedan este mes: <b class="mono">@Fmt.Money(left.Amount, left.Currency)</b> · <a href="recurrentes">Recurrentes</a></span>
+                    <span class="sub">@T.Html("Fijos que te quedan este mes: <b class=\"mono\">{0}</b> · <a href=\"recurrentes\">Recurrentes</a>", Fmt.Money(left.Amount, left.Currency))</span>
                 }
                 else
                 {
-                    <a href="recurrentes">Recurrentes</a>
+                    <a href="recurrentes">@T["Recurrentes"]</a>
                 }
             </div>
             @if (_upcoming.Count == 0)
             {
-                <div class="empty">Nada que pagar en los próximos 14 días.</div>
+                <div class="empty">@T["Nada que pagar en los próximos 14 días."]</div>
             }
             @foreach (var p in _upcoming.Take(6))
             {
                 <div class="up @(p.IsOverdue ? "late" : null)">
                     <span class="d">@DueLabel(p)</span>
-                    <span class="n">@p.Name@if (p.Kind == UpcomingKind.Card) { <span class="sub">saldo del último corte</span> }</span>
+                    <span class="n">@p.Name@if (p.Kind == UpcomingKind.Card) { <span class="sub">@T["saldo del último corte"]</span> }</span>
                     <span class="m mono">@Fmt.Money(p.Amount, p.Currency)</span>
                 </div>
             }
@@ -153,24 +153,24 @@ else
     {
         var low = fl.Lowest;
         <section class="pane" aria-labelledby="h-cf">
-            <div class="pane-h"><span class="lbl" id="h-cf">Previsión a 30 días</span><a href="flujo">Ver flujo de caja</a></div>
+            <div class="pane-h"><span class="lbl" id="h-cf">@T["Previsión a 30 días"]</span><a href="flujo">@T["Ver flujo de caja"]</a></div>
             <div class="cf-home">
                 <div class="cf-low">
-                    <span class="sub">@(fl.FirstNegative is { } neg ? "Te quedarías sin dinero el " + neg.ToString("d MMM", System.Globalization.CultureInfo.GetCultureInfo("es-ES")) : "Punto más bajo")</span>
+                    <span class="sub">@(fl.FirstNegative is { } neg ? T.F("Te quedarías sin dinero el {0}", neg.ToString("d MMM", System.Globalization.CultureInfo.CurrentCulture)) : T["Punto más bajo"])</span>
                     <b class="mono @(low.Balance < 0 ? "neg" : null)">@Fmt.Money(low.Balance, fl.Currency)</b>
-                    <span class="sub">@(low.Date == fl.From ? "Hoy: de ahí solo sube" : low.Date.ToString("ddd d MMM", System.Globalization.CultureInfo.GetCultureInfo("es-ES")))</span>
+                    <span class="sub">@(low.Date == fl.From ? T["Hoy: de ahí solo sube"] : low.Date.ToString("ddd d MMM", System.Globalization.CultureInfo.CurrentCulture))</span>
                 </div>
-                <Spark Values="fl.Days.Select(d => d.Balance).ToList()" Width="220" Height="44" Label="Saldo previsto a 30 días" />
+                <Spark Values="fl.Days.Select(d => d.Balance).ToList()" Width="220" Height="44" Label="@T["Saldo previsto a 30 días"]" />
             </div>
         </section>
     }
 
     <section class="pane" aria-labelledby="h-tx">
-        <div class="pane-h"><span class="lbl" id="h-tx">Últimos movimientos</span><a href="movimientos">Ver todos</a></div>
+        <div class="pane-h"><span class="lbl" id="h-tx">@T["Últimos movimientos"]</span><a href="movimientos">@T["Ver todos"]</a></div>
     </section>
     @if (_recent.Count == 0)
     {
-        <div class="empty edge">Sin movimientos todavía.</div>
+        <div class="empty edge">@T["Sin movimientos todavía."]</div>
     }
     else
     {
@@ -190,10 +190,10 @@ else
     private string DueLabel(UpcomingPayment p)
     {
         var days = p.Date.DayNumber - Today.DayNumber;
-        if (p.IsOverdue) return "Vencida";
-        if (days == 0) return "Hoy";
-        if (days == 1) return "Mañana";
-        return p.Date.ToString("ddd d MMM", System.Globalization.CultureInfo.GetCultureInfo("es-ES"));
+        if (p.IsOverdue) return T["Vencida"];
+        if (days == 0) return T["Hoy"];
+        if (days == 1) return T["Mañana"];
+        return p.Date.ToString("ddd d MMM", System.Globalization.CultureInfo.CurrentCulture);
     }
 
     private DateOnly Today => DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
@@ -201,7 +201,7 @@ else
     {
         get
         {
-            var es = System.Globalization.CultureInfo.GetCultureInfo("es-ES");
+            var es = System.Globalization.CultureInfo.CurrentCulture;
             return es.TextInfo.ToTitleCase(Today.ToDateTime(TimeOnly.MinValue).ToString("MMMM yyyy", es));
         }
     }
@@ -237,7 +237,7 @@ else
 
     private async Task OpenAccount()
     {
-        var dialog = await DialogService.ShowAsync<OpenAccountDialog>("Nueva cuenta",
+        var dialog = await DialogService.ShowAsync<OpenAccountDialog>(T["Nueva cuenta"],
             new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
         var result = await dialog.Result;
         if (result is { Canceled: false }) Events.NotifyDataChanged();

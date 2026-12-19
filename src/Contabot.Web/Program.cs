@@ -13,6 +13,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -107,6 +108,8 @@ if (builder.Configuration.GetValue("Hosting:ForwardedHeaders", false))
         o.KnownProxies.Clear();
     });
 builder.Services.AddScoped<AppEvents>();
+builder.Services.AddScoped<Loc>();
+Contabot.Application.Abstractions.Tr.Provider = Loc.OfF;   // textos que genera la aplicación (avisos, lecturas, importaciones)
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<SystemActorFlag>();
 builder.Services.AddScoped<ICurrentActor, CurrentActor>();
@@ -166,6 +169,13 @@ app.UseWhen(ctx => !ctx.Request.Path.StartsWithSegments("/api"),
     web => web.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true));
 if (builder.Configuration.GetValue("Hosting:HttpsRedirection", true))
     app.UseHttpsRedirection();
+// Idioma de la interfaz: cookie (la fija /idioma/{código}) y, si no, el del navegador; por defecto, español.
+app.UseRequestLocalization(o =>
+{
+    var cultures = Languages.All.Select(l => l.Culture).ToArray();
+    o.SetDefaultCulture(Languages.All[0].Culture).AddSupportedCultures(cultures).AddSupportedUICultures(cultures);
+    o.RequestCultureProviders = [new CookieRequestCultureProvider(), new AcceptLanguageHeaderRequestCultureProvider()];
+});
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
@@ -179,6 +189,19 @@ app.MapReceiptFiles();
 app.MapExports();
 app.MapOpenApi("/api/openapi.json"); // requiere sesión de usuario (política por defecto)
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
+
+// Cambiar de idioma: guarda la elección en una cookie y, si hay sesión, en el usuario (para otros dispositivos).
+app.MapGet("/idioma/{code}", async (string code, string? returnUrl, HttpContext http, UserManager<ApplicationUser> users) =>
+{
+    if (!Languages.IsSupported(code)) return Results.NotFound();
+    LanguageCookie.Set(http, code);
+    if (http.User.Identity?.IsAuthenticated == true && await users.GetUserAsync(http.User) is { } user)
+    {
+        user.Language = code;
+        await users.UpdateAsync(user);
+    }
+    return Results.LocalRedirect(LocalRedirect.OrHome(returnUrl));
+}).AllowAnonymous();
 
 // Cerrar sesión: POST con antiforgery (un GET podría dispararse desde otra web).
 // Los minimal APIs sin parámetros de formulario NO validan el token solos: se hace aquí de forma explícita.

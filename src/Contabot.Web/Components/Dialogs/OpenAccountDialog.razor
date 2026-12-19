@@ -10,29 +10,29 @@
     <DialogContent>
         <div>
             <div class="field">
-                <label for="a-name">Nombre</label>
+                <label for="a-name">@T["Nombre"]</label>
                 <input id="a-name" class="in" type="text" maxlength="80" autofocus @bind="_name" @bind:event="oninput" />
             </div>
             <div class="field">
-                <label for="a-cur">Moneda</label>
+                <label for="a-cur">@T["Moneda"]</label>
                 <select id="a-cur" class="in" @bind="_currency">
                     @foreach (var cur in _currencies)
                     {
                         <option value="@cur.Code">@cur.Code · @cur.Name (@cur.Symbol)</option>
                     }
                 </select>
-                <a class="sub hint" href="monedas" @onclick="GoToCurrencies" @onclick:preventDefault>¿Falta una moneda? Actívala en Monedas</a>
+                <a class="sub hint" href="monedas" @onclick="GoToCurrencies" @onclick:preventDefault>@T["¿Falta una moneda? Actívala en Monedas"]</a>
             </div>
             <div class="field">
-                <label for="a-kind">Tipo</label>
+                <label for="a-kind">@T["Tipo"]</label>
                 <select id="a-kind" class="in" @bind="_kind">
-                    <optgroup label="Lo que tienes">
+                    <optgroup label="@T["Lo que tienes"]">
                         @foreach (var k in Fmt.OwnKinds.Where(k => k.GroupOf() == AccountGroup.Asset))
                         {
                             <option value="@k">@Fmt.Kind(k)</option>
                         }
                     </optgroup>
-                    <optgroup label="Lo que debes">
+                    <optgroup label="@T["Lo que debes"]">
                         @foreach (var k in Fmt.OwnKinds.Where(k => k.GroupOf() == AccountGroup.Liability))
                         {
                             <option value="@k">@Fmt.Kind(k)</option>
@@ -48,17 +48,17 @@
                 <div class="field">
                     <label for="a-num">@numberLabel</label>
                     <input id="a-num" class="in mono" type="text" autocomplete="off" maxlength="@(_kind == AccountKind.CreditCard ? 4 : Account.MaxAccountNumberLength)"
-                           inputmode="@(_kind == AccountKind.CreditCard ? "numeric" : "text")" placeholder="Opcional" @bind="_number" @bind:event="oninput" />
+                           inputmode="@(_kind == AccountKind.CreditCard ? "numeric" : "text")" placeholder="@T["Opcional"]" @bind="_number" @bind:event="oninput" />
                     @if (_kind == AccountKind.CreditCard)
                     {
-                        <span class="sub hint">Solo los 4 últimos dígitos: no guardamos el número completo de la tarjeta.</span>
+                        <span class="sub hint">@T["Solo los 4 últimos dígitos: no guardamos el número completo de la tarjeta."]</span>
                     }
                 </div>
             }
             <div class="field">
-                <label for="a-date">Saldo a fecha</label>
+                <label for="a-date">@T["Saldo a fecha"]</label>
                 <input id="a-date" class="in" type="date" max="@Today.ToString("yyyy-MM-dd")" @bind="_openingDate" />
-                <span class="sub hint">Los movimientos empiezan a contar desde este día; no podrás registrar otros anteriores.</span>
+                <span class="sub hint">@T["Los movimientos empiezan a contar desde este día; no podrás registrar otros anteriores."]</span>
             </div>
 
             <div class="ask">
@@ -70,7 +70,7 @@
                 </div>
                 @if (_missingBalance)
                 {
-                    <div class="note warn" role="alert">Indica el importe. Si de verdad es cero, escribe 0.</div>
+                    <div class="note warn" role="alert">@T["Indica el importe. Si de verdad es cero, escribe 0."]</div>
                 }
                 else
                 {
@@ -80,12 +80,12 @@
 
             @if (_kind == AccountKind.CreditCard)
             {
-                <div class="field"><label for="a-lim">Límite</label><input id="a-lim" class="in" type="text" inputmode="decimal" autocomplete="off" @bind="_limitText" @bind:event="oninput" /></div>
-                <div class="field"><label for="a-st">Día de corte</label><input id="a-st" class="in" type="number" min="1" max="31" @bind="_statementDay" @bind:event="oninput" /></div>
+                <div class="field"><label for="a-lim">@T["Límite"]</label><input id="a-lim" class="in" type="text" inputmode="decimal" autocomplete="off" @bind="_limitText" @bind:event="oninput" /></div>
+                <div class="field"><label for="a-st">@T["Día de corte"]</label><input id="a-st" class="in" type="number" min="1" max="31" @bind="_statementDay" @bind:event="oninput" /></div>
                 <div class="field">
-                    <label for="a-grace">Días para pagar</label>
+                    <label for="a-grace">@T["Días para pagar"]</label>
                     <input id="a-grace" class="in" type="number" min="1" max="@CreditCardTerms.MaxGraceDays" @bind="_graceDays" @bind:event="oninput" />
-                    <span class="sub hint">Los días que te da el banco desde el corte hasta la fecha límite de pago. Cada banco fija los suyos (suelen ser 20-25): míralo en tu estado de cuenta o contrato.</span>
+                    <span class="sub hint">@T["Los días que te da el banco desde el corte hasta la fecha límite de pago. Cada banco fija los suyos (suelen ser 20-25): míralo en tu estado de cuenta o contrato."]</span>
                 </div>
             }
             else if (_kind is AccountKind.Loan or AccountKind.Mortgage)
@@ -96,8 +96,8 @@
     </DialogContent>
     <DialogActions>
         <div class="dlg-actions">
-            <button class="btn ghost" type="button" @onclick="() => Dialog.Cancel()">Cancelar</button>
-            <button class="btn" type="button" @onclick="Save" disabled="@_saving">Crear</button>
+            <button class="btn ghost" type="button" @onclick="() => Dialog.Cancel()">@T["Cancelar"]</button>
+            <button class="btn" type="button" @onclick="Save" disabled="@_saving">@T["Crear"]</button>
         </div>
     </DialogActions>
 </MudDialog>
@@ -161,24 +161,24 @@
     {
         get
         {
-            var d = _openingDate.ToString("dd/MM/yyyy");
+            var d = _openingDate.ToString("d");
             return _kind switch
             {
-                AccountKind.Checking => IsToday ? "¿Cuánto dinero hay hoy en la cuenta?" : $"¿Cuánto dinero había en la cuenta el {d}?",
-                AccountKind.Savings => IsToday ? "¿Cuánto tienes ahorrado hoy?" : $"¿Cuánto tenías ahorrado el {d}?",
-                AccountKind.Cash => IsToday ? "¿Cuánto efectivo tienes?" : $"¿Cuánto efectivo tenías el {d}?",
-                AccountKind.Investment => IsToday ? "¿Cuánto vale hoy la inversión?" : $"¿Cuánto valía la inversión el {d}?",
-                AccountKind.CreditCard => IsToday ? "¿Cuánto debes hoy en la tarjeta?" : $"¿Cuánto debías en la tarjeta el {d}?",
-                _ => IsToday ? "¿Cuánto te falta por pagar?" : $"¿Cuánto te faltaba por pagar el {d}?",
+                AccountKind.Checking => IsToday ? T["¿Cuánto dinero hay hoy en la cuenta?"] : T.F("¿Cuánto dinero había en la cuenta el {0}?", d),
+                AccountKind.Savings => IsToday ? T["¿Cuánto tienes ahorrado hoy?"] : T.F("¿Cuánto tenías ahorrado el {0}?", d),
+                AccountKind.Cash => IsToday ? T["¿Cuánto efectivo tienes?"] : T.F("¿Cuánto efectivo tenías el {0}?", d),
+                AccountKind.Investment => IsToday ? T["¿Cuánto vale hoy la inversión?"] : T.F("¿Cuánto valía la inversión el {0}?", d),
+                AccountKind.CreditCard => IsToday ? T["¿Cuánto debes hoy en la tarjeta?"] : T.F("¿Cuánto debías en la tarjeta el {0}?", d),
+                _ => IsToday ? T["¿Cuánto te falta por pagar?"] : T.F("¿Cuánto te faltaba por pagar el {0}?", d),
             };
         }
     }
 
     private string Hint => _kind switch
     {
-        AccountKind.CreditCard => "Lo gastado y aún no pagado, en positivo. Si está al día, escribe 0.",
-        AccountKind.Loan or AccountKind.Mortgage => "El capital pendiente hoy, en positivo.",
-        _ => "Es el saldo con el que empieza Contabot; a partir de aquí suma tus movimientos.",
+        AccountKind.CreditCard => T["Lo gastado y aún no pagado, en positivo. Si está al día, escribe 0."],
+        AccountKind.Loan or AccountKind.Mortgage => T["El capital pendiente hoy, en positivo."],
+        _ => T["Es el saldo con el que empieza Contabot; a partir de aquí suma tus movimientos."],
     };
 
     private bool IsDebt => _kind.GroupOf() == AccountGroup.Liability;
@@ -193,13 +193,13 @@
             || !TryOptional(_loan.FeeText, out var fee) || !TryOptional(_loan.RateText, out var rate)
             || !TryOptional(_loan.PrincipalText, out var principal))
         {
-            Snackbar.Add("Revisa los importes: usa solo números, por ejemplo 1250,50.", Severity.Warning);
+            Snackbar.Add(T["Revisa los importes: usa solo números, por ejemplo 1250,50."], Severity.Warning);
             return;
         }
 
         if (_institution.IsNew && _institution.NameToCreate is null)
         {
-            Snackbar.Add("Escribe el nombre de la nueva entidad o elige «Sin entidad».", Severity.Warning);
+            Snackbar.Add(T["Escribe el nombre de la nueva entidad o elige «Sin entidad»."], Severity.Warning);
             return;
         }
 
@@ -213,11 +213,11 @@
 
         if (result.IsFailure)
         {
-            Snackbar.Add(result.Error!.Message, Severity.Error);
+            Snackbar.Add(T.Err(result.Error!), Severity.Error);
             return;
         }
 
-        Snackbar.Add($"Cuenta «{_name.Trim()}» creada.", Severity.Success);
+        Snackbar.Add(T.F("Cuenta «{0}» creada.", _name.Trim()), Severity.Success);
         Dialog.Close(DialogResult.Ok(true));
     }
 }

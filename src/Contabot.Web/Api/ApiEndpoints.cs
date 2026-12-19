@@ -1,3 +1,6 @@
+using Contabot.Infrastructure.Identity;
+using Microsoft.AspNetCore.Identity;
+using Contabot.Web.Services;
 using System.Security.Claims;
 using Contabot.Application.Abstractions;
 using Contabot.Application.Mobile;
@@ -49,9 +52,15 @@ public static class ApiEndpoints
             .WithSummary("Monedas activas con su símbolo y número de decimales.");
 
         // Cualquier token válido puede preguntar qué permisos tiene: así un cliente adapta su interfaz sin adivinar.
-        api.MapGet("/token", (HttpContext http) => new ApiTokenInfo(
-                http.User.Identity?.Name ?? string.Empty,
-                http.User.FindAll(ApiAuth.ScopeClaim).Select(c => c.Value).Order().ToList()))
+        api.MapGet("/token", async (HttpContext http, UserManager<ApplicationUser> users) =>
+            {
+                var owner = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
+                var language = owner is null ? null : (await users.FindByIdAsync(owner))?.Language;
+                return new ApiTokenInfo(
+                    http.User.Identity?.Name ?? string.Empty,
+                    http.User.FindAll(ApiAuth.ScopeClaim).Select(c => c.Value).Order().ToList(),
+                    Languages.IsSupported(language) ? language : null);
+            })
             .RequireAuthorization(ApiAuth.AnyTokenPolicy)
             .WithSummary("El nombre del token usado y sus permisos actuales.");
 
@@ -128,14 +137,14 @@ public static class ApiEndpoints
                 var key = http.Request.Headers[IdempotencyHeader].ToString();
                 // Obligatoria: la cola sin conexión del móvil reintenta, y un pago no puede contarse dos veces.
                 if (string.IsNullOrEmpty(key))
-                    return Problem(Error.Validation($"Esta ruta exige la cabecera {IdempotencyHeader} (p. ej. el id de la notificación)."));
+                    return Problem(Error.Validation("Esta ruta exige la cabecera {0} (p. ej. el id de la notificación).", IdempotencyHeader));
                 if (body.Direction is not (null or "expense" or "income"))
                     return Problem(Error.Validation("direction debe ser «expense» o «income»."));
 
                 var date = DateOnly.FromDateTime(body.OccurredAt?.DateTime ?? clock.GetUtcNow().UtcDateTime);
                 var result = await ingest.HandleAsync(new IngestPaymentCommand(
                     date, body.Amount, body.Merchant ?? string.Empty, new IdempotencyKey(tokenId, key),
-                    body.CardLast4, body.AccountId is { } a ? new AccountId(a) : null, body.Currency, body.Direction == "income"), ct);
+                    body.CardLast4, body.AccountId is { } a ? new AccountId(a) : null, body.Currency, body.Direction == "income", body.AllowDuplicate), ct);
 
                 if (result.IsFailure) return Problem(result.Error!);
 
@@ -168,12 +177,14 @@ public static class ApiEndpoints
     internal static IResult Problem(Error error)
     {
         var extensions = new Dictionary<string, object?> { ["code"] = error.Code };
+        // El idioma sale de Accept-Language (sin cabecera, español): el mismo texto que ve la web.
+        var message = Loc.OfError(error);
         return error.Code switch
         {
-            "not_found" => Results.Problem(error.Message, statusCode: StatusCodes.Status404NotFound, title: "No encontrado", extensions: extensions),
-            "forbidden" => Results.Problem(error.Message, statusCode: StatusCodes.Status403Forbidden, title: "Sin permiso", extensions: extensions),
-            "conflict" => Results.Problem(error.Message, statusCode: StatusCodes.Status409Conflict, title: "Conflicto", extensions: extensions),
-            _ => Results.Problem(error.Message, statusCode: StatusCodes.Status400BadRequest, title: "Petición no válida", extensions: extensions),
+            "not_found" => Results.Problem(message, statusCode: StatusCodes.Status404NotFound, title: Loc.Of("No encontrado"), extensions: extensions),
+            "forbidden" => Results.Problem(message, statusCode: StatusCodes.Status403Forbidden, title: Loc.Of("Sin permiso"), extensions: extensions),
+            "conflict" or "duplicate" => Results.Problem(message, statusCode: StatusCodes.Status409Conflict, title: Loc.Of("Conflicto"), extensions: extensions),
+            _ => Results.Problem(message, statusCode: StatusCodes.Status400BadRequest, title: Loc.Of("Petición no válida"), extensions: extensions),
         };
     }
 }

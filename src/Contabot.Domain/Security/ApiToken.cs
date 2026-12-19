@@ -54,7 +54,7 @@ public sealed class ApiToken : AggregateRoot<ApiTokenId>
     {
         if (string.IsNullOrWhiteSpace(ownerId)) throw new DomainException("El token necesita un propietario.");
         if (string.IsNullOrWhiteSpace(name)) throw new DomainException("Ponle un nombre al token para reconocerlo después.");
-        if (name.Trim().Length > MaxNameLength) throw new DomainException($"El nombre admite como máximo {MaxNameLength} caracteres.");
+        if (name.Trim().Length > MaxNameLength) throw new DomainException("El nombre admite como máximo {0} caracteres.", MaxNameLength);
         if (lifetime is { } l && (l <= TimeSpan.Zero || l > MaxLifetime))
             throw new DomainException("La vigencia debe estar entre 1 día y 365 días, o ser «sin caducidad».");
 

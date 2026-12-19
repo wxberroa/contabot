@@ -33,11 +33,16 @@ data class QueuedPayment(
     val message: String? = null,
     /** Solo para UNPARSED: el texto recibido, truncado, para entender por qué no se interpretó. */
     val raw: String? = null,
+    /** El servidor dijo que se parece a un movimiento que ya existe (queda en «Revisar» hasta que decidas). */
+    val duplicate: Boolean = false,
+    /** Tras «Registrar igualmente»: el servidor no debe volver a rechazarlo por parecido. */
+    val allowDuplicate: Boolean = false,
 ) {
     fun toJson() = JSONObject().apply {
         put("id", id); put("createdAt", createdAt); put("source", source); put("amount", amount.toPlainString())
         put("merchant", merchant); put("cardLast4", cardLast4); put("accountId", accountId); put("currency", currency)
         put("occurredAt", occurredAt); put("isIncome", isIncome); put("state", state.name); put("message", message); put("raw", raw)
+        put("duplicate", duplicate); put("allowDuplicate", allowDuplicate)
     }
 
     companion object {
@@ -51,6 +56,7 @@ data class QueuedPayment(
             state = PaymentState.valueOf(o.getString("state")),
             message = o.optString("message").takeIf { it.isNotEmpty() && it != "null" },
             raw = o.optString("raw").takeIf { it.isNotEmpty() && it != "null" },
+            duplicate = o.optBoolean("duplicate"), allowDuplicate = o.optBoolean("allowDuplicate"),
         )
     }
 }

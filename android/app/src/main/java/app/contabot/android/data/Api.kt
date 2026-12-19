@@ -1,5 +1,6 @@
 package app.contabot.android.data
 
+import app.contabot.android.i18n.Tr
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -33,7 +34,7 @@ class Api(private val server: String, private val token: String) {
 
     fun tokenInfo(): Call<TokenInfo> = get("/api/v1/token") { body ->
         val o = JSONObject(body)
-        TokenInfo(o.optString("name"), o.optJSONArray("scopes").strings().toSet())
+        TokenInfo(o.optString("name"), o.optJSONArray("scopes").strings().toSet(), o.strOrNull("language"))
     }
 
     fun currencies(): Call<List<Currency>> = get("/api/v1/currencies") { body ->
@@ -83,7 +84,10 @@ class Api(private val server: String, private val token: String) {
             put("date", d.date.toString())
             put("accountId", d.accountId)
             if (d.id == null) put("type", d.type.name.replaceFirstChar { it.lowercase() })
-            if (d.type == TxType.Transfer) d.targetAccountId?.let { put("targetAccountId", it) }
+            if (d.type == TxType.Transfer) {
+                d.targetAccountId?.let { put("targetAccountId", it) }
+                d.destinationAmount?.let { put("destinationAmount", it) }
+            }
             else put("payee", d.payee.trim())
             put("description", d.description.trim())
             d.categoryId?.let { put("categoryId", it) }
@@ -105,6 +109,7 @@ class Api(private val server: String, private val token: String) {
             readTimeout = 20_000
             instanceFollowRedirects = false
             setRequestProperty("Accept", "application/json")
+            setRequestProperty("Accept-Language", Tr.acceptLanguage)
             setRequestProperty("Authorization", "Bearer $token")
             idempotencyKey?.let { setRequestProperty("Idempotency-Key", it) }
             if (json != null) {
@@ -120,7 +125,7 @@ class Api(private val server: String, private val token: String) {
             status == 403 -> Call.Denied("Este dispositivo no tiene permiso para esto. Genera un código de vinculación nuevo con ese permiso.")
             status == 429 -> Call.Failed("Demasiadas peticiones seguidas. Espera un momento.")
             status in 300..399 -> Call.Failed("El servidor redirige a otra dirección. Usa la dirección final (https://).")
-            else -> Call.Failed(problem(conn) ?: "El servidor respondió $status.")
+            else -> Call.Failed(problem(conn) ?: Tr.f("El servidor respondió {0}.", status))
         }
     } catch (e: IOException) {
         Call.Failed("No se pudo conectar con el servidor.", offline = true)

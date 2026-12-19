@@ -34,7 +34,7 @@ public static class ApiScopeNames
 
     public static ApiScope Parse(string name) =>
         Enum.GetValues<ApiScope>().Cast<ApiScope?>().FirstOrDefault(s => Of(s!.Value) == name.Trim())
-        ?? throw new DomainException($"Permiso desconocido: «{name}».");
+        ?? throw new DomainException("Permiso desconocido: «{0}».", name);
 
     public static string Describe(ApiScope scope) => scope switch
     {

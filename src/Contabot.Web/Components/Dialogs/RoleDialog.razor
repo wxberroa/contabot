@@ -4,14 +4,14 @@
 
 <MudDialog>
     <DialogContent>
-        <p class="lead">Rol de <b>@User.DisplayName</b> (@User.Email)</p>
+        <p class="lead">@T.Html("Rol de <b>{0}</b> ({1})", User.DisplayName, User.Email)</p>
         <RolePicker @bind-Value="_role" Name="change-role" />
-        <p class="sub lead top">El cambio se aplica al instante en lo que puede hacer; su pantalla se actualiza en menos de un minuto o al volver a entrar.</p>
+        <p class="sub lead top">@T["El cambio se aplica al instante en lo que puede hacer; su pantalla se actualiza en menos de un minuto o al volver a entrar."]</p>
     </DialogContent>
     <DialogActions>
         <div class="dlg-actions">
-            <button class="btn ghost" type="button" @onclick="() => Dialog.Cancel()">Cancelar</button>
-            <button class="btn" type="button" @onclick="Save" disabled="@(_saving || _role == User.Role)">Guardar</button>
+            <button class="btn ghost" type="button" @onclick="() => Dialog.Cancel()">@T["Cancelar"]</button>
+            <button class="btn" type="button" @onclick="Save" disabled="@(_saving || _role == User.Role)">@T["Guardar"]</button>
         </div>
     </DialogActions>
 </MudDialog>
@@ -32,11 +32,11 @@
         _saving = false;
         if (result.IsFailure)
         {
-            Snackbar.Add(result.Error!.Message, Severity.Error);
+            Snackbar.Add(T.Err(result.Error!), Severity.Error);
             return;
         }
 
-        Snackbar.Add($"{User.DisplayName} ahora es {AppRoles.Label(_role).ToLowerInvariant()}.", Severity.Success);
+        Snackbar.Add(T.F("{0} ahora es {1}.", User.DisplayName, T[AppRoles.Label(_role)].ToLowerInvariant()), Severity.Success);
         Dialog.Close(DialogResult.Ok(true));
     }
 }

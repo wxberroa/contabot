@@ -10,50 +10,48 @@
 @inject ISnackbar Snackbar
 @inject AppEvents Events
 
-<PageTitle>Reglas · Contabot</PageTitle>
+<PageTitle>@T["Reglas · Contabot"]</PageTitle>
 
 <div class="ph">
-    <h1>Reglas de categoría</h1>
+    <h1>@T["Reglas de categoría"]</h1>
     <div class="tools">
-        <a class="btn text" href="presupuestos">Presupuestos</a>
+        <a class="btn text" href="presupuestos">@T["Presupuestos"]</a>
         @if (Session.CanWrite)
         {
-            <button class="btn ghost" type="button" @onclick="ApplyToHistory" disabled="@(_busy || _rules.Count == 0)">Aplicar a movimientos sin categoría</button>
+            <button class="btn ghost" type="button" @onclick="ApplyToHistory" disabled="@(_busy || _rules.Count == 0)">@T["Aplicar a movimientos sin categoría"]</button>
         }
     </div>
 </div>
 <p class="intro">
-    «Si el comercio o la descripción contiene <b>supermercado</b>, la categoría es <b>Comida</b>.» Se aplica a los movimientos nuevos que
-    llegan sin categoría: los que registras, los que lee la app del móvil y los que importas. Lo que elijas a mano siempre manda.
-    Además, si ya categorizaste varias veces el mismo comercio con la misma categoría, Contabot la repite solo.
+    @T.Html("«Si el comercio o la descripción contiene <b>supermercado</b>, la categoría es <b>Comida</b>.» Se aplica a los movimientos nuevos que llegan sin categoría: los que registras, los que lee la app del móvil y los que importas. Lo que elijas a mano siempre manda. Además, si ya categorizaste varias veces el mismo comercio con la misma categoría, Contabot la repite solo.")
 </p>
 
 @if (Session.CanWrite && _categories.Count > 0)
 {
     <div class="pane rule-new">
         <div class="field">
-            <label for="r-text">Si contiene</label>
-            <input id="r-text" class="in" type="text" maxlength="@CategoryRule.MaxPatternLength" placeholder="supermercado nacional" @bind="_pattern" @bind:event="oninput" />
+            <label for="r-text">@T["Si contiene"]</label>
+            <input id="r-text" class="in" type="text" maxlength="@CategoryRule.MaxPatternLength" placeholder="@T["supermercado nacional"]" @bind="_pattern" @bind:event="oninput" />
         </div>
         <div class="field">
-            <label for="r-cat">Categoría</label>
+            <label for="r-cat">@T["Categoría"]</label>
             <select id="r-cat" class="in" @bind="_category">
-                <option value="">Elegir categoría…</option>
+                <option value="">@T["Elegir categoría…"]</option>
                 @foreach (var c in _categories) { <option value="@c.Id.Value">@c.Name</option> }
             </select>
         </div>
-        <button class="btn" type="button" @onclick="Add" disabled="@(_busy || _category is null || (_pattern?.Trim().Length ?? 0) < CategoryRule.MinPatternLength)"><Ico Name="plus" Size="16" /> Añadir regla</button>
+        <button class="btn" type="button" @onclick="Add" disabled="@(_busy || _category is null || (_pattern?.Trim().Length ?? 0) < CategoryRule.MinPatternLength)"><Ico Name="plus" Size="16" /> @T["Añadir regla"]</button>
     </div>
 }
 
 @if (_loaded && _rules.Count == 0)
 {
-    <div class="empty edge">Aún no hay reglas. Añade la primera arriba, por ejemplo «uber» → Transporte.</div>
+    <div class="empty edge">@T["Aún no hay reglas. Añade la primera arriba, por ejemplo «uber» → Transporte."]</div>
 }
 else if (_rules.Count > 0)
 {
     <div class="tbl">
-        <div class="th rl" role="presentation"><span>Si contiene</span><span>Categoría</span><span></span></div>
+        <div class="th rl" role="presentation"><span>@T["Si contiene"]</span><span>@T["Categoría"]</span><span></span></div>
         @foreach (var r in _rules)
         {
             var rule = r;
@@ -61,7 +59,7 @@ else if (_rules.Count > 0)
                 <span class="mono">@rule.Pattern</span>
                 <span>@rule.CategoryName</span>
                 <span class="acts">
-                    @if (Session.CanWrite) { <button class="btn btn-sm text danger" type="button" @onclick="() => Remove(rule)">Eliminar</button> }
+                    @if (Session.CanWrite) { <button class="btn btn-sm text danger" type="button" @onclick="() => Remove(rule)">@T["Eliminar"]</button> }
                 </span>
             </div>
         }
@@ -96,7 +94,7 @@ else if (_rules.Count > 0)
         _busy = true;
         var result = await Create.HandleAsync(new CreateCategoryRuleCommand(_pattern ?? string.Empty, new CategoryId(category)));
         _busy = false;
-        if (result.IsFailure) { Snackbar.Add(result.Error!.Message, Severity.Error); return; }
+        if (result.IsFailure) { Snackbar.Add(T.Err(result.Error!), Severity.Error); return; }
         _pattern = null;
         await Load();
     }
@@ -104,7 +102,7 @@ else if (_rules.Count > 0)
     private async Task Remove(RuleDto rule)
     {
         var result = await Delete.HandleAsync(new DeleteCategoryRuleCommand(rule.Id));
-        if (result.IsFailure) Snackbar.Add(result.Error!.Message, Severity.Error);
+        if (result.IsFailure) Snackbar.Add(T.Err(result.Error!), Severity.Error);
         else await Load();
     }
 
@@ -113,9 +111,9 @@ else if (_rules.Count > 0)
         _busy = true;
         var result = await Apply.HandleAsync(new ApplyCategoryRulesCommand());
         _busy = false;
-        if (result.IsFailure) { Snackbar.Add(result.Error!.Message, Severity.Error); return; }
-        Snackbar.Add(result.Value == 0 ? "Ningún movimiento sin categoría coincide con tus reglas."
-            : $"{result.Value} {(result.Value == 1 ? "movimiento categorizado" : "movimientos categorizados")}.", Severity.Success);
+        if (result.IsFailure) { Snackbar.Add(T.Err(result.Error!), Severity.Error); return; }
+        Snackbar.Add(result.Value == 0 ? T["Ningún movimiento sin categoría coincide con tus reglas."]
+            : (result.Value == 1 ? T.F("{0} movimiento categorizado.", result.Value) : T.F("{0} movimientos categorizados.", result.Value)), Severity.Success);
         if (result.Value > 0) Events.NotifyDataChanged();
     }
 

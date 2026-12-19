@@ -32,7 +32,7 @@ internal static class DomainGuard
         }
         catch (DomainException ex)
         {
-            return Error.Validation(ex.Message);
+            return Error.FromDomain(ex);
         }
     }
 }

@@ -13,7 +13,7 @@
 @inject OnboardingGate Gate
 @inject IJSRuntime JS
 
-<PageTitle>Bienvenida · Contabot</PageTitle>
+<PageTitle>@T["Bienvenida · Contabot"]</PageTitle>
 
 @if (_loading)
 {
@@ -26,11 +26,11 @@ else
 
         @if (_step == Step.Currency)
         {
-            <h1 class="ob-title">@(Session.DisplayName.Length > 0 ? $"{Session.DisplayName}, ¿en qué moneda llevas tu dinero?" : "¿En qué moneda llevas tu dinero?")</h1>
-            <p class="ob-lead">Será la moneda predeterminada: la que verás en el resumen y la que se propone al crear cuentas. Puedes usar otras después.</p>
+            <h1 class="ob-title">@(Session.DisplayName.Length > 0 ? T.F("{0}, ¿en qué moneda llevas tu dinero?", Session.DisplayName) : T["¿En qué moneda llevas tu dinero?"])</h1>
+            <p class="ob-lead">@T["Será la moneda predeterminada: la que verás en el resumen y la que se propone al crear cuentas. Puedes usar otras después."]</p>
 
             <div class="ob-panel">
-                <div class="cur-grid" role="radiogroup" aria-label="Moneda predeterminada">
+                <div class="cur-grid" role="radiogroup" aria-label="@T["Moneda predeterminada"]">
                     @foreach (var c in Featured)
                     {
                         var code = c.Code;
@@ -43,7 +43,7 @@ else
                     }
                 </div>
                 <div class="cur-more">
-                    <label for="ob-cur">¿Otra moneda?</label>
+                    <label for="ob-cur">@T["¿Otra moneda?"]</label>
                     <select id="ob-cur" class="in" @bind="_code">
                         @foreach (var c in _all.OrderBy(c => c.Code))
                         {
@@ -53,19 +53,19 @@ else
                 </div>
                 @if (_suggested is not null)
                 {
-                    <p class="cur-hint">Te sugerimos <b>@_suggested</b> según el idioma de tu dispositivo.</p>
+                    <p class="cur-hint">@T.Html("Te sugerimos <b>{0}</b> según el idioma de tu dispositivo.", _suggested)</p>
                 }
             </div>
 
             <div class="ob-actions">
-                <span class="sub">Podrás cambiarla en Monedas.</span>
-                <button class="btn" type="button" @onclick="SaveCurrency" disabled="@_busy">Continuar <Ico Name="arrow" Size="18" /></button>
+                <span class="sub">@T["Podrás cambiarla en Monedas."]</span>
+                <button class="btn" type="button" @onclick="SaveCurrency" disabled="@_busy">@T["Continuar"] <Ico Name="arrow" Size="18" /></button>
             </div>
         }
         else if (_step == Step.Accounts)
         {
-            <h1 class="ob-title">Añade tus primeras cuentas</h1>
-            <p class="ob-lead">Elige una y dinos cuánto tienes (o debes) hoy. Es el punto de partida: desde ahí solo registras movimientos. Puedes añadir más cuando quieras.</p>
+            <h1 class="ob-title">@T["Añade tus primeras cuentas"]</h1>
+            <p class="ob-lead">@T["Elige una y dinos cuánto tienes (o debes) hoy. Es el punto de partida: desde ahí solo registras movimientos. Puedes añadir más cuando quieras."]</p>
 
             <div class="ob-panel">
                 <div class="quick">
@@ -79,15 +79,15 @@ else
                     }
                     <button type="button" class="quick-card" @onclick="() => AddAccount(null, null)">
                         <span class="ico"><Ico Name="plus" Size="20" /></span>
-                        <span><b>Otra cuenta o deuda</b><span>Préstamo, hipoteca, inversión…</span></span>
+                        <span><b>@T["Otra cuenta o deuda"]</b><span>@T["Préstamo, hipoteca, inversión…"]</span></span>
                     </button>
                 </div>
 
                 <div class="made" aria-live="polite">
-                    <div class="made-h">Tus cuentas</div>
+                    <div class="made-h">@T["Tus cuentas"]</div>
                     @if (_accounts.Count == 0)
                     {
-                        <div class="ob-empty">Todavía no has añadido ninguna. Puedes saltar este paso y hacerlo luego desde Cuentas.</div>
+                        <div class="ob-empty">@T["Todavía no has añadido ninguna. Puedes saltar este paso y hacerlo luego desde Cuentas."]</div>
                     }
                     @foreach (var a in _accounts)
                     {
@@ -101,30 +101,30 @@ else
             </div>
 
             <div class="ob-actions">
-                <button class="btn ghost" type="button" @onclick="() => _step = Step.Currency">Atrás</button>
+                <button class="btn ghost" type="button" @onclick="() => _step = Step.Currency">@T["Atrás"]</button>
                 <button class="btn" type="button" @onclick="Finish" disabled="@_busy">
-                    @(_accounts.Count == 0 ? "Omitir por ahora" : "Terminar") <Ico Name="arrow" Size="18" />
+                    @(_accounts.Count == 0 ? T["Omitir por ahora"] : T["Terminar"]) <Ico Name="arrow" Size="18" />
                 </button>
             </div>
         }
         else
         {
             <div class="done-badge"><Ico Name="check" Size="34" /></div>
-            <h1 class="ob-title" style="margin-top:20px">Todo listo@(Session.DisplayName.Length > 0 ? $", {Session.DisplayName}" : null)</h1>
-            <p class="ob-lead">Contabot ya está configurado. Registra tu primer movimiento con el botón «Nuevo movimiento» o pulsando <b>N</b>.</p>
+            <h1 class="ob-title" style="margin-top:20px">@(Session.DisplayName.Length > 0 ? T.F("Todo listo, {0}", Session.DisplayName) : T["Todo listo"])</h1>
+            <p class="ob-lead">@T.Html("Contabot ya está configurado. Registra tu primer movimiento con el botón «Nuevo movimiento» o pulsando <b>N</b>.")</p>
 
             <div class="done-sum">
-                <div><div class="lbl">Moneda</div><div class="v">@_code · @Fmt.Symbol(_code)</div></div>
-                <div><div class="lbl">Cuentas</div><div class="v">@_accounts.Count</div></div>
+                <div><div class="lbl">@T["Moneda"]</div><div class="v">@_code · @Fmt.Symbol(_code)</div></div>
+                <div><div class="lbl">@T["Cuentas"]</div><div class="v">@_accounts.Count</div></div>
                 @if (_accounts.Count > 0)
                 {
-                    <div><div class="lbl">Patrimonio de partida</div><div class="v mono">@Fmt.Money(Worth, _code)</div></div>
+                    <div><div class="lbl">@T["Patrimonio de partida"]</div><div class="v mono">@Fmt.Money(Worth, _code)</div></div>
                 }
             </div>
 
             <div class="ob-actions">
-                <button class="btn ghost" type="button" @onclick="InviteFamily">Invitar a mi familia</button>
-                <button class="btn" type="button" @onclick="GoHome">Ir a mi resumen <Ico Name="arrow" Size="18" /></button>
+                <button class="btn ghost" type="button" @onclick="InviteFamily">@T["Invitar a mi familia"]</button>
+                <button class="btn" type="button" @onclick="GoHome">@T["Ir a mi resumen"] <Ico Name="arrow" Size="18" /></button>
             </div>
         }
     </div>
@@ -135,12 +135,12 @@ else
 
     private sealed record QuickAccount(string Title, string Hint, string Icon, AccountKind Kind, string Name);
 
-    private static readonly QuickAccount[] Quick =
+    private QuickAccount[] Quick =>
     [
-        new("Cuenta corriente", "Tu cuenta del día a día", "card", AccountKind.Checking, "Cuenta corriente"),
-        new("Efectivo", "Lo que llevas en la cartera", "wallet", AccountKind.Cash, "Efectivo"),
-        new("Ahorros", "Tu colchón o meta", "piggy", AccountKind.Savings, "Ahorros"),
-        new("Tarjeta de crédito", "Lo que debes en ella", "coins", AccountKind.CreditCard, "Tarjeta de crédito"),
+        new(T["Cuenta corriente"], T["Tu cuenta del día a día"], "card", AccountKind.Checking, T["Cuenta corriente"]),
+        new(T["Efectivo"], T["Lo que llevas en la cartera"], "wallet", AccountKind.Cash, T["Efectivo"]),
+        new(T["Ahorros"], T["Tu colchón o meta"], "piggy", AccountKind.Savings, T["Ahorros"]),
+        new(T["Tarjeta de crédito"], T["Lo que debes en ella"], "coins", AccountKind.CreditCard, T["Tarjeta de crédito"]),
     ];
 
     // Las más habituales en hogares de habla hispana y alrededores; la sugerida por el idioma va la primera.
@@ -214,7 +214,7 @@ else
             var result = await SetDefault.HandleAsync(new SetDefaultCurrencyCommand(_code));
             if (result.IsFailure)
             {
-                Snackbar.Add(result.Error!.Message, Severity.Error);
+                Snackbar.Add(T.Err(result.Error!), Severity.Error);
                 _busy = false;
                 return;
             }
@@ -228,7 +228,7 @@ else
     private async Task AddAccount(AccountKind? kind, string? name)
     {
         var parameters = new DialogParameters<OpenAccountDialog> { { x => x.InitialKind, kind }, { x => x.InitialName, name } };
-        var dialog = await DialogService.ShowAsync<OpenAccountDialog>("Nueva cuenta", parameters,
+        var dialog = await DialogService.ShowAsync<OpenAccountDialog>(T["Nueva cuenta"], parameters,
             new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseOnEscapeKey = true });
         var result = await dialog.Result;
         if (result is { Canceled: false }) _accounts = await Queries.GetOwnAccountsAsync();

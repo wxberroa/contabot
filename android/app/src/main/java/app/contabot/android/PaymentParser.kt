@@ -40,9 +40,16 @@ object PaymentParser {
         RegexOption.IGNORE_CASE,
     )
 
+    /**
+     * Formato de Google Wallet: el título es el comercio y el texto empieza por el importe y sigue con la tarjeta,
+     * p. ej. «LAB REF HIGUEY · DOP 5,269.40 con Qik Mastercard ••0912». No trae ninguna palabra de pago.
+     */
+    private val walletForm = Regex("""^\s*(?:(?:€|£|¥|US\$|\$|$codes)\s?(?:$NUM)|(?:$NUM)\s?(?:€|£|¥|US\$|\$|$codes))\s+(?:con|with|using|usando)\s""", RegexOption.IGNORE_CASE)
+
     fun parse(title: String?, text: String?): ParsedPayment? {
         val full = listOfNotNull(title, text).joinToString("\n").trim()
-        if (full.isEmpty() || !paymentWords.containsMatchIn(full)) return null
+        val wallet = !title.isNullOrBlank() && text != null && walletForm.containsMatchIn(text) && cardRegex.containsMatchIn(text)
+        if (full.isEmpty() || (!wallet && !paymentWords.containsMatchIn(full))) return null
 
         val (amount, currency, span) = findAmount(full) ?: return null
         if (amount.signum() <= 0) return null
@@ -52,7 +59,7 @@ object PaymentParser {
         return ParsedPayment(
             amount = amount,
             currency = currency,
-            merchant = findMerchant(title, text, withoutAmount, incomeWords.containsMatchIn(full)),
+            merchant = if (wallet) tidy(title!!) else findMerchant(title, text, withoutAmount, incomeWords.containsMatchIn(full)),
             cardLast4 = card,
             isIncome = incomeWords.containsMatchIn(full),
         )

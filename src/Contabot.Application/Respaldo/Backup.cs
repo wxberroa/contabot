@@ -99,7 +99,7 @@ internal sealed class CreateBackupHandler(IBackupStore store) : ICommandHandler<
     public async Task<Result<byte[]>> HandleAsync(CreateBackupCommand c, CancellationToken ct = default)
     {
         if ((c.Passphrase ?? string.Empty).Length < BackupCodec.MinPassphraseLength)
-            return Error.Validation($"La contraseña del respaldo debe tener al menos {BackupCodec.MinPassphraseLength} caracteres.");
+            return Error.Validation("La contraseña del respaldo debe tener al menos {0} caracteres.", BackupCodec.MinPassphraseLength);
         return BackupCodec.Encode(await store.ReadAsync(ct), c.Passphrase!);
     }
 }

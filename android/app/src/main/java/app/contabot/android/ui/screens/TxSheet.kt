@@ -1,5 +1,6 @@
 package app.contabot.android.ui.screens
 
+import app.contabot.android.i18n.Tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -67,6 +68,7 @@ fun TxSheet(vm: AppViewModel, editing: Tx?, onDismiss: () -> Unit) {
         )
     }
     var targetId by remember { mutableStateOf(editing?.takeIf { it.type == TxType.Transfer }?.destinationId) }
+    var destText by remember { mutableStateOf(editing?.destinationAmount?.stripTrailingZeros()?.toPlainString()?.replace('.', ',') ?: "") }
     var payee by remember { mutableStateOf(editing?.let { if (it.type == TxType.Expense) it.destinationName else if (it.type == TxType.Income) it.sourceName else "" } ?: "") }
     var description by remember { mutableStateOf(editing?.description?.takeIf { it != payee } ?: "") }
     var categoryId by remember { mutableStateOf(editing?.categoryId) }
@@ -79,6 +81,9 @@ fun TxSheet(vm: AppViewModel, editing: Tx?, onDismiss: () -> Unit) {
 
     val account = own.firstOrNull { it.id == accountId }
     val currency = editing?.currency ?: account?.currency ?: ""
+    val targetAccount = own.firstOrNull { it.id == targetId }
+    // Transferencia entre monedas distintas: hay que decir cuánto recibe el destino (en su moneda).
+    val crossCurrency = type == TxType.Transfer && targetAccount != null && targetAccount.currency != currency
     // Al corregir, la moneda no cambia: solo se ofrecen cuentas de esa moneda.
     val choices = own.filter { editing == null || it.currency == editing.currency }
     val recentPayees = remember(vm.transactions.data, type) {
@@ -90,7 +95,7 @@ fun TxSheet(vm: AppViewModel, editing: Tx?, onDismiss: () -> Unit) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             T(if (editing == null) "Nuevo movimiento" else "Editar movimiento", Type.title)
 
-            if (editing == null) Segmented(TxType.entries.map { it to Fmt.type(it) }, type, { type = it; targetId = null })
+            if (editing == null) Segmented(TxType.entries.map { it to Fmt.type(it) }, type, { type = it; targetId = null; destText = "" })
 
             // Importe: la cifra manda (44/600), centrada, con el color del tipo.
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.Center) {
@@ -108,8 +113,14 @@ fun TxSheet(vm: AppViewModel, editing: Tx?, onDismiss: () -> Unit) {
             PickerRow(if (type == TxType.Income) "Ingresa en" else "Desde", account?.let { "${it.name} · ${it.currency}" } ?: "Elige una cuenta") { picking = "account" }
 
             if (type == TxType.Transfer) {
-                val target = own.firstOrNull { it.id == targetId }
-                PickerRow("Hacia", target?.name ?: "Elige la cuenta de destino") { picking = "target" }
+                PickerRow("Hacia", targetAccount?.let { "${it.name} · ${it.currency}" } ?: "Elige la cuenta de destino") { picking = "target" }
+                if (crossCurrency) {
+                    Field(Tr.f("Importe que recibe ({0})", targetAccount!!.currency), destText, { destText = it.filter { ch -> ch.isDigit() || ch == ',' || ch == '.' } },
+                        placeholder = "0,00", keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    val out = Fmt.parseAmount(amountText); val inn = Fmt.parseAmount(destText)
+                    if (out != null && inn != null && out.signum() > 0 && inn.signum() > 0)
+                        T(Tr.f("Tasa: 1 {0} = {1} {2}", currency, inn.divide(out, 4, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString(), targetAccount!!.currency), Type.meta, c.t3)
+                }
             } else {
                 Field(if (type == TxType.Income) "Fuente" else "Comercio", payee, { payee = it }, placeholder = if (type == TxType.Income) "Nómina, Cashback…" else "Supermercado, Colmado…")
                 if (recentPayees.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -130,12 +141,13 @@ fun TxSheet(vm: AppViewModel, editing: Tx?, onDismiss: () -> Unit) {
                     accountId == null -> "Elige la cuenta."
                     type == TxType.Transfer && targetId == null -> "Elige la cuenta de destino."
                     type == TxType.Transfer && targetId == accountId -> "El origen y el destino deben ser distintos."
+                    crossCurrency && (Fmt.parseAmount(destText)?.signum() ?: 0) <= 0 -> "Indica cuánto recibe la cuenta de destino."
                     type != TxType.Transfer && payee.isBlank() -> if (type == TxType.Income) "Indica de dónde viene." else "Indica dónde fue el gasto."
                     else -> null
                 }
                 if (error == null) {
                     busy = true
-                    vm.save(TxDraft(editing?.id, type, date, amount!!.setScale(2, java.math.RoundingMode.HALF_UP), accountId!!, targetId, payee, description, categoryId)) { ok ->
+                    vm.save(TxDraft(editing?.id, type, date, amount!!.setScale(2, java.math.RoundingMode.HALF_UP), accountId!!, targetId, payee, description, categoryId, if (crossCurrency) Fmt.parseAmount(destText)?.setScale(2, java.math.RoundingMode.HALF_UP) else null)) { ok ->
                         busy = false
                         if (ok) onDismiss() else error = vm.message ?: "No se pudo guardar."
                     }
@@ -150,7 +162,7 @@ fun TxSheet(vm: AppViewModel, editing: Tx?, onDismiss: () -> Unit) {
 
     when (picking) {
         "account" -> ChoiceSheet("Cuenta", choices.map { it.id to "${it.name} · ${Fmt.money(it.balance, it.currency)}" }, accountId, { accountId = it; picking = null }) { picking = null }
-        "target" -> ChoiceSheet("Cuenta de destino", own.filter { it.id != accountId && it.currency == currency }.map { it.id to it.name }, targetId, { targetId = it; picking = null }) { picking = null }
+        "target" -> ChoiceSheet("Cuenta de destino", own.filter { it.id != accountId && (editing == null || it.currency == targetAccount?.currency) }.map { it.id to "${it.name} · ${it.currency}" }, targetId, { targetId = it; picking = null }) { picking = null }
         "category" -> ChoiceSheet<String?>("Categoría", listOf<Pair<String?, String>>(null to "Sin categoría") + categories.map { it.id to it.name }, categoryId, { categoryId = it; picking = null }) { picking = null }
     }
     if (showDate) DateDialog(date, { date = it; showDate = false }) { showDate = false }

@@ -1,3 +1,4 @@
+using Contabot.Application.Abstractions;
 using System.Globalization;
 using System.Text;
 using Contabot.Domain.Accounts;
@@ -42,9 +43,9 @@ public static class ImportParser
         if (format == ImportFormat.Ofx) return OfxParser.Parse(csv, genericAccountName);
 
         var table = Csv.Parse(csv);
-        if (table.Count < 2) return new ParsedImport([], [new ImportError(1, "El archivo no tiene filas de datos.")], 0);
+        if (table.Count < 2) return new ParsedImport([], [new ImportError(1, Tr.T("El archivo no tiene filas de datos."))], 0);
         if (table.Count - 1 > MaxRows)
-            return new ParsedImport([], [new ImportError(1, $"Demasiadas filas: el máximo por importación es {MaxRows:N0}.")], 0);
+            return new ParsedImport([], [new ImportError(1, Tr.T("Demasiadas filas: el máximo por importación es {0:N0}.", MaxRows))], 0);
 
         var header = table[0].Select(Normalize).ToList();
         return format == ImportFormat.Firefly
@@ -60,7 +61,7 @@ public static class ImportParser
         var missing = required.Where(r => !header.Contains(r)).ToList();
         if (missing.Count > 0)
             return new ParsedImport([], [new ImportError(1,
-                $"No parece una exportación de Firefly III: faltan las columnas {string.Join(", ", missing)}.")], 0);
+                Tr.T("No parece una exportación de Firefly III: faltan las columnas {0}.", string.Join(", ", missing)))], 0);
 
         int Col(string name) => header.IndexOf(name);
         string Get(string[] row, string name) => Col(name) is var i && i >= 0 && i < row.Length ? row[i].Trim() : string.Empty;
@@ -76,8 +77,8 @@ public static class ImportParser
             var type = Normalize(Get(r, "type"));
             if (type is "reconciliation") { skipped++; continue; }
 
-            if (!TryDate(Get(r, "date"), out var date)) { errors.Add(new(line, "Fecha no válida.")); continue; }
-            if (!TryAmount(Get(r, "amount"), out var amount) || amount == 0) { errors.Add(new(line, "Importe no válido.")); continue; }
+            if (!TryDate(Get(r, "date"), out var date)) { errors.Add(new(line, Tr.T("Fecha no válida."))); continue; }
+            if (!TryAmount(Get(r, "amount"), out var amount) || amount == 0) { errors.Add(new(line, Tr.T("Importe no válido."))); continue; }
             amount = Math.Abs(amount);
 
             var currency = NullIfEmpty(Get(r, "currency_code"));
@@ -113,7 +114,7 @@ public static class ImportParser
                         destination, KindOf(destinationType), null, null, null));
                     break;
                 default:
-                    errors.Add(new(line, $"Tipo de movimiento no reconocido: «{Get(r, "type")}»."));
+                    errors.Add(new(line, Tr.T("Tipo de movimiento no reconocido: «{0}».", Get(r, "type"))));
                     break;
             }
         }
@@ -141,13 +142,13 @@ public static class ImportParser
     private static ParsedImport ParseGeneric(List<string[]> table, List<string> header, string? accountName)
     {
         if (string.IsNullOrWhiteSpace(accountName))
-            return new ParsedImport([], [new ImportError(1, "Elige la cuenta a la que pertenecen los movimientos.")], 0);
+            return new ParsedImport([], [new ImportError(1, Tr.T("Elige la cuenta a la que pertenecen los movimientos."))], 0);
 
         int Find(string[] names) => header.FindIndex(h => names.Contains(h));
         var (dateCol, descCol, amountCol) = (Find(DateNames), Find(DescriptionNames), Find(AmountNames));
         if (dateCol < 0 || amountCol < 0)
             return new ParsedImport([], [new ImportError(1,
-                "Faltan columnas: hacen falta al menos «fecha» e «importe» (y opcionalmente descripción, comercio y categoría).")], 0);
+                Tr.T("Faltan columnas: hacen falta al menos «fecha» e «importe» (y opcionalmente descripción, comercio y categoría)."))], 0);
         var (payeeCol, categoryCol) = (Find(PayeeNames), Find(CategoryNames));
 
         static string At(string[] row, int col) => col >= 0 && col < row.Length ? row[col].Trim() : string.Empty;
@@ -158,8 +159,8 @@ public static class ImportParser
         {
             var line = n + 1;
             var r = table[n];
-            if (!TryDate(At(r, dateCol), out var date)) { errors.Add(new(line, "Fecha no válida.")); continue; }
-            if (!TryAmount(At(r, amountCol), out var amount) || amount == 0) { errors.Add(new(line, "Importe no válido.")); continue; }
+            if (!TryDate(At(r, dateCol), out var date)) { errors.Add(new(line, Tr.T("Fecha no válida."))); continue; }
+            if (!TryAmount(At(r, amountCol), out var amount) || amount == 0) { errors.Add(new(line, Tr.T("Importe no válido."))); continue; }
 
             var payee = NullIfEmpty(At(r, payeeCol));
             var description = At(r, descCol);

@@ -3,12 +3,12 @@
 
 <UpdateNotice />
 
-<nav class="chips plan-tabs" aria-label="Configuración">
-    <NavLink class="chip" ActiveClass="on" href="perfil">Cuenta y seguridad</NavLink>
+<nav class="chips plan-tabs" aria-label="@T["Configuración"]">
+    <NavLink class="chip" ActiveClass="on" href="perfil">@T["Cuenta y seguridad"]</NavLink>
     @if (Session.IsAdmin)
     {
-        <NavLink class="chip" ActiveClass="on" href="usuarios">Usuarios</NavLink>
-        <NavLink class="chip" ActiveClass="on" href="notificaciones">Notificaciones</NavLink>
+        <NavLink class="chip" ActiveClass="on" href="usuarios">@T["Usuarios"]</NavLink>
+        <NavLink class="chip" ActiveClass="on" href="notificaciones">@T["Notificaciones"]</NavLink>
     }
-    <NavLink class="chip" ActiveClass="on" href="importar">Importar y exportar</NavLink>
+    <NavLink class="chip" ActiveClass="on" href="importar">@T["Importar y exportar"]</NavLink>
 </nav>

@@ -45,7 +45,7 @@ public sealed class Goal : AggregateRoot<GoalId>
     {
         var clean = (name ?? string.Empty).Trim();
         if (clean.Length == 0) throw new DomainException("La meta necesita un nombre.");
-        if (clean.Length > MaxNameLength) throw new DomainException($"El nombre admite como máximo {MaxNameLength} caracteres.");
+        if (clean.Length > MaxNameLength) throw new DomainException("El nombre admite como máximo {0} caracteres.", MaxNameLength);
         Name = clean;
     }
 

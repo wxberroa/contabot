@@ -9,22 +9,22 @@
     <DialogContent>
         <div>
             <div class="field">
-                <label for="t-name">Nombre</label>
-                <input id="t-name" class="in" type="text" maxlength="80" placeholder="Home Assistant, n8n…" autofocus @bind="_name" @bind:event="oninput" />
+                <label for="t-name">@T["Nombre"]</label>
+                <input id="t-name" class="in" type="text" maxlength="80" placeholder="@T["Home Assistant, n8n…"]" autofocus @bind="_name" @bind:event="oninput" />
             </div>
             <div class="field">
-                <label for="t-preset">Perfil</label>
+                <label for="t-preset">@T["Perfil"]</label>
                 <select id="t-preset" class="in" value="@_preset" @onchange="OnPreset">
-                    <option value="read">Solo lectura</option>
+                    <option value="read">@T["Solo lectura"]</option>
                     @if (Allowed.Contains(ApiScope.TransactionsWrite))
                     {
-                        <option value="auto">Automatización (lee y crea)</option>
+                        <option value="auto">@T["Automatización (lee y crea)"]</option>
                     }
-                    <option value="custom">Personalizado</option>
+                    <option value="custom">@T["Personalizado"]</option>
                 </select>
             </div>
             <div class="field top">
-                <label>Permisos</label>
+                <label>@T["Permisos"]</label>
                 <div>
                     @foreach (var scope in Enum.GetValues<ApiScope>())
                     {
@@ -32,31 +32,31 @@
                         var allowed = Allowed.Contains(current);
                         <label class="check @(allowed ? null : "off")">
                             <input type="checkbox" checked="@_scopes.Contains(current)" disabled="@(!allowed)" @onchange="e => Toggle(current, e.Value is true)" />
-                            <span>@ApiScopeNames.Describe(current)<span class="sub mono">@ApiScopeNames.Of(current)@(allowed ? null : " · no disponible con tu rol")</span></span>
+                            <span>@T[ApiScopeNames.Describe(current)]<span class="sub mono">@ApiScopeNames.Of(current)@(allowed ? null : T[" · no disponible con tu rol"])</span></span>
                         </label>
                     }
                 </div>
             </div>
             <div class="field">
-                <label for="t-days">Caducidad</label>
+                <label for="t-days">@T["Caducidad"]</label>
                 <select id="t-days" class="in" value="@(_days?.ToString() ?? "never")" @onchange="OnDays">
-                    <option value="30">30 días</option>
-                    <option value="90">90 días (recomendado)</option>
-                    <option value="365">1 año</option>
-                    <option value="never">Sin caducidad</option>
+                    <option value="30">@T["30 días"]</option>
+                    <option value="90">@T["90 días (recomendado)"]</option>
+                    <option value="365">@T["1 año"]</option>
+                    <option value="never">@T["Sin caducidad"]</option>
                 </select>
             </div>
         </div>
 
         @if (_days is null)
         {
-            <div class="note warn">Un token que no caduca es un riesgo si se filtra. Úsalo solo si no puedes renovarlo y revócalo cuando ya no lo necesites.</div>
+            <div class="note warn">@T["Un token que no caduca es un riesgo si se filtra. Úsalo solo si no puedes renovarlo y revócalo cuando ya no lo necesites."]</div>
         }
     </DialogContent>
     <DialogActions>
         <div class="dlg-actions">
-            <button class="btn ghost" type="button" @onclick="() => Dialog.Cancel()">Cancelar</button>
-            <button class="btn" type="button" @onclick="Save" disabled="@_saving">Crear token</button>
+            <button class="btn ghost" type="button" @onclick="() => Dialog.Cancel()">@T["Cancelar"]</button>
+            <button class="btn" type="button" @onclick="Save" disabled="@_saving">@T["Crear token"]</button>
         </div>
     </DialogActions>
 </MudDialog>
@@ -103,13 +103,13 @@
 
         if (result.IsFailure)
         {
-            Snackbar.Add(result.Error!.Message, Severity.Error);
+            Snackbar.Add(T.Err(result.Error!), Severity.Error);
             return;
         }
 
         // El token en claro solo existe aquí: se enseña una vez y no se vuelve a poder consultar.
         var parameters = new DialogParameters<TokenCreatedDialog> { { x => x.PlainText, result.Value.PlainText } };
-        await DialogService.ShowAsync<TokenCreatedDialog>("Copia tu token ahora", parameters,
+        await DialogService.ShowAsync<TokenCreatedDialog>(T["Copia tu token ahora"], parameters,
             new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, BackdropClick = false, CloseOnEscapeKey = false });
         Dialog.Close(DialogResult.Ok(true));
     }

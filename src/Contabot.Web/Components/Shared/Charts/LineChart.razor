@@ -15,7 +15,8 @@
     [Parameter, EditorRequired] public IReadOnlyList<decimal> Values { get; set; } = [];
     [Parameter, EditorRequired] public Func<decimal, string> Format { get; set; } = v => v.ToString("0.##");
     [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
-    [Parameter] public string Name { get; set; } = "Valor";
+    [Parameter] public string? Name { get; set; }
+    private string Shown => Name ?? T["Valor"];
     [Parameter] public IReadOnlyList<string>? LongLabels { get; set; }
     [Parameter] public string Css { get; set; } = "s-acc";
 
@@ -74,7 +75,7 @@
             var y = Y(Values[i]);
             var isLast = i == n - 1;
             var title = LongLabels is { } ll ? ll[i] : Labels[i];
-            var text = $"{Name}: {Format(Values[i])}";
+            var text = $"{Shown}: {Format(Values[i])}";
             var tipW = Math.Max(title.Length, text.Length) * 7.1 + 32;
             var tx = Math.Clamp(x - tipW / 2, l.Left, Math.Max(l.Left, l.W - right - tipW));
             var bandW = n == 1 ? w : (double)w / (n - 1);

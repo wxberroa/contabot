@@ -81,7 +81,7 @@ internal sealed class BackupStore(ContabotDbContext db, ISecretProtector protect
         catch (PostgresException e)
         {
             await tx.RollbackAsync(ct);
-            return Error.Validation($"No se pudo restaurar (no se cambió nada): {e.MessageText}");
+            return Error.Validation("No se pudo restaurar (no se cambió nada): {0}", e.MessageText);
         }
         db.ChangeTracker.Clear();
         return new RestoreSummary(tables.Count, rows);

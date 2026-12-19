@@ -45,7 +45,7 @@ internal sealed class EditAccountHandler(
             if (account.Group == AccountGroup.External) return Error.Validation("Solo se editan tus cuentas.");
 
             if (await accounts.FindAsync(c.Name.Trim(), account.Kind, ct) is { } other && other.Id != c.Id)
-                return Error.Conflict($"Ya existe una cuenta «{c.Name.Trim()}» de ese tipo.");
+                return Error.Conflict("Ya existe una cuenta «{0}» de ese tipo.", c.Name.Trim());
             if (c.OpeningDate is { } date && date > DateOnly.FromDateTime(clock.GetLocalNow().DateTime))
                 return Error.Validation("La fecha del saldo no puede ser futura.");
 

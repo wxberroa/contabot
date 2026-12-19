@@ -5,11 +5,11 @@
 @inject AppEvents Events
 @inject UserSession Session
 
-<PageTitle>Cuentas · Contabot</PageTitle>
+<PageTitle>@T["Cuentas · Contabot"]</PageTitle>
 
 <div class="ph">
-    <h1>Cuentas</h1>
-    <div class="tools"><a class="btn text" href="entidades">Entidades</a><a class="btn text" href="monedas">Monedas</a>@if (Session.CanWrite) { <button class="btn" type="button" @onclick="OpenNew"><Ico Name="plus" Size="16" /> Nueva cuenta</button> }</div>
+    <h1>@T["Cuentas"]</h1>
+    <div class="tools"><a class="btn text" href="entidades">@T["Entidades"]</a><a class="btn text" href="monedas">@T["Monedas"]</a>@if (Session.CanWrite) { <button class="btn" type="button" @onclick="OpenNew"><Ico Name="plus" Size="16" /> @T["Nueva cuenta"]</button> }</div>
 </div>
 
 @if (_accounts is null)
@@ -23,20 +23,20 @@ else
     @if (cards.Count > 0)
     {
         <section class="wallet-sec" aria-labelledby="h-cards">
-            <div class="pane-h pad"><span class="lbl" id="h-cards">Tarjetas</span></div>
-            <div class="wallet" role="list" aria-label="Tarjetas de crédito">
+            <div class="pane-h pad"><span class="lbl" id="h-cards">@T["Tarjetas"]</span></div>
+            <div class="wallet" role="list" aria-label="@T["Tarjetas de crédito"]">
                 @foreach (var c in cards) { <div role="listitem" class="wallet-i"><CardVisual Account="c" /></div> }
             </div>
         </section>
     }
     <div class="pane">
-        <AccountRows Title="Ahorro y cuentas" Accounts="active.Where(a => a.Group == AccountGroup.Asset).ToList()"
-                     Empty="Aún no tienes cuentas. Crea tu cuenta corriente para empezar." />
-        <AccountRows Title="Préstamos" Accounts="active.Where(a => a.Kind is AccountKind.Loan or AccountKind.Mortgage).ToList()"
-                     Empty="Sin préstamos." />
+        <AccountRows Title="@T["Ahorro y cuentas"]" Accounts="active.Where(a => a.Group == AccountGroup.Asset).ToList()"
+                     Empty="@T["Aún no tienes cuentas. Crea tu cuenta corriente para empezar."]" />
+        <AccountRows Title="@T["Préstamos"]" Accounts="active.Where(a => a.Kind is AccountKind.Loan or AccountKind.Mortgage).ToList()"
+                     Empty="@T["Sin préstamos."]" />
         @if (_accounts.Any(a => !a.IsActive))
         {
-            <AccountRows Title="Cerradas" Accounts="_accounts.Where(a => !a.IsActive).ToList()" />
+            <AccountRows Title="@T["Cerradas"]" Accounts="_accounts.Where(a => !a.IsActive).ToList()" />
         }
     </div>
 }
@@ -56,7 +56,7 @@ else
 
     private async Task OpenNew()
     {
-        var dialog = await DialogService.ShowAsync<OpenAccountDialog>("Nueva cuenta",
+        var dialog = await DialogService.ShowAsync<OpenAccountDialog>(T["Nueva cuenta"],
             new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
         var result = await dialog.Result;
         if (result is { Canceled: false }) Events.NotifyDataChanged();

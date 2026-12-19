@@ -4,14 +4,14 @@
 <MudDialog>
     <DialogContent>
         <div class="note warn gap">
-            Este token <strong>no se volverá a mostrar</strong>. Guárdalo ahora en el gestor de contraseñas o en la herramienta que lo usará.
+            @T.Html("Este token <strong>no se volverá a mostrar</strong>. Guárdalo ahora en el gestor de contraseñas o en la herramienta que lo usará.")
         </div>
         <div class="token-box">@PlainText</div>
     </DialogContent>
     <DialogActions>
         <div class="dlg-actions">
-            <button class="btn ghost" type="button" @onclick="Copy">Copiar</button>
-            <button class="btn" type="button" @onclick="() => Dialog.Close()">Ya lo he guardado</button>
+            <button class="btn ghost" type="button" @onclick="Copy">@T["Copiar"]</button>
+            <button class="btn" type="button" @onclick="() => Dialog.Close()">@T["Ya lo he guardado"]</button>
         </div>
     </DialogActions>
 </MudDialog>
@@ -25,11 +25,11 @@
         try
         {
             await JS.InvokeVoidAsync("navigator.clipboard.writeText", PlainText);
-            Snackbar.Add("Copiado.", Severity.Success);
+            Snackbar.Add(T["Copiado."], Severity.Success);
         }
         catch (JSException)
         {
-            Snackbar.Add("No se pudo copiar automáticamente: selecciona el texto y cópialo a mano.", Severity.Warning);
+            Snackbar.Add(T["No se pudo copiar automáticamente: selecciona el texto y cópialo a mano."], Severity.Warning);
         }
     }
 }

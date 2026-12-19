@@ -1,3 +1,4 @@
+using Contabot.Application.Abstractions;
 using System.Net;
 using System.Text.RegularExpressions;
 using Contabot.Domain.Accounts;
@@ -19,9 +20,9 @@ internal static class OfxParser
     public static ParsedImport Parse(string text, string? accountName)
     {
         if (string.IsNullOrWhiteSpace(accountName))
-            return Failure("Elige la cuenta a la que pertenecen los movimientos.");
+            return Failure(Tr.T("Elige la cuenta a la que pertenecen los movimientos."));
         if (!text.Contains("<OFX", StringComparison.OrdinalIgnoreCase))
-            return Failure("No parece un archivo OFX: falta la etiqueta <OFX>.");
+            return Failure(Tr.T("No parece un archivo OFX: falta la etiqueta <OFX>."));
 
         var currency = Currency.Match(text) is { Success: true } m ? m.Groups["c"].Value.ToUpperInvariant() : null;
         var rows = new List<ImportRow>();
@@ -35,8 +36,8 @@ internal static class OfxParser
             foreach (Match tag in Tag.Matches(block.Groups[1].Value))
                 fields.TryAdd(tag.Groups["name"].Value, WebUtility.HtmlDecode(tag.Groups["value"].Value).Trim());
 
-            if (!TryDate(fields.GetValueOrDefault("DTPOSTED"), out var date)) { errors.Add(new(n, "Fecha no válida.")); continue; }
-            if (!ImportParser.TryAmount(fields.GetValueOrDefault("TRNAMT"), out var amount) || amount == 0) { errors.Add(new(n, "Importe no válido.")); continue; }
+            if (!TryDate(fields.GetValueOrDefault("DTPOSTED"), out var date)) { errors.Add(new(n, Tr.T("Fecha no válida."))); continue; }
+            if (!ImportParser.TryAmount(fields.GetValueOrDefault("TRNAMT"), out var amount) || amount == 0) { errors.Add(new(n, Tr.T("Importe no válido."))); continue; }
 
             var name = Blank(fields.GetValueOrDefault("NAME")) ?? Blank(fields.GetValueOrDefault("PAYEE"));
             var memo = Blank(fields.GetValueOrDefault("MEMO"));
@@ -47,7 +48,7 @@ internal static class OfxParser
                 currency, accountName.Trim(), null, name, null, null));
         }
 
-        if (n == 0) return Failure("El archivo OFX no contiene movimientos.");
+        if (n == 0) return Failure(Tr.T("El archivo OFX no contiene movimientos."));
         return new ParsedImport(rows, errors, 0);
     }
 

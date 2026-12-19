@@ -1,5 +1,6 @@
 package app.contabot.android.ui.screens
 
+import app.contabot.android.i18n.Tr
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,7 +31,7 @@ fun StatsScreen(vm: AppViewModel) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 112.dp)) {
             TopBar("Estadísticas")
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                listOf(3, 6, 12).forEach { m -> Chip("$m meses", vm.statsMonths == m, { vm.loadStats(m) }) }
+                listOf(3, 6, 12).forEach { m -> Chip(Tr.f("{0} meses", m), vm.statsMonths == m, { vm.loadStats(m) }) }
                 val cur = r.data?.currencies.orEmpty()
                 if (cur.size > 1) { Lbl("Ver en", modifier = Modifier.padding(start = 8.dp)); cur.forEach { code -> Chip(code, code == r.data?.currency, { vm.selectCurrency(code) }) } }
             }
@@ -52,11 +53,11 @@ private fun StatsBody(s: Stats) {
         if (s.provisional) Notice("Solo hay el mes en curso: las medias son de este mes y pueden cambiar.", Tone.Neutral)
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Metric("Ingreso medio", Fmt.money(s.avgIncome, s.currency), Modifier.weight(1f), sub = s.incomeChange?.let { Fmt.percent(it * 100) + " vs. antes" })
-            Metric("Gasto medio", Fmt.money(s.avgExpenses, s.currency), Modifier.weight(1f), sub = s.expensesChange?.let { Fmt.percent(it * 100) + " vs. antes" })
+            Metric("Ingreso medio", Fmt.money(s.avgIncome, s.currency), Modifier.weight(1f), sub = s.incomeChange?.let { Fmt.percent(it * 100) + Tr.t(" vs. antes") })
+            Metric("Gasto medio", Fmt.money(s.avgExpenses, s.currency), Modifier.weight(1f), sub = s.expensesChange?.let { Fmt.percent(it * 100) + Tr.t(" vs. antes") })
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Metric("Tasa de ahorro", s.savingsRate?.let { "%.0f %%".format(java.util.Locale.forLanguageTag("es-ES"), it * 100) } ?: "—", Modifier.weight(1f),
+            Metric("Tasa de ahorro", s.savingsRate?.let { "%.0f %%".format(Tr.locale, it * 100) } ?: "—", Modifier.weight(1f),
                 positive = (s.savingsRate ?: 0.0) >= 0, negative = (s.savingsRate ?: 0.0) < 0)
             Metric("Patrimonio", Fmt.money(s.netWorth, s.currency), Modifier.weight(1f), sub = (if (s.netWorthChange.signum() >= 0) "+" else "") + Fmt.money(s.netWorthChange, s.currency))
         }
@@ -69,8 +70,8 @@ private fun StatsBody(s: Stats) {
                 Lbl("Dónde se va el dinero", modifier = Modifier.padding(bottom = 4.dp))
                 val max = s.categories.maxOf { it.averagePerMonth }
                 s.categories.take(8).forEach { cat ->
-                    BarRow(cat.name, cat.averagePerMonth, max, Fmt.money(cat.averagePerMonth, s.currency) + "/mes",
-                        sub = "%.0f %% del gasto".format(java.util.Locale.forLanguageTag("es-ES"), cat.share * 100) + (cat.changePercent?.let { " · " + Fmt.percent(it * 100) } ?: ""))
+                    BarRow(cat.name, cat.averagePerMonth, max, Fmt.money(cat.averagePerMonth, s.currency) + Tr.t("/mes"),
+                        sub = Tr.t("%.0f %% del gasto").format(Tr.locale, cat.share * 100) + (cat.changePercent?.let { " · " + Fmt.percent(it * 100) } ?: ""))
                 }
             }
         }
@@ -79,8 +80,8 @@ private fun StatsBody(s: Stats) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Lbl("Gastos hormiga")
                 Money(Fmt.money(s.microTotal, s.currency), Type.value)
-                T("${s.microCount} compras pequeñas. A este ritmo, ${Fmt.money(s.microAnnual, s.currency)} al año.", Type.body, c.t2)
-                s.microPayees.take(4).forEach { p -> BarRow(p.name, p.total, s.microPayees.first().total, Fmt.money(p.total, s.currency), sub = "${p.count} veces") }
+                T(Tr.f("{0} compras pequeñas. A este ritmo, {1} al año.", s.microCount, Fmt.money(s.microAnnual, s.currency)), Type.body, c.t2)
+                s.microPayees.take(4).forEach { p -> BarRow(p.name, p.total, s.microPayees.first().total, Fmt.money(p.total, s.currency), sub = Tr.f("{0} veces", p.count)) }
             }
         }
     }
