@@ -94,8 +94,8 @@ public static class LanguageCookie
 {
     public static void Set(HttpContext http, string code)
     {
-        var options = new CookieOptions { Expires = DateTimeOffset.UtcNow.AddYears(1), IsEssential = true, SameSite = SameSiteMode.Lax, HttpOnly = true };
-        if (http.Request.IsHttps) options.Secure = true; // NOSONAR S2092: por http (red de casa) un navegador descartaría la cookie
+        var options = new CookieOptions { Expires = DateTimeOffset.UtcNow.AddYears(1), IsEssential = true, SameSite = SameSiteMode.Lax, HttpOnly = true }; // NOSONAR S2092: Secure solo por https (ver la línea siguiente)
+        if (http.Request.IsHttps) options.Secure = true; // por http (red de casa) un navegador descartaría la cookie
         http.Response.Cookies.Append(Microsoft.AspNetCore.Localization.CookieRequestCultureProvider.DefaultCookieName,
             Microsoft.AspNetCore.Localization.CookieRequestCultureProvider.MakeCookieValue(
                 new Microsoft.AspNetCore.Localization.RequestCulture(Languages.Of(code).Culture)), options);
