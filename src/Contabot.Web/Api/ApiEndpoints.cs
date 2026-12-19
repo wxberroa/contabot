@@ -144,7 +144,7 @@ public static class ApiEndpoints
                 var date = DateOnly.FromDateTime(body.OccurredAt?.DateTime ?? clock.GetUtcNow().UtcDateTime);
                 var result = await ingest.HandleAsync(new IngestPaymentCommand(
                     date, body.Amount, body.Merchant ?? string.Empty, new IdempotencyKey(tokenId, key),
-                    body.CardLast4, body.AccountId is { } a ? new AccountId(a) : null, body.Currency, body.Direction == "income"), ct);
+                    body.CardLast4, body.AccountId is { } a ? new AccountId(a) : null, body.Currency, body.Direction == "income", body.AllowDuplicate), ct);
 
                 if (result.IsFailure) return Problem(result.Error!);
 
@@ -183,7 +183,7 @@ public static class ApiEndpoints
         {
             "not_found" => Results.Problem(message, statusCode: StatusCodes.Status404NotFound, title: Loc.Of("No encontrado"), extensions: extensions),
             "forbidden" => Results.Problem(message, statusCode: StatusCodes.Status403Forbidden, title: Loc.Of("Sin permiso"), extensions: extensions),
-            "conflict" => Results.Problem(message, statusCode: StatusCodes.Status409Conflict, title: Loc.Of("Conflicto"), extensions: extensions),
+            "conflict" or "duplicate" => Results.Problem(message, statusCode: StatusCodes.Status409Conflict, title: Loc.Of("Conflicto"), extensions: extensions),
             _ => Results.Problem(message, statusCode: StatusCodes.Status400BadRequest, title: Loc.Of("Petición no válida"), extensions: extensions),
         };
     }

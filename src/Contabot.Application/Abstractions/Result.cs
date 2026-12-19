@@ -15,6 +15,8 @@ public sealed record Error(string Code, string Message, string? Template = null,
     public static Error Validation(string template, params object?[] args) => Make("validation", template, args);
     public static Error NotFound(string template, params object?[] args) => Make("not_found", template, args);
     public static Error Conflict(string template, params object?[] args) => Make("conflict", template, args);
+    /// <summary>Código «duplicate»: el movimiento se parece mucho a uno que ya existe. Un cliente puede insistir si de verdad es otro.</summary>
+    public static Error Duplicate(string template, params object?[] args) => Make("duplicate", template, args);
     public static Error Unauthorized() => Make("unauthorized", "Credenciales no válidas.", []);
     public static Error Forbidden(string template, params object?[] args) => Make("forbidden", template, args);
 

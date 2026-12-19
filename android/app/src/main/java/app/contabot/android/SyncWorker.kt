@@ -36,7 +36,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
                     if (!result.replayed) result.transactionId?.let { Notices.paymentRecorded(applicationContext, payment, it) }
                 }
                 is IngestResult.Rejected -> queue.update(payment.id) {
-                    it.copy(state = PaymentState.REVIEW, message = result.message.ifBlank { "El servidor lo rechazó." })
+                    it.copy(state = PaymentState.REVIEW, duplicate = result.code == "duplicate", message = result.message.ifBlank { "El servidor lo rechazó." })
                 }
                 is IngestResult.Unauthorized -> {
                     // Con un token inválido no tiene sentido seguir probando: se deja pendiente y se avisa en la pantalla.

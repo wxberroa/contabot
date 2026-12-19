@@ -268,11 +268,14 @@ private fun PaymentCard(p: QueuedPayment, context: Context, queue: PaymentQueue,
         else T(p.merchant + (p.cardLast4?.let { " · ••$it" } ?: ""), Type.body, c.t1)
         p.message?.let { T(it, Type.meta, c.neg) }
         if (p.state == PaymentState.REVIEW) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextAction("Reintentar", {
+            if (p.duplicate) TextAction("Registrar igualmente", {
+                queue.update(p.id) { it.copy(state = PaymentState.PENDING, message = null, duplicate = false, allowDuplicate = true) }
+                SyncWorker.enqueue(context)
+            }) else TextAction("Reintentar", {
                 queue.update(p.id) { it.copy(state = PaymentState.PENDING, message = null, accountId = if (it.cardLast4 == null) store.defaultAccountId else null) }
                 SyncWorker.enqueue(context)
             })
-            TextAction("Descartar", { queue.remove(p.id) }, color = c.neg)
+            TextAction(if (p.duplicate) "Es un duplicado: descartar" else "Descartar", { queue.remove(p.id) }, color = c.neg)
         }
         if (p.state == PaymentState.UNPARSED) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // Tras una versión que entiende más avisos, se puede volver a intentar con el texto guardado.

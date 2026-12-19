@@ -75,9 +75,10 @@ public sealed record CreatedTransaction(Guid Id, [property: JsonPropertyName("re
 /// <param name="OccurredAt">Cuándo ocurrió, con la zona horaria del dispositivo; sin valor, hoy.</param>
 /// <param name="Currency">Opcional: si se indica, debe coincidir con la divisa de la cuenta.</param>
 /// <param name="Direction">expense (por defecto) o income (devoluciones, cobros).</param>
+/// <param name="AllowDuplicate">Si ya hay un movimiento parecido (mismo importe, cuenta y comercio, ±1 día) se responde 409 con code «duplicate»; con true se registra igualmente.</param>
 public sealed record IngestPaymentRequest(
     decimal Amount, string Merchant, string? CardLast4 = null, Guid? AccountId = null,
-    DateTimeOffset? OccurredAt = null, string? Currency = null, string? Direction = null);
+    DateTimeOffset? OccurredAt = null, string? Currency = null, string? Direction = null, bool AllowDuplicate = false);
 
 /// <summary>
 /// Cuenta nueva. <c>kind</c>: checking, savings, cash, investment, creditCard, loan o mortgage. En una deuda

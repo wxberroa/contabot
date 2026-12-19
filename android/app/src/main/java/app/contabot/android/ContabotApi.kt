@@ -75,6 +75,7 @@ class ContabotApi(private val server: String, private val token: String? = null)
             p.currency?.let { put("currency", it) }
             put("occurredAt", p.occurredAt)
             if (p.isIncome) put("direction", "income")
+            if (p.allowDuplicate) put("allowDuplicate", true)
         }.toString()
 
         val conn = open("/api/v1/ingest", auth = true).apply {

@@ -1041,5 +1041,6 @@
   "El canal no existe.": "The channel does not exist.",
   "Contabot: prueba": "Contabot: test",
   "Si lees esto, el canal está bien configurado.": "If you are reading this, the channel is configured correctly.",
-  "El movimiento recurrente no existe.": "The recurring transaction does not exist."
+  "El movimiento recurrente no existe.": "The recurring transaction does not exist.",
+  "Ya hay un movimiento parecido en «{0}» (mismo importe y comercio, de ayer a mañana). Si es otro pago, regístralo igualmente.": "There is already a similar transaction in \"{0}\" (same amount and merchant, from yesterday to tomorrow). If it is a different payment, record it anyway."
 }

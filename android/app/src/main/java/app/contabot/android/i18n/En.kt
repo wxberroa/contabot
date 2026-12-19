@@ -131,6 +131,8 @@ internal object En {
         "Indica cuánto recibe la cuenta de destino." to "Enter how much the destination account receives.",
         "Volver a interpretar" to "Interpret again",
         "Sigue sin reconocerse como un pago." to "It is still not recognized as a payment.",
+        "Registrar igualmente" to "Record anyway",
+        "Es un duplicado: descartar" to "It is a duplicate: discard",
         "Ocultar" to "Hide",
         "Mostrar" to "Show",
         "El token se crea en Mi perfil → App móvil. Se guarda cifrado en este teléfono." to "The token is created in My profile → Mobile app. It is stored encrypted on this phone.",
