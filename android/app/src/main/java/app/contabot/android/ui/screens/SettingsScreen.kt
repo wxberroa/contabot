@@ -196,7 +196,7 @@ fun SettingsScreen(vm: AppViewModel, payments: List<QueuedPayment>, onBack: () -
             Section("Pagos detectados") {
                 if (payments.isEmpty()) Card { T("Aún no se ha detectado ningún pago. Cuando pagues con el móvil aparecerá aquí.", Type.body, c.t3) }
                 else {
-                    payments.take(20).forEach { PaymentCard(it, context, queue, store) }
+                    payments.take(20).forEach { PaymentCard(it, context, queue, store, vm) }
                     if (queue.pending().isNotEmpty()) GhostButton("Enviar pendientes ahora", { SyncWorker.enqueue(context) })
                 }
             }
@@ -250,7 +250,7 @@ private fun appLabel(context: Context, pkg: String): String = try {
 }
 
 @Composable
-private fun PaymentCard(p: QueuedPayment, context: Context, queue: PaymentQueue, store: SecureStore) {
+private fun PaymentCard(p: QueuedPayment, context: Context, queue: PaymentQueue, store: SecureStore, vm: AppViewModel) {
     val c = CTheme.c
     val (label, tone) = when (p.state) {
         PaymentState.SENT -> "Enviado" to Tone.Ok
@@ -274,7 +274,15 @@ private fun PaymentCard(p: QueuedPayment, context: Context, queue: PaymentQueue,
             })
             TextAction("Descartar", { queue.remove(p.id) }, color = c.neg)
         }
-        if (p.state == PaymentState.UNPARSED) TextAction("Descartar", { queue.remove(p.id) }, color = c.neg)
+        if (p.state == PaymentState.UNPARSED) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Tras una versión que entiende más avisos, se puede volver a intentar con el texto guardado.
+            TextAction("Volver a interpretar", {
+                val fixed = PaymentListenerService.reparse(p, store)
+                if (fixed == null) vm.message = "Sigue sin reconocerse como un pago."
+                else { queue.update(p.id) { fixed }; if (fixed.state == PaymentState.PENDING) SyncWorker.enqueue(context) }
+            })
+            TextAction("Descartar", { queue.remove(p.id) }, color = c.neg)
+        }
     } }
 }
 

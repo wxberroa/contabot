@@ -59,22 +59,36 @@ class PaymentListenerService : NotificationListenerService() {
             return
         }
 
-        val merchant = parsed.merchant ?: "Pago con tarjeta"
-        if (queue.hasRecentDuplicate(sbn.packageName, parsed.amount, merchant, parsed.cardLast4, System.currentTimeMillis())) return
+        val payment = queued(id, sbn.packageName, occurredAt, parsed, store)
+        if (queue.hasRecentDuplicate(sbn.packageName, parsed.amount, payment.merchant, parsed.cardLast4, System.currentTimeMillis())) return
 
-        val accountId = if (parsed.cardLast4 == null) store.defaultAccountId else null
-        val missing = parsed.cardLast4 == null && accountId == null
-        val added = queue.add(
-            QueuedPayment(
-                id = id, createdAt = System.currentTimeMillis(), source = sbn.packageName,
-                amount = parsed.amount, merchant = merchant,
+        val added = queue.add(payment)
+        if (added && payment.state == PaymentState.PENDING) SyncWorker.enqueue(applicationContext)
+    }
+
+    companion object {
+        /** Un pago ya interpretado, listo para la cola: pendiente de enviar, o «Revisar» si no se sabe de qué cuenta es. */
+        fun queued(id: String, source: String, occurredAt: String, parsed: ParsedPayment, store: SecureStore): QueuedPayment {
+            val accountId = if (parsed.cardLast4 == null) store.defaultAccountId else null
+            val missing = parsed.cardLast4 == null && accountId == null
+            return QueuedPayment(
+                id = id, createdAt = System.currentTimeMillis(), source = source,
+                amount = parsed.amount, merchant = parsed.merchant ?: "Pago con tarjeta",
                 cardLast4 = parsed.cardLast4, accountId = accountId, currency = parsed.currency,
                 occurredAt = occurredAt, isIncome = parsed.isIncome,
                 state = if (missing) PaymentState.REVIEW else PaymentState.PENDING,
                 message = if (missing) "No indica la tarjeta y no hay cuenta predeterminada. Elige una en Ajustes y reintenta." else null,
-            ),
-        )
-        if (added && !missing) SyncWorker.enqueue(applicationContext)
+            )
+        }
+
+        /** Vuelve a interpretar un aviso guardado como «Sin interpretar» (el texto guardado es «título · texto»). */
+        fun reparse(p: QueuedPayment, store: SecureStore): QueuedPayment? {
+            val raw = p.raw ?: return null
+            val title = raw.substringBefore(" · ", "")
+            val text = raw.substringAfter(" · ", raw)
+            val parsed = PaymentParser.parse(title.ifBlank { null }, text) ?: return null
+            return queued(p.id, p.source, p.occurredAt, parsed, store)
+        }
     }
 
     private fun unparsed(id: String, sbn: StatusBarNotification, occurredAt: String, raw: String) = QueuedPayment(

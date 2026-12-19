@@ -129,6 +129,8 @@ internal object En {
         "Importe que recibe ({0})" to "Amount received ({0})",
         "Tasa: 1 {0} = {1} {2}" to "Rate: 1 {0} = {1} {2}",
         "Indica cuánto recibe la cuenta de destino." to "Enter how much the destination account receives.",
+        "Volver a interpretar" to "Interpret again",
+        "Sigue sin reconocerse como un pago." to "It is still not recognized as a payment.",
         "Ocultar" to "Hide",
         "Mostrar" to "Show",
         "El token se crea en Mi perfil → App móvil. Se guarda cifrado en este teléfono." to "The token is created in My profile → Mobile app. It is stored encrypted on this phone.",
