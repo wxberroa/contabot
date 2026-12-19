@@ -62,7 +62,7 @@
         var result = await Set.HandleAsync(new SetBudgetCommand(new CategoryId(category), limit, Currency));
         _saving = false;
 
-        if (result.IsFailure) { Snackbar.Add(result.Error!.Message, Severity.Error); return; }
+        if (result.IsFailure) { Snackbar.Add(T.Err(result.Error!), Severity.Error); return; }
         Snackbar.Add(T["Presupuesto guardado."], Severity.Success);
         Dialog.Close(DialogResult.Ok(true));
     }

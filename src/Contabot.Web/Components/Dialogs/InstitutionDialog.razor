@@ -44,7 +44,7 @@
             : await Rename.HandleAsync(new RenameInstitutionCommand(Institution.Id, _name));
         _saving = false;
 
-        if (result.IsFailure) { Snackbar.Add(result.Error!.Message, Severity.Error); return; }
+        if (result.IsFailure) { Snackbar.Add(T.Err(result.Error!), Severity.Error); return; }
         Snackbar.Add(Institution is null ? T.F("Entidad «{0}» creada.", _name.Trim()) : T["Entidad actualizada."], Severity.Success);
         Dialog.Close(DialogResult.Ok(true));
     }

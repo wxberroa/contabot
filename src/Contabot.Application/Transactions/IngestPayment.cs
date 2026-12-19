@@ -34,7 +34,7 @@ internal sealed class IngestPaymentHandler(IAccountRepository accounts, ICommand
         if (account.IsFailure) return account.Error!;
 
         if (c.Currency is { Length: > 0 } currency && !string.Equals(currency.Trim(), account.Value.Currency.Code, StringComparison.OrdinalIgnoreCase))
-            return Error.Validation($"El pago está en {currency.Trim().ToUpperInvariant()} y «{account.Value.Name}» es una cuenta en {account.Value.Currency.Code}.");
+            return Error.Validation("El pago está en {0} y «{1}» es una cuenta en {2}.", currency.Trim().ToUpperInvariant(), account.Value.Name, account.Value.Currency.Code);
 
         return await record.HandleAsync(new RecordTransactionCommand(
             c.IsIncome ? TransactionType.Income : TransactionType.Expense,
@@ -59,7 +59,7 @@ internal sealed class IngestPaymentHandler(IAccountRepository accounts, ICommand
         return matches.Count switch
         {
             1 => matches[0],
-            0 => Error.NotFound($"Ninguna cuenta activa termina en {digits}. Guarda los últimos 4 dígitos en la cuenta o elige una."),
+            0 => Error.NotFound("Ninguna cuenta activa termina en {0}. Guarda los últimos 4 dígitos en la cuenta o elige una.", digits),
             _ => Error.Conflict($"Varias cuentas terminan en {digits}: {string.Join(", ", matches.Select(m => m.Name))}. Indica cuál con accountId."),
         };
     }

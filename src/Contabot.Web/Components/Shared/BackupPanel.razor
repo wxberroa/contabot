@@ -75,7 +75,7 @@
         _busy = true; _error = null;
         var result = await Restore.HandleAsync(new RestoreBackupCommand(_file!, _pass));
         _busy = false;
-        if (result.IsFailure) { _error = result.Error!.Message; return; }
+        if (result.IsFailure) { _error = T.Err(result.Error!); return; }
 
         Fmt.Load(await Currencies.ListAsync());  // símbolos y decimales de las monedas restauradas
         Navigation.NavigateTo("login", forceLoad: true); // las sesiones de antes ya no valen: se entra con los usuarios del respaldo

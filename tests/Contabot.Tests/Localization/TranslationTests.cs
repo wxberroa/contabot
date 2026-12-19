@@ -7,7 +7,7 @@ namespace Contabot.Tests.Localization;
 public sealed partial class TranslationTests
 {
     // T["texto"] y T.F("texto", …) y T.Html("<b>texto</b>", …).
-    [GeneratedRegex(@"\b(?:T(?:\.F\(|\.Html\(|\[)|Loc\.OfF?\()\s*""((?:[^""\\]|\\.)*)""")]
+    [GeneratedRegex(@"(?:\b(?:T(?:\.F\(|\.Html\(|\[)|Loc\.OfF?\(|Tr\.T\(|new DomainException\()|\bError\.(?:Validation|Conflict|NotFound|Forbidden)\()\s*""((?:[^""\\]|\\.)*)""")]
     private static partial Regex KeyPattern();
 
     private static string SourceRoot()

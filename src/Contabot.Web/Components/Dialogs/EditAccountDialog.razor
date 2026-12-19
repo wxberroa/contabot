@@ -134,7 +134,7 @@
             _institution.ExistingId, _institution.NameToCreate, principal, _loan.Start, _loan.PaymentDay));
         _saving = false;
 
-        if (result.IsFailure) { Snackbar.Add(result.Error!.Message, Severity.Error); return; }
+        if (result.IsFailure) { Snackbar.Add(T.Err(result.Error!), Severity.Error); return; }
         Snackbar.Add(T["Cuenta actualizada."], Severity.Success);
         Dialog.Close(DialogResult.Ok(true));
     }
@@ -150,7 +150,7 @@
         }
 
         var result = await SetActive.HandleAsync(new SetAccountActiveCommand(Account.Id, active));
-        if (result.IsFailure) { Snackbar.Add(result.Error!.Message, Severity.Error); return; }
+        if (result.IsFailure) { Snackbar.Add(T.Err(result.Error!), Severity.Error); return; }
         Snackbar.Add(active ? T["Cuenta reabierta."] : T["Cuenta cerrada."], Severity.Success);
         Dialog.Close(DialogResult.Ok(true));
     }

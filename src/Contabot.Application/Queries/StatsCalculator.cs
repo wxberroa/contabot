@@ -18,7 +18,7 @@ public sealed record StatAccount(AccountId Id, decimal OpeningSigned, DateOnly? 
 /// </summary>
 public static class StatsCalculator
 {
-    public const string Uncategorized = "Sin categoría";
+    public static string Uncategorized => Abstractions.Tr.T("Sin categoría");
     public const int MaxCategories = 8;
     public const int MaxMicroPayees = 8;
 

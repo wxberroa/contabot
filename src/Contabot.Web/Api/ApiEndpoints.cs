@@ -1,3 +1,4 @@
+using Contabot.Web.Services;
 using System.Security.Claims;
 using Contabot.Application.Abstractions;
 using Contabot.Application.Mobile;
@@ -128,7 +129,7 @@ public static class ApiEndpoints
                 var key = http.Request.Headers[IdempotencyHeader].ToString();
                 // Obligatoria: la cola sin conexión del móvil reintenta, y un pago no puede contarse dos veces.
                 if (string.IsNullOrEmpty(key))
-                    return Problem(Error.Validation($"Esta ruta exige la cabecera {IdempotencyHeader} (p. ej. el id de la notificación)."));
+                    return Problem(Error.Validation("Esta ruta exige la cabecera {0} (p. ej. el id de la notificación).", IdempotencyHeader));
                 if (body.Direction is not (null or "expense" or "income"))
                     return Problem(Error.Validation("direction debe ser «expense» o «income»."));
 
@@ -168,12 +169,14 @@ public static class ApiEndpoints
     internal static IResult Problem(Error error)
     {
         var extensions = new Dictionary<string, object?> { ["code"] = error.Code };
+        // El idioma sale de Accept-Language (sin cabecera, español): el mismo texto que ve la web.
+        var message = Loc.OfError(error);
         return error.Code switch
         {
-            "not_found" => Results.Problem(error.Message, statusCode: StatusCodes.Status404NotFound, title: "No encontrado", extensions: extensions),
-            "forbidden" => Results.Problem(error.Message, statusCode: StatusCodes.Status403Forbidden, title: "Sin permiso", extensions: extensions),
-            "conflict" => Results.Problem(error.Message, statusCode: StatusCodes.Status409Conflict, title: "Conflicto", extensions: extensions),
-            _ => Results.Problem(error.Message, statusCode: StatusCodes.Status400BadRequest, title: "Petición no válida", extensions: extensions),
+            "not_found" => Results.Problem(message, statusCode: StatusCodes.Status404NotFound, title: Loc.Of("No encontrado"), extensions: extensions),
+            "forbidden" => Results.Problem(message, statusCode: StatusCodes.Status403Forbidden, title: Loc.Of("Sin permiso"), extensions: extensions),
+            "conflict" => Results.Problem(message, statusCode: StatusCodes.Status409Conflict, title: Loc.Of("Conflicto"), extensions: extensions),
+            _ => Results.Problem(message, statusCode: StatusCodes.Status400BadRequest, title: Loc.Of("Petición no válida"), extensions: extensions),
         };
     }
 }

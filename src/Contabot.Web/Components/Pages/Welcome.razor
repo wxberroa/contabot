@@ -214,7 +214,7 @@ else
             var result = await SetDefault.HandleAsync(new SetDefaultCurrencyCommand(_code));
             if (result.IsFailure)
             {
-                Snackbar.Add(result.Error!.Message, Severity.Error);
+                Snackbar.Add(T.Err(result.Error!), Severity.Error);
                 _busy = false;
                 return;
             }

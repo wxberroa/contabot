@@ -107,7 +107,7 @@ public sealed class NotificationChannel : AggregateRoot<NotificationChannelId>
     {
         var clean = (name ?? string.Empty).Trim();
         if (clean.Length == 0) throw new DomainException("El canal necesita un nombre.");
-        if (clean.Length > MaxNameLength) throw new DomainException($"El nombre admite como máximo {MaxNameLength} caracteres.");
+        if (clean.Length > MaxNameLength) throw new DomainException("El nombre admite como máximo {0} caracteres.", MaxNameLength);
 
         var accepted = new Dictionary<string, string>();
         foreach (var field in Fields(Kind))
@@ -115,7 +115,7 @@ public sealed class NotificationChannel : AggregateRoot<NotificationChannelId>
             var value = settings.TryGetValue(field.Key, out var v) ? (v ?? string.Empty).Trim() : string.Empty;
             if (value.Length == 0)
             {
-                if (field.Required) throw new DomainException($"Falta el campo «{Label(field.Key)}».");
+                if (field.Required) throw new DomainException("Falta el campo «{0}».", Label(field.Key));
                 continue;
             }
             accepted[field.Key] = value;

@@ -40,7 +40,7 @@ public sealed record Money
     private Money SameCurrency(Money other) =>
         other.Currency == Currency
             ? other
-            : throw new DomainException($"No se pueden combinar importes en {Currency} y {other.Currency}.");
+            : throw new DomainException("No se pueden combinar importes en {0} y {1}.", Currency, other.Currency);
 
     public override string ToString() => $"{Amount:0.00} {Currency}";
 }

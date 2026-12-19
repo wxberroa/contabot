@@ -106,7 +106,7 @@ else
         if (confirmed != true) return;
 
         var result = await Delete.HandleAsync(new DeleteUserCommand(user.Id));
-        if (result.IsFailure) { Snackbar.Add(result.Error!.Message, Severity.Error); return; }
+        if (result.IsFailure) { Snackbar.Add(T.Err(result.Error!), Severity.Error); return; }
         Snackbar.Add(T["Usuario eliminado."], Severity.Success);
         await Reload();
     }

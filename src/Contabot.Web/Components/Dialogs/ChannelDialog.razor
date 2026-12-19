@@ -193,7 +193,7 @@
             : await Update.HandleAsync(new UpdateChannelCommand(Channel.Id, _name, settings, _enabled));
         _saving = false;
 
-        if (result.IsFailure) { Snackbar.Add(result.Error!.Message, Severity.Error); return; }
+        if (result.IsFailure) { Snackbar.Add(T.Err(result.Error!), Severity.Error); return; }
         Snackbar.Add(Channel is null ? T["Canal creado. Pulsa «Probar» para comprobarlo."] : T["Canal actualizado."], Severity.Success);
         Dialog.Close(DialogResult.Ok(true));
     }

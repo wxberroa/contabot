@@ -21,13 +21,13 @@ internal sealed class SetCurrencyEnabledHandler(ICurrencyRepository currencies, 
         {
             var code = Currency.Of(c.Code);
             if (await currencies.GetAsync(code, ct) is not { } currency)
-                return Error.NotFound($"No existe la moneda {code}.");
+                return Error.NotFound("No existe la moneda {0}.", code);
 
             if (c.Enabled) currency.Enable();
             else
             {
                 if (await currencies.IsInUseAsync(code, ct))
-                    return Error.Conflict($"Hay cuentas en {code}: no se puede desactivar mientras se usen.");
+                    return Error.Conflict("Hay cuentas en {0}: no se puede desactivar mientras se usen.", code);
                 currency.Disable();
             }
 
@@ -44,7 +44,7 @@ internal sealed class SetDefaultCurrencyHandler(ICurrencyRepository currencies, 
         {
             var code = Currency.Of(c.Code);
             if (await currencies.GetAsync(code, ct) is not { } currency)
-                return Error.NotFound($"No existe la moneda {code}.");
+                return Error.NotFound("No existe la moneda {0}.", code);
 
             // Solo una predeterminada (índice único): primero se retira la anterior y se confirma, después se marca la nueva.
             if (await currencies.GetDefaultAsync(ct) is { } previous && previous.Id != code)
@@ -67,7 +67,7 @@ internal sealed class AddCurrencyHandler(ICurrencyRepository currencies, IUnitOf
         {
             var code = Currency.Of(c.Code);
             if (await currencies.GetAsync(code, ct) is not null)
-                return Error.Conflict($"La moneda {code} ya existe en el catálogo.");
+                return Error.Conflict("La moneda {0} ya existe en el catálogo.", code);
 
             var currency = CurrencyDefinition.Create(code, c.Name, c.Symbol, c.Country, c.DecimalPlaces);
             currency.Enable();

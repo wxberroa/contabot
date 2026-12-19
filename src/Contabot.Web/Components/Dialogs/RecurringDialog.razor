@@ -180,7 +180,7 @@
                 _type, amount, new AccountId(account), _frequency, _date, _end, _description, _payee, target, category));
         _saving = false;
 
-        if (result.IsFailure) { Snackbar.Add(result.Error!.Message, Severity.Error); return; }
+        if (result.IsFailure) { Snackbar.Add(T.Err(result.Error!), Severity.Error); return; }
         Snackbar.Add(Editing is null ? T["Movimiento recurrente creado."] : T["Movimiento recurrente actualizado."], Severity.Success);
         Dialog.Close(DialogResult.Ok(true));
     }

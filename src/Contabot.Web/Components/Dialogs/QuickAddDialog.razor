@@ -289,7 +289,7 @@
                 _category is { } cat ? new CategoryId(cat) : null, destinationAmount));
             _saving = false;
 
-            if (edited.IsFailure) { Snackbar.Add(edited.Error!.Message, Severity.Error); return; }
+            if (edited.IsFailure) { Snackbar.Add(T.Err(edited.Error!), Severity.Error); return; }
             Snackbar.Add(T["Movimiento actualizado."], Severity.Success);
             Dialog.Close(DialogResult.Ok(true));
             return;
@@ -306,7 +306,7 @@
 
         if (result.IsFailure)
         {
-            Snackbar.Add(result.Error!.Message, Severity.Error);
+            Snackbar.Add(T.Err(result.Error!), Severity.Error);
             return;
         }
 
@@ -320,7 +320,7 @@
                 if (attached.IsFailure)
                 {
                     missing++;
-                    Snackbar.Add(T.F("No se pudo adjuntar «{0}»: {1}", file.Name, attached.Error!.Message), Severity.Warning);
+                    Snackbar.Add(T.F("No se pudo adjuntar «{0}»: {1}", file.Name, T.Err(attached.Error!)), Severity.Warning);
                 }
             }
         }

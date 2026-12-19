@@ -23,7 +23,7 @@ internal sealed class CreateInstitutionHandler(IFinancialInstitutionRepository i
         DomainGuard.RunAsync<FinancialInstitutionId>(async () =>
         {
             if (await institutions.FindByNameAsync(c.Name, ct) is not null)
-                return Error.Conflict($"Ya existe la entidad «{c.Name.Trim()}».");
+                return Error.Conflict("Ya existe la entidad «{0}».", c.Name.Trim());
 
             var institution = FinancialInstitution.Create(c.Name);
             institutions.Add(institution);
@@ -41,7 +41,7 @@ internal sealed class RenameInstitutionHandler(IFinancialInstitutionRepository i
             if (await institutions.GetAsync(c.Id, ct) is not { } institution)
                 return Error.NotFound("La entidad no existe.");
             if (await institutions.FindByNameAsync(c.Name, ct) is { } other && other.Id != c.Id)
-                return Error.Conflict($"Ya existe la entidad «{c.Name.Trim()}».");
+                return Error.Conflict("Ya existe la entidad «{0}».", c.Name.Trim());
 
             institution.Rename(c.Name);
             await uow.SaveChangesAsync(ct);

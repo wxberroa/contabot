@@ -51,6 +51,12 @@ public sealed class Loc
             args.Select(a => System.Net.WebUtility.HtmlEncode(Convert.ToString(a, CultureInfo.CurrentCulture))).ToArray<object?>()));
 
     /// <summary>Lo mismo para código sin inyección (etiquetas estáticas): usa el idioma de la cultura del hilo actual.</summary>
+    /// <summary>Mensaje de un <see cref="Contabot.Application.Abstractions.Error"/> en el idioma actual (plantilla traducida + sus valores).</summary>
+    public string Err(Contabot.Application.Abstractions.Error e) => OfError(e);
+
+    public static string OfError(Contabot.Application.Abstractions.Error e) =>
+        e.Args is { Length: > 0 } ? string.Format(CultureInfo.CurrentCulture, Of(e.Template ?? e.Message), e.Args) : Of(e.Template ?? e.Message);
+
     public static string Of(string text) => Translate(text, CurrentCode);
 
     public static string OfF(string text, params object?[] args) => string.Format(CultureInfo.CurrentCulture, Of(text), args);
@@ -91,4 +97,21 @@ public static class LanguageCookie
             Microsoft.AspNetCore.Localization.CookieRequestCultureProvider.MakeCookieValue(
                 new Microsoft.AspNetCore.Localization.RequestCulture(Languages.Of(code).Culture)),
             new CookieOptions { Expires = DateTimeOffset.UtcNow.AddYears(1), IsEssential = true, SameSite = SameSiteMode.Lax, HttpOnly = false });
+}
+
+/// <summary>
+/// Los avisos programados no tienen petición ni sesión: salen en el idioma del primer administrador (quien configuró los
+/// canales), o en español si no ha elegido ninguno.
+/// </summary>
+public static class NotificationCulture
+{
+    public static async Task ApplyAsync(IServiceProvider services)
+    {
+        var users = services.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<Contabot.Infrastructure.Identity.ApplicationUser>>();
+        var admins = await users.GetUsersInRoleAsync("Admin");
+        var code = admins.Select(a => a.Language).FirstOrDefault(l => Languages.IsSupported(l)) ?? Languages.Base;
+        var culture = CultureInfo.GetCultureInfo(Languages.Of(code).Culture);
+        CultureInfo.CurrentCulture = culture;
+        CultureInfo.CurrentUICulture = culture;
+    }
 }

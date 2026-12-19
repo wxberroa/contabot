@@ -130,7 +130,7 @@ else
         _testing = c.Id;
         var result = await SendTest.HandleAsync(new SendTestNotificationCommand(c.Id));
         _testing = null;
-        if (result.IsFailure) Snackbar.Add(T.F("No se pudo enviar: {0}", result.Error!.Message), Severity.Error);
+        if (result.IsFailure) Snackbar.Add(T.F("No se pudo enviar: {0}", T.Err(result.Error!)), Severity.Error);
         else Snackbar.Add(T.F("Aviso de prueba enviado por «{0}».", c.Name), Severity.Success);
         await Load();
     }
@@ -138,7 +138,7 @@ else
     private async Task Toggle(NotificationChannelDto c)
     {
         var result = await SetEnabled.HandleAsync(new SetChannelEnabledCommand(c.Id, !c.IsEnabled));
-        if (result.IsFailure) Snackbar.Add(result.Error!.Message, Severity.Error);
+        if (result.IsFailure) Snackbar.Add(T.Err(result.Error!), Severity.Error);
         await Load();
     }
 
@@ -149,14 +149,14 @@ else
         if (confirmed != true) return;
 
         var result = await Delete.HandleAsync(new DeleteChannelCommand(c.Id));
-        if (result.IsFailure) Snackbar.Add(result.Error!.Message, Severity.Error);
+        if (result.IsFailure) Snackbar.Add(T.Err(result.Error!), Severity.Error);
         await Load();
     }
 
     private async Task Toggle(NotificationType type, ChangeEventArgs e)
     {
         var result = await SetPreference.HandleAsync(new SetNotificationEnabledCommand(type, e.Value is true));
-        if (result.IsFailure) Snackbar.Add(result.Error!.Message, Severity.Error);
+        if (result.IsFailure) Snackbar.Add(T.Err(result.Error!), Severity.Error);
         await Load();
     }
 }

@@ -100,7 +100,7 @@ else
 
     private async Task Apply(Result<string> result)
     {
-        if (result.IsFailure) Snackbar.Add(result.Error!.Message, Severity.Error);
+        if (result.IsFailure) Snackbar.Add(T.Err(result.Error!), Severity.Error);
         await Load();
         Events.NotifyDataChanged();
     }

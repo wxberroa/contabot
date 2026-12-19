@@ -155,7 +155,7 @@ internal sealed class FinanceQueries(ContabotDbContext db) : IFinanceQueries
             .Select(r =>
             {
                 var cat = r.CategoryId is { } id && categories.TryGetValue(id, out var c) ? c : null;
-                return new CategorySpending(cat?.Name ?? "Sin categoría", cat?.Color, r.Total);
+                return new CategorySpending(cat?.Name ?? Contabot.Application.Abstractions.Tr.T("Sin categoría"), cat?.Color, r.Total);
             })
             .GroupBy(x => x.Category)
             .Select(g => new CategorySpending(g.Key, g.First().Color, g.Sum(x => x.Amount)))

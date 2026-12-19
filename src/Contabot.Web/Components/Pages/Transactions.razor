@@ -122,7 +122,7 @@ else
         if (confirmed != true) return;
 
         var result = await Delete.HandleAsync(new DeleteTransactionCommand(t.Id));
-        if (result.IsFailure) Snackbar.Add(result.Error!.Message, Severity.Error);
+        if (result.IsFailure) Snackbar.Add(T.Err(result.Error!), Severity.Error);
         else Events.NotifyDataChanged();
     }
 

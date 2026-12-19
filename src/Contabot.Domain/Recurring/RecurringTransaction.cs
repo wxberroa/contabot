@@ -116,7 +116,7 @@ public sealed class RecurringTransaction : AggregateRoot<RecurringTransactionId>
         Transaction.Validate(firstDate, amount, source, destination);
         var clean = (description ?? string.Empty).Trim();
         if (clean.Length > MaxDescriptionLength)
-            throw new DomainException($"La descripción admite como máximo {MaxDescriptionLength} caracteres.");
+            throw new DomainException("La descripción admite como máximo {0} caracteres.", MaxDescriptionLength);
         if (endDate is { } end && end < firstDate)
             throw new DomainException("La fecha final no puede ser anterior a la primera.");
 

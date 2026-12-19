@@ -1,3 +1,4 @@
+using Contabot.Web.Services;
 using System.Globalization;
 using System.Text;
 using Contabot.Application.Abstractions;
@@ -49,7 +50,7 @@ public static class ExportEndpoints
         {
             var result = await handler.HandleAsync(new CreateBackupCommand(passphrase), ct);
             if (result.IsFailure)
-                return result.Error!.Code == "forbidden" ? Results.Forbid() : Results.BadRequest(result.Error.Message);
+                return result.Error!.Code == "forbidden" ? Results.Forbid() : Results.BadRequest(Loc.OfError(result.Error));
             return Results.File(result.Value, "application/octet-stream", $"contabot-respaldo-{clock.GetLocalNow():yyyyMMdd-HHmm}.ctbk");
         });
         return app;

@@ -46,7 +46,7 @@
         var result = await Contribute.HandleAsync(new ContributeGoalCommand(Goal.Id, _withdraw ? -amount : amount));
         _saving = false;
 
-        if (result.IsFailure) { Snackbar.Add(result.Error!.Message, Severity.Error); return; }
+        if (result.IsFailure) { Snackbar.Add(T.Err(result.Error!), Severity.Error); return; }
         Snackbar.Add(_withdraw ? T["Retirada anotada."] : T["Aporte anotado."], Severity.Success);
         Dialog.Close(DialogResult.Ok(true));
     }

@@ -209,7 +209,7 @@
         var result = await Preview.HandleAsync(new PreviewImportCommand(_csv, _format, Selected));
         _busy = false;
 
-        if (result.IsFailure) { _preview = null; Snackbar.Add(result.Error!.Message, Severity.Error); return; }
+        if (result.IsFailure) { _preview = null; Snackbar.Add(T.Err(result.Error!), Severity.Error); return; }
         _preview = result.Value;
     }
 
@@ -220,7 +220,7 @@
         var result = await Importer.HandleAsync(new ImportTransactionsCommand(_csv, _format, Selected));
         _busy = false;
 
-        if (result.IsFailure) { Snackbar.Add(result.Error!.Message, Severity.Error); return; }
+        if (result.IsFailure) { Snackbar.Add(T.Err(result.Error!), Severity.Error); return; }
         _result = result.Value;
         _preview = null;
         Events.NotifyDataChanged();

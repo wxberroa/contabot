@@ -233,7 +233,7 @@ else
             PairScopes.Select(ApiScopeNames.Of).ToList(), MobilePairing.LifetimeDays));
         _saving = false;
 
-        if (result.IsFailure) { _pairError = result.Error!.Message; return; }
+        if (result.IsFailure) { _pairError = T.Err(result.Error!); return; }
         _pairing = new PairingCode(server, result.Value.PlainText, MobilePairing.BuildLink(server, result.Value.PlainText));
         _deviceName = string.Empty;
         _pairScopes = null;
@@ -257,7 +257,7 @@ else
         if (confirmed != true) return;
 
         var result = await Revoke.HandleAsync(new RevokeApiTokenCommand(token.Id));
-        if (result.IsFailure) Snackbar.Add(result.Error!.Message, Severity.Error);
+        if (result.IsFailure) Snackbar.Add(T.Err(result.Error!), Severity.Error);
         else Snackbar.Add(T["Token revocado."], Severity.Success);
         await LoadTokens();
     }
@@ -270,7 +270,7 @@ else
         _saving = true;
         var result = await ChangePassword.HandleAsync(new ChangeOwnPasswordCommand(_current, _new));
         _saving = false;
-        if (result.IsFailure) { _passError = result.Error!.Message; return; }
+        if (result.IsFailure) { _passError = T.Err(result.Error!); return; }
 
         _current = _new = _repeat = string.Empty;
         Snackbar.Add(T["Contraseña cambiada."], Severity.Success);

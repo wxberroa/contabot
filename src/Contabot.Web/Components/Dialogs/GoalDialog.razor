@@ -116,7 +116,7 @@
             : await Create.HandleAsync(new CreateGoalCommand(_name, target, _currency, _date, account, saved));
         _saving = false;
 
-        if (result.IsFailure) { Snackbar.Add(result.Error!.Message, Severity.Error); return; }
+        if (result.IsFailure) { Snackbar.Add(T.Err(result.Error!), Severity.Error); return; }
         Snackbar.Add(T["Meta guardada."], Severity.Success);
         Dialog.Close(DialogResult.Ok(true));
     }

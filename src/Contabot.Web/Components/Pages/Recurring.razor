@@ -129,7 +129,7 @@ else
         var result = await Create.HandleAsync(new CreateRecurringCommand(s.Type, s.Amount, s.AccountId, s.Frequency, s.NextDate,
             Description: s.Name, Payee: s.Payee, CategoryId: s.CategoryId));
         _busy = false;
-        if (result.IsFailure) Snackbar.Add(result.Error!.Message, Severity.Error);
+        if (result.IsFailure) Snackbar.Add(T.Err(result.Error!), Severity.Error);
         else
         {
             Snackbar.Add(T.F("«{0}» ahora es recurrente: la próxima vez es el {1:d}.", s.Name, s.NextDate), Severity.Success);
@@ -159,7 +159,7 @@ else
     private async Task Toggle(RecurringDto item)
     {
         var result = await SetActive.HandleAsync(new SetRecurringActiveCommand(item.Id, !item.IsActive));
-        if (result.IsFailure) Snackbar.Add(result.Error!.Message, Severity.Error);
+        if (result.IsFailure) Snackbar.Add(T.Err(result.Error!), Severity.Error);
         else Events.NotifyDataChanged();
     }
 
@@ -170,7 +170,7 @@ else
         if (confirmed != true) return;
 
         var result = await Delete.HandleAsync(new DeleteRecurringCommand(item.Id));
-        if (result.IsFailure) Snackbar.Add(result.Error!.Message, Severity.Error);
+        if (result.IsFailure) Snackbar.Add(T.Err(result.Error!), Severity.Error);
         else Events.NotifyDataChanged();
     }
 

@@ -109,6 +109,7 @@ if (builder.Configuration.GetValue("Hosting:ForwardedHeaders", false))
     });
 builder.Services.AddScoped<AppEvents>();
 builder.Services.AddScoped<Loc>();
+Contabot.Application.Abstractions.Tr.Provider = Loc.OfF;   // textos que genera la aplicación (avisos, lecturas, importaciones)
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<SystemActorFlag>();
 builder.Services.AddScoped<ICurrentActor, CurrentActor>();

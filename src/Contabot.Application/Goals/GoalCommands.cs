@@ -27,7 +27,7 @@ internal static class GoalRules
         if (id is not { } accountId) return null;
         if (await accounts.GetAsync(accountId, ct) is not { } account) return Error.NotFound("La cuenta de la meta no existe.");
         if (account.Group != AccountGroup.Asset) return Error.Validation("Una meta se mide con una cuenta de lo que tienes (ahorro, corriente, efectivo o inversión).");
-        if (account.Currency != currency) return Error.Validation($"La cuenta está en {account.Currency} y la meta en {currency}.");
+        if (account.Currency != currency) return Error.Validation("La cuenta está en {0} y la meta en {1}.", account.Currency, currency);
         return null;
     }
 }
@@ -38,11 +38,11 @@ internal sealed class CreateGoalHandler(IGoalRepository goals, IAccountRepositor
     public Task<Result<GoalId>> HandleAsync(CreateGoalCommand c, CancellationToken ct = default) =>
         DomainGuard.RunAsync<GoalId>(async () =>
         {
-            if (await goals.FindByNameAsync(c.Name, ct) is not null) return Error.Conflict($"Ya existe una meta «{c.Name.Trim()}».");
+            if (await goals.FindByNameAsync(c.Name, ct) is not null) return Error.Conflict("Ya existe una meta «{0}».", c.Name.Trim());
 
             var currency = Currency.Of(c.Currency);
             if (await currencies.GetAsync(currency, ct) is not { IsEnabled: true })
-                return Error.Validation($"La moneda {currency} no está activa. Actívala en Monedas.");
+                return Error.Validation("La moneda {0} no está activa. Actívala en Monedas.", currency);
             if (await GoalRules.CheckAccountAsync(accounts, c.AccountId, currency, ct) is { } problem) return problem;
 
             var goal = Goal.Create(c.Name, Money.Of(c.Target, currency), c.TargetDate, c.AccountId);
@@ -62,7 +62,7 @@ internal sealed class EditGoalHandler(IGoalRepository goals, IAccountRepository 
         {
             if (await goals.GetAsync(c.Id, ct) is not { } goal) return Error.NotFound("La meta no existe.");
             if (await goals.FindByNameAsync(c.Name, ct) is { } other && other.Id != c.Id)
-                return Error.Conflict($"Ya existe una meta «{c.Name.Trim()}».");
+                return Error.Conflict("Ya existe una meta «{0}».", c.Name.Trim());
             if (await GoalRules.CheckAccountAsync(accounts, c.AccountId, goal.Target.Currency, ct) is { } problem) return problem;
 
             goal.Rename(c.Name);

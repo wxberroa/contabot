@@ -39,6 +39,7 @@ public sealed class PaymentReminderWorker(IServiceScopeFactory scopes, TimeProvi
         {
             await using var scope = scopes.CreateAsyncScope();
             scope.ServiceProvider.GetRequiredService<SystemActorFlag>().Enable(); // proceso interno, no una persona
+            await NotificationCulture.ApplyAsync(scope.ServiceProvider);
             var sent = 0;
             sent += await RunAsync<SendPaymentRemindersCommand>(scope, new SendPaymentRemindersCommand(), ct);
             sent += await RunAsync<SendBudgetAlertsCommand>(scope, new SendBudgetAlertsCommand(), ct);

@@ -23,7 +23,7 @@ internal sealed class AttachReceiptHandler(
             if (transaction is null) return Error.NotFound("El movimiento no existe.");
 
             if (await receipts.CountForAsync(c.TransactionId, ct) >= Receipt.MaxPerTransaction)
-                return Error.Validation($"Un gasto admite como máximo {Receipt.MaxPerTransaction} comprobantes.");
+                return Error.Validation("Un gasto admite como máximo {0} comprobantes.", Receipt.MaxPerTransaction);
 
             var receipt = Receipt.Attach(transaction, c.FileName, c.Content, clock.GetUtcNow());
             receipts.Add(receipt);

@@ -81,7 +81,7 @@
         var result = await Attach.HandleAsync(new AttachReceiptCommand(Transaction.Id, file.Name, file.Content));
         if (result.IsFailure)
         {
-            Snackbar.Add(result.Error!.Message, Severity.Error);
+            Snackbar.Add(T.Err(result.Error!), Severity.Error);
             return;
         }
         await Refresh();
@@ -94,7 +94,7 @@
         if (confirmed != true) return;
 
         var result = await Remove.HandleAsync(new RemoveReceiptCommand(receipt.Id));
-        if (result.IsFailure) Snackbar.Add(result.Error!.Message, Severity.Error);
+        if (result.IsFailure) Snackbar.Add(T.Err(result.Error!), Severity.Error);
         else await Refresh();
     }
 

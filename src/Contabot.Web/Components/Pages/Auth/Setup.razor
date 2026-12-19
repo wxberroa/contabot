@@ -63,7 +63,7 @@
         var result = await UserSetup.CreateFirstUserAsync(Input!.DisplayName, Input.Email, Input.Password);
         if (result.IsFailure)
         {
-            _error = result.Error!.Message;
+            _error = T.Err(result.Error!);
             return;
         }
 

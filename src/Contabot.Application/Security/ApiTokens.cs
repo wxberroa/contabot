@@ -42,11 +42,11 @@ internal sealed class IssueApiTokenHandler(IApiTokenRepository tokens, ISecurity
             var allowed = ApiScopePolicy.AllowedFor(role);
             var denied = requested.Values.Where(s => !allowed.Contains(s)).ToList();
             if (denied.Count > 0)
-                return Error.Forbidden($"Tu rol ({AppRoles.Label(role).ToLowerInvariant()}) no permite el permiso «{ApiScopeNames.Of(denied[0])}».");
+                return Error.Forbidden("Tu rol ({0}) no permite el permiso «{1}».", AppRoles.Label(role).ToLowerInvariant(), ApiScopeNames.Of(denied[0]));
 
             var now = clock.GetUtcNow();
             if (await tokens.CountActiveAsync(ownerId, now, ct) >= MaxActiveTokens)
-                return Error.Conflict($"Has alcanzado el máximo de {MaxActiveTokens} tokens activos. Revoca alguno.");
+                return Error.Conflict("Has alcanzado el máximo de {0} tokens activos. Revoca alguno.", MaxActiveTokens);
 
             var issued = ApiToken.Issue(ownerId, c.Name, requested,
                 c.LifetimeDays is { } days ? TimeSpan.FromDays(days) : null, now);

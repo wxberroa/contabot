@@ -36,14 +36,14 @@ internal sealed class OpenAccountHandler(
         DomainGuard.RunAsync<AccountId>(async () =>
         {
             if (await accounts.FindAsync(c.Name.Trim(), c.Kind, ct) is not null)
-                return Error.Conflict($"Ya existe una cuenta «{c.Name.Trim()}» de ese tipo.");
+                return Error.Conflict("Ya existe una cuenta «{0}» de ese tipo.", c.Name.Trim());
 
             if (c.OpeningDate is { } date && date > DateOnly.FromDateTime(clock.GetLocalNow().DateTime))
                 return Error.Validation("La fecha del saldo no puede ser futura.");
 
             var currency = Currency.Of(c.Currency);
             if (await currencies.GetAsync(currency, ct) is not { IsEnabled: true })
-                return Error.Validation($"La moneda {currency} no está activa. Actívala en Monedas.");
+                return Error.Validation("La moneda {0} no está activa. Actívala en Monedas.", currency);
 
             var institution = await InstitutionResolver.ResolveAsync(institutions, c.InstitutionId, c.NewInstitutionName, ct);
             if (institution.IsFailure) return institution.Error!;
