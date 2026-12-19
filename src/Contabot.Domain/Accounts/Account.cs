@@ -103,7 +103,7 @@ public sealed class Account : AggregateRoot<AccountId>
     {
         if (Group == AccountGroup.External) throw new DomainException("Las cuentas externas no tienen fecha de apertura.");
         if (date is { } d && earliestMovement is { } first && d > first)
-            throw new DomainException("La cuenta tiene movimientos desde el {0:d}: la fecha de apertura no puede ser posterior.", first);
+            throw new DomainException("La cuenta tiene movimientos desde el {0:dd/MM/yyyy}: la fecha de apertura no puede ser posterior.", first);
         OpeningDate = date;
     }
 
