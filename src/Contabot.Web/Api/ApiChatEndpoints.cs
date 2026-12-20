@@ -29,7 +29,7 @@ internal static class ApiChatEndpoints
                     dates = c.Dates, names = c.Names, series = c.Series.Select(s => new { role = s.Role, values = s.Values }),
                     lastInProgress = c.LastInProgress,
                 });
-                return Results.Ok(new { succeeded = reply.Succeeded, text = reply.Text, error = reply.Error, charts,
+                return Results.Ok(new { succeeded = reply.Succeeded, text = reply.Text, error = reply.Error, charts, tools = reply.ToolsUsed ?? [],
                     // Lo que hay que reenviar como historial: el texto con los marcadores de sus gráficas.
                     transcript = reply.Text is null ? null : ChatCharts.WithMarkers(reply.Text, reply.Charts ?? []) });
             })

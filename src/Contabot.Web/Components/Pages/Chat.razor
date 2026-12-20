@@ -90,7 +90,7 @@ else
                                 <ChatChartView Chart="chart" />
                             }
                             <div class="stmt-foot">
-                                <span class="stamp"><i aria-hidden="true"></i>@T.F("Datos de hoy, {0}", current.Stamp) · @current.Model</span>
+                                <span class="stamp"><i aria-hidden="true"></i>@T.F("Datos de hoy, {0}", current.Stamp) · @current.Model@(current.Tools.Count > 0 ? " · " + string.Join(", ", current.Tools) : string.Empty)</span>
                                 <button class="btn btn-sm text" type="button" @onclick="() => CopyAsync(current)">
                                     @(_copied == current ? T["Copiado"] : T["Copiar"])
                                 </button>
@@ -138,6 +138,7 @@ else
         public string Model { get; } = model;
         public string Stamp { get; } = stamp;
         public IReadOnlyList<ChatChart> Charts { get; set; } = [];
+        public IReadOnlyList<string> Tools { get; set; } = [];
         public string? Answer { get; set; }
         public bool Failed { get; set; }
     }
@@ -220,6 +221,7 @@ else
         _scroll = true;
         entry.Failed = !reply.Succeeded;
         entry.Charts = reply.Charts ?? [];
+        entry.Tools = reply.ToolsUsed?.Distinct().ToList() ?? [];
         entry.Answer = reply.Succeeded ? reply.Text!.Trim() : reply.Error ?? T["No se pudo obtener respuesta."];
     }
 
