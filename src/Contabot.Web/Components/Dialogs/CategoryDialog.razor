@@ -65,6 +65,7 @@
 
         if (result.IsFailure) { Snackbar.Add(T.Err(result.Error!), Severity.Error); return; }
         Snackbar.Add(Category is null ? T.F("Categoría «{0}» creada.", _name.Trim()) : T["Categoría actualizada."], Severity.Success);
-        Dialog.Close(DialogResult.Ok(true));
+        // Al crear se devuelve el id para que quien abrió el diálogo la deje elegida.
+        Dialog.Close(DialogResult.Ok(Category is null ? (object)result.Value.Value : true));
     }
 }

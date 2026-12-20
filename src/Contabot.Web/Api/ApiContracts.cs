@@ -109,6 +109,12 @@ public sealed record UpdateTransactionRequest(
 
 public sealed record CreatedAccount(Guid Id);
 
+/// <summary>Alta de categoría: <c>color</c> opcional (<c>#RRGGBB</c>).</summary>
+public sealed record CreateCategoryRequest(string? Name, string? Color);
+
+/// <summary>Edición de categoría: lo que se omite se conserva.</summary>
+public sealed record UpdateCategoryRequest(string? Name, string? Color);
+
 /// <summary>Resumen de un mes en una sola divisa (sin tipos de cambio no se pueden sumar monedas).</summary>
 public sealed record ApiSummary(
     string Month, string Currency, decimal Assets, decimal Debts, decimal NetWorth,

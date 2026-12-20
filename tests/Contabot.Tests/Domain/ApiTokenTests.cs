@@ -175,6 +175,7 @@ public class ApiTokenTests
             Assert.False(string.IsNullOrWhiteSpace(ApiScopeNames.Describe(scope)));
         }
         Assert.Contains("accounts:write", names);
+        Assert.Contains("categories:write", names);
         Assert.Contains("transactions:update", names);
         Assert.Contains("transactions:delete", names);
         Assert.Contains("stats:read", names);
@@ -203,6 +204,7 @@ public sealed class ApiScopePolicyTests
         Assert.Contains(ApiScope.StatsRead, allowed);
         Assert.Contains(ApiScope.SummaryRead, allowed);
         Assert.DoesNotContain(ApiScope.AccountsWrite, allowed);
+        Assert.DoesNotContain(ApiScope.CategoriesWrite, allowed);
         Assert.DoesNotContain(ApiScope.TransactionsWrite, allowed);
         Assert.DoesNotContain(ApiScope.TransactionsUpdate, allowed);
         Assert.DoesNotContain(ApiScope.TransactionsDelete, allowed);

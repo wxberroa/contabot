@@ -12,7 +12,7 @@ internal sealed class CreateCategoryHandler(ICategoryRepository categories, IUni
     public Task<Result<CategoryId>> HandleAsync(CreateCategoryCommand c, CancellationToken ct = default) =>
         DomainGuard.RunAsync<CategoryId>(async () =>
         {
-            if (await categories.ExistsAsync(c.Name.Trim(), ct))
+            if (await categories.FindByNameAsync(c.Name, ct) is not null)
                 return Error.Conflict("Ya existe la categoría «{0}».", c.Name.Trim());
 
             var category = Category.Create(c.Name, c.Color);

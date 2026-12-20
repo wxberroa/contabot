@@ -189,6 +189,9 @@ curl -H "Authorization: Bearer ctb_…" http://localhost:8080/api/v1/accounts
 | `PATCH /api/v1/accounts/{id}` | `accounts:write` | Correct an account; omitted fields keep their value |
 | `PUT /api/v1/accounts/{id}/active` | `accounts:write` | Close (`{"active":false}`) or reopen an account; history is kept |
 | `GET /api/v1/categories` | `categories:read` | Categories |
+| `POST /api/v1/categories` | `categories:write` | Create a category (`name`, optional `color` as `#RRGGBB`); 409 if the name already exists |
+| `PATCH /api/v1/categories/{id}` | `categories:write` | Rename or recolor a category; omitted fields keep their value |
+| `DELETE /api/v1/categories/{id}` | `categories:write` | Delete a category: its transactions become uncategorized and its budget and rules are removed |
 | `GET /api/v1/transactions` · `/{id}` | `transactions:read` | Transactions (`from`, `to`, `accountId`, `categoryId`, `search`, `take`, `skip`) — paged; fewer than `take` results means there are no more |
 | `POST /api/v1/transactions` | `transactions:write` | Create a transaction (`expense`, `income` or `transfer`) |
 | `PATCH /api/v1/transactions/{id}` | `transactions:update` | Correct a transaction; omitted fields keep their value |

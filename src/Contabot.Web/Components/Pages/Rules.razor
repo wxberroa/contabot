@@ -35,7 +35,7 @@
     @T.Html("«Si el comercio o la descripción contiene <b>supermercado</b>, la categoría es <b>Comida</b>.» Se aplica a los movimientos nuevos que llegan sin categoría: los que registras, los que lee la app del móvil y los que importas. Lo que elijas a mano siempre manda. Además, si ya categorizaste varias veces el mismo comercio con la misma categoría, Contabot la repite solo.")
 </p>
 
-@if (Session.CanWrite && _categories.Count > 0)
+@if (Session.CanWrite)
 {
     <div class="pane rule-new">
         <div class="field">
@@ -44,10 +44,7 @@
         </div>
         <div class="field">
             <label for="r-cat">@T["Categoría"]</label>
-            <select id="r-cat" class="in" @bind="_category">
-                <option value="">@T["Elegir categoría…"]</option>
-                @foreach (var c in _categories) { <option value="@c.Id.Value">@c.Name</option> }
-            </select>
+            <CategorySelect Id="r-cat" EmptyLabel="@T["Elegir categoría…"]" Categories="_categories" @bind-Value="_category" CategoriesChanged="list => _categories = list" />
         </div>
         <button class="btn" type="button" @onclick="Add" disabled="@(_busy || _category is null || (_pattern?.Trim().Length ?? 0) < CategoryRule.MinPatternLength)"><Ico Name="plus" Size="16" /> @T["Añadir regla"]</button>
     </div>

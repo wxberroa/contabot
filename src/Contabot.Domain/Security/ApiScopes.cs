@@ -15,6 +15,7 @@ public enum ApiScope
     StatsRead,
     SummaryRead,
     AiChat,
+    CategoriesWrite,
 }
 
 public static class ApiScopeNames
@@ -31,6 +32,7 @@ public static class ApiScopeNames
         ApiScope.StatsRead => "stats:read",
         ApiScope.SummaryRead => "summary:read",
         ApiScope.AiChat => "ai:chat",
+        ApiScope.CategoriesWrite => "categories:write",
         _ => throw new DomainException("Permiso no válido."),
     };
 
@@ -50,6 +52,7 @@ public static class ApiScopeNames
         ApiScope.StatsRead => "Leer estadísticas",
         ApiScope.SummaryRead => "Leer el resumen (patrimonio, mes y gastos por categoría)",
         ApiScope.AiChat => "Preguntar a la IA sobre tus datos (envía un resumen al proveedor de IA)",
+        ApiScope.CategoriesWrite => "Crear, editar y eliminar categorías",
         _ => scope.ToString(),
     };
 }
