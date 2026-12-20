@@ -60,13 +60,14 @@ fun listenerEnabled(context: Context): Boolean {
 
 private val nativeScopes = listOf(
     Scope.AccountsRead, Scope.CategoriesRead, Scope.TransactionsRead, Scope.StatsRead, Scope.SummaryRead,
-    Scope.TransactionsWrite, Scope.TransactionsUpdate, Scope.TransactionsDelete,
+    Scope.TransactionsWrite, Scope.TransactionsUpdate, Scope.TransactionsDelete, Scope.AiChat,
 )
 
 private fun scopeLabel(s: String) = when (s) {
     Scope.AccountsRead -> "Cuentas"; Scope.CategoriesRead -> "Categorías"; Scope.TransactionsRead -> "Leer movimientos"
     Scope.StatsRead -> "Estadísticas"; Scope.SummaryRead -> "Resumen"; Scope.TransactionsWrite -> "Crear movimientos"
     Scope.TransactionsUpdate -> "Editar movimientos"; Scope.TransactionsDelete -> "Eliminar movimientos"; "accounts:write" -> "Gestionar cuentas"
+    Scope.AiChat -> "Preguntar a la IA"
     else -> s
 }
 

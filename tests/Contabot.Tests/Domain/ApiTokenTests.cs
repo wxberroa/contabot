@@ -179,6 +179,7 @@ public class ApiTokenTests
         Assert.Contains("transactions:delete", names);
         Assert.Contains("stats:read", names);
         Assert.Contains("summary:read", names);
+        Assert.Contains("ai:chat", names);
     }
 
     [Fact]

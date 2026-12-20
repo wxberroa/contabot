@@ -37,7 +37,7 @@ public static class MobilePairing
     /// </summary>
     public static readonly IReadOnlyList<ApiScope> DeviceScopes =
     [
-        ApiScope.AccountsRead, ApiScope.CategoriesRead, ApiScope.TransactionsRead, ApiScope.StatsRead, ApiScope.SummaryRead,
+        ApiScope.AccountsRead, ApiScope.CategoriesRead, ApiScope.TransactionsRead, ApiScope.StatsRead, ApiScope.SummaryRead, ApiScope.AiChat,
         ApiScope.TransactionsWrite, ApiScope.TransactionsUpdate, ApiScope.TransactionsDelete,
     ];
 

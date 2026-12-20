@@ -16,6 +16,7 @@ public static class StatsInsights
     {
         var list = new List<Insight>();
         if (!r.HasData) return list;
+        if (r.Days is { } days) return ForDays(r, days, money);
 
         // 1. ¿Se ahorra o se gasta de más?
         if (r.SavingsRate is { } rate)
@@ -71,6 +72,53 @@ public static class StatsInsights
                 list.Add(new(InsightKind.Info, Tr.T("«{0}» es tu microgasto más caro", p.Name),
                     Tr.T("{0} veces, {1} de media: {2} al año a este ritmo.", p.Count, money(p.Average), money(p.AnnualProjection))));
         }
+
+        return list;
+    }
+
+    /// <summary>Lecturas del modo por días: totales del periodo frente a los días anteriores, sin «al mes» ni rachas de meses.</summary>
+    private static List<Insight> ForDays(StatsReport r, int days, Func<decimal, string> money)
+    {
+        var list = new List<Insight>();
+        var saved = r.AvgIncome - r.AvgExpenses;
+
+        if (r.SavingsRate is { } rate)
+        {
+            if (rate >= 0)
+                list.Add(new(rate >= 0.2m ? InsightKind.Good : InsightKind.Info, Tr.T("Ahorras el {0} de lo que ingresas", Pct(rate)),
+                    Tr.T("En los últimos {0} días: {1} ahorrados.", days, money(saved))));
+            else
+                list.Add(new(InsightKind.Watch, "Gastas más de lo que ingresas",
+                    Tr.T("En los últimos {0} días te faltan {1}.", days, money(-saved))));
+        }
+        else if (r.AvgExpenses > 0)
+            list.Add(new(InsightKind.Info, "No hay ingresos registrados en este periodo",
+                Tr.T("Has gastado {0} en los últimos {1} días.", money(r.AvgExpenses), days)));
+
+        if (r.Categories.FirstOrDefault(c => c.Name != "Otras") is { Share: >= 0.3m } top)
+            list.Add(new(InsightKind.Info, Tr.T("{0} concentra el {1} de tu gasto", top.Name, Pct(top.Share)),
+                Tr.T("{0} en los últimos {1} días.", money(top.AveragePerMonth), days)));
+
+        var riser = r.Categories.Where(c => c.ChangePercent is >= 0.2m && c.PreviousAverage is > 0 && c.AveragePerMonth - c.PreviousAverage >= r.AvgExpenses * 0.02m)
+            .OrderByDescending(c => c.AveragePerMonth - c.PreviousAverage!.Value).FirstOrDefault();
+        if (riser is not null)
+            list.Add(new(InsightKind.Watch, Tr.T("{0} ha subido un {1}", riser.Name, Pct(riser.ChangePercent!.Value)),
+                r.MonthToDate
+                    ? Tr.T("{0} más que en el mismo tramo del mes anterior.", money(riser.AveragePerMonth - riser.PreviousAverage!.Value))
+                    : Tr.T("{0} más que en los {1} días anteriores.", money(riser.AveragePerMonth - riser.PreviousAverage!.Value), days)));
+
+        var faller = r.Categories.Where(c => c.ChangePercent is <= -0.2m && c.PreviousAverage is > 0 && c.PreviousAverage - c.AveragePerMonth >= r.AvgExpenses * 0.02m)
+            .OrderBy(c => c.AveragePerMonth - c.PreviousAverage!.Value).FirstOrDefault();
+        if (faller is not null)
+            list.Add(new(InsightKind.Good, Tr.T("{0} ha bajado un {1}", faller.Name, Pct(-faller.ChangePercent!.Value)),
+                r.MonthToDate
+                    ? Tr.T("{0} menos que en el mismo tramo del mes anterior.", money(faller.PreviousAverage!.Value - faller.AveragePerMonth))
+                    : Tr.T("{0} menos que en los {1} días anteriores.", money(faller.PreviousAverage!.Value - faller.AveragePerMonth), days)));
+
+        var m = r.Micro;
+        if (m.Count > 0 && m.ShareOfSpending >= 0.1m)
+            list.Add(new(InsightKind.Watch, Tr.T("Tus microgastos suman {0} al año", money(m.AnnualProjection)),
+                Tr.T("{0} compras de {1} o menos: el {2} de tus movimientos, pero el {3} de tu dinero.", m.Count, money(m.Threshold), Pct(m.ShareOfMovements), Pct(m.ShareOfSpending))));
 
         return list;
     }

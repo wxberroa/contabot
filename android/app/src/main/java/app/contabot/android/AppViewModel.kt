@@ -12,6 +12,10 @@ import app.contabot.android.data.AppUpdate
 import app.contabot.android.data.Call
 import app.contabot.android.data.Budgets
 import app.contabot.android.data.Category
+import app.contabot.android.data.ChatModels
+import app.contabot.android.data.ChatProposal
+import app.contabot.android.data.TxType
+import app.contabot.android.data.ChatTurn
 import app.contabot.android.data.Fmt
 import app.contabot.android.data.Scope
 import app.contabot.android.data.Stats
@@ -261,7 +265,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun resetData() {
-        update = null; accounts = Res(); categories = Res(); summary = Res(); budgets = Res(); upcoming = Res(); transactions = Res(); txMore = false; txSearch = ""; stats = Res(); accountTx = Res(); accountMore = false; currency = null; offline = false
+        chatTurns.clear(); proposalStatus.clear(); proposalError.clear(); chatBusy = false; chatModels = null; chatModel = null; update = null; accounts = Res(); categories = Res(); summary = Res(); budgets = Res(); upcoming = Res(); transactions = Res(); txMore = false; txSearch = ""; stats = Res(); accountTx = Res(); accountMore = false; currency = null; offline = false
     }
 
     fun setTheme(mode: String) { store.themeMode = mode; themeMode = mode }
@@ -295,4 +299,144 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val ownAccounts: List<Account> get() = accounts.data.orEmpty().filter { it.isActive }
 
     val canWrite get() = can(Scope.TransactionsWrite)
+
+    // -- chat con la IA -----------------------------------------------------------------------------------------------
+
+    val chatTurns = androidx.compose.runtime.mutableStateListOf<ChatTurn>()
+    var chatBusy by mutableStateOf(false); private set
+    /** Modelos del proveedor (null = aún no cargados). Si [ChatModels.succeeded] es false, el chat no está disponible y trae el motivo. */
+    var chatModels by mutableStateOf<ChatModels?>(null); private set
+    /** Modelo elegido para esta conversación; null = el predeterminado del servidor. */
+    var chatModel by mutableStateOf<String?>(null); private set
+
+    val canChat get() = can(Scope.AiChat)
+
+    fun selectChatModel(model: String) { chatModel = model.takeIf { it != chatModels?.default } }
+
+    fun loadChatModels() {
+        val api = api() ?: return
+        viewModelScope.launch {
+            when (val call = io { api.chatModels() }) {
+                is Call.Ok -> chatModels = call.value
+                is Call.Denied -> chatModels = ChatModels(false, emptyList(), null, call.message)
+                is Call.Unauthorized -> tokenInvalid = true
+                is Call.Failed -> chatModels = ChatModels(false, emptyList(), null, call.message)
+            }
+        }
+    }
+
+    /** Estado de cada propuesta (por su clave): "busy", "saved" o "dismissed". Vive aquí para que desplazar la lista no permita confirmar dos veces. */
+    val proposalStatus = androidx.compose.runtime.mutableStateMapOf<String, String>()
+    val proposalError = androidx.compose.runtime.mutableStateMapOf<String, String>()
+
+    fun dismissProposal(p: ChatProposal) { if (proposalStatus[p.key] == null) proposalStatus[p.key] = "dismissed" }
+
+    /** Solo aquí se crea el movimiento, y solo tras el toque en «Confirmar». La clave de idempotencia es la de la propuesta. */
+    fun confirmProposal(p: ChatProposal) {
+        val api = api() ?: return
+        if (proposalStatus[p.key] != null) return
+        proposalStatus[p.key] = "busy"
+        proposalError.remove(p.key)
+        viewModelScope.launch {
+            val draft = app.contabot.android.data.TxDraft(null, p.type, p.date, p.amount, p.accountId, null, p.payee, p.description.orEmpty(), p.categoryId)
+            val r = io { api.save(draft, p.key) }
+            handle(r)
+            if (r is Call.Ok) { proposalStatus[p.key] = "saved"; message = "Movimiento guardado"; reloadAfterChange(api) }
+            else {
+                proposalStatus.remove(p.key)
+                proposalError[p.key] = when (r) { is Call.Denied -> r.message; is Call.Failed -> r.message; is Call.Unauthorized -> r.message; else -> "No se pudo guardar." }
+            }
+        }
+    }
+
+    // -- categorías sugeridas por la IA --------------------------------------------------------------------------------
+
+    val categorySuggestions = androidx.compose.runtime.mutableStateListOf<app.contabot.android.data.CategorySuggestion>()
+    /** null = aún no se ha pedido; después, la lista (puede estar vacía) o el motivo del fallo en [suggestError]. */
+    var suggestLoaded by mutableStateOf(false); private set
+    var suggestBusy by mutableStateOf(false); private set
+    var suggestError by mutableStateOf<String?>(null); private set
+    /** Qué grupos se están guardando (por clave), para que un doble toque no los envíe dos veces. */
+    val suggestApplying = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+    /** Grupos para los que NO se quiere dejar regla (por defecto se deja). */
+    val suggestNoRule = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+
+    val canCategorize get() = canChat && can(Scope.TransactionsUpdate)
+
+    fun suggestCategories() {
+        val api = api() ?: return
+        if (suggestBusy) return
+        suggestBusy = true; suggestError = null; suggestNoRule.clear()
+        viewModelScope.launch {
+            when (val call = io { api.suggestCategories() }) {
+                is Call.Ok -> {
+                    categorySuggestions.clear()
+                    if (call.value.succeeded) { categorySuggestions.addAll(call.value.items); suggestLoaded = true }
+                    else suggestError = call.value.error ?: "La IA no respondió."
+                }
+                is Call.Denied -> suggestError = call.message
+                is Call.Unauthorized -> tokenInvalid = true
+                is Call.Failed -> suggestError = call.message
+            }
+            suggestBusy = false
+        }
+    }
+
+    fun toggleSuggestRule(s: app.contabot.android.data.CategorySuggestion) { suggestNoRule[s.key] = !(suggestNoRule[s.key] ?: false) }
+
+    fun dismissSuggestion(s: app.contabot.android.data.CategorySuggestion) { categorySuggestions.remove(s) }
+
+    /** Solo aquí se guarda algo, tras el toque en «Aceptar». */
+    fun acceptSuggestion(s: app.contabot.android.data.CategorySuggestion) {
+        val api = api() ?: return
+        if (suggestApplying[s.key] == true) return
+        suggestApplying[s.key] = true
+        viewModelScope.launch { applySuggestion(api, s); loadTransactions(api) }
+    }
+
+    fun acceptAllSuggestions() {
+        val api = api() ?: return
+        viewModelScope.launch {
+            for (s in categorySuggestions.toList()) { if (suggestApplying[s.key] == true) continue; suggestApplying[s.key] = true; if (!applySuggestion(api, s)) break }
+            loadTransactions(api)
+        }
+    }
+
+    private suspend fun applySuggestion(api: Api, s: app.contabot.android.data.CategorySuggestion): Boolean {
+        val rule = if (suggestNoRule[s.key] == true) null else s.text
+        val r = io { api.categorize(s.transactionIds, s.categoryId, rule) }
+        handle(r)
+        suggestApplying.remove(s.key)
+        return when (r) {
+            is Call.Ok -> { categorySuggestions.remove(s); message = "Categorizado"; true }
+            is Call.Denied -> { message = r.message; false }
+            is Call.Failed -> { message = r.message; false }
+            is Call.Unauthorized -> { message = r.message; false }
+        }
+    }
+
+    fun newChat() { if (!chatBusy) chatTurns.clear() }
+
+    fun ask(question: String) {
+        val q = question.trim()
+        val api = api()
+        if (q.isEmpty() || chatBusy || api == null) return
+        // El historial son las respuestas buenas anteriores; un aviso de error no es parte de la conversación.
+        val history = chatTurns.filter { !it.failed }.takeLast(6)
+        val model = chatModel
+        chatTurns.add(ChatTurn(true, q))
+        chatBusy = true
+        viewModelScope.launch {
+            val turn = when (val call = io { api.chat(q, history, model) }) {
+                is Call.Ok ->
+                    if (call.value.succeeded && !call.value.text.isNullOrBlank()) ChatTurn(false, call.value.text!!, model ?: chatModels?.default, charts = call.value.charts, transcript = call.value.transcript, proposals = call.value.proposals)
+                    else ChatTurn(false, call.value.error ?: "La IA no respondió.", failed = true)
+                is Call.Denied -> ChatTurn(false, call.message, failed = true)
+                is Call.Unauthorized -> { tokenInvalid = true; ChatTurn(false, call.message, failed = true) }
+                is Call.Failed -> ChatTurn(false, call.message, failed = true)
+            }
+            chatTurns.add(turn)
+            chatBusy = false
+        }
+    }
 }

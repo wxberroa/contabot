@@ -20,7 +20,7 @@ public sealed record IssuedApiTokenResult(ApiTokenId Id, string PlainText, DateT
 /// <summary>Qué permisos de API puede llevar un token según el rol de su dueño.</summary>
 public static class ApiScopePolicy
 {
-    private static readonly ApiScope[] ReadOnly = [ApiScope.AccountsRead, ApiScope.CategoriesRead, ApiScope.TransactionsRead, ApiScope.StatsRead, ApiScope.SummaryRead];
+    private static readonly ApiScope[] ReadOnly = [ApiScope.AccountsRead, ApiScope.CategoriesRead, ApiScope.TransactionsRead, ApiScope.StatsRead, ApiScope.SummaryRead, ApiScope.AiChat];
 
     public static IReadOnlyList<ApiScope> AllowedFor(AppRole role) =>
         role >= AppRole.Member ? Enum.GetValues<ApiScope>() : ReadOnly;

@@ -41,7 +41,13 @@ window.contabot = (() => {
 
     const locale = () => navigator.language || '';
 
-    return { isDark, toggleTheme, registerShortcuts, unregisterShortcuts, locale };
+    // Chat: lleva a la vista lo último que se ha escrito (la pregunta o la respuesta nueva).
+    function scrollToEnd(id) {
+        const el = document.getElementById(id);
+        if (el) el.scrollIntoView({ block: 'end', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    }
+
+    return { isDark, toggleTheme, registerShortcuts, unregisterShortcuts, locale, scrollToEnd };
 })();
 
 // Pantallas de acceso (HTML estático, sin circuito): mostrar/ocultar contraseña y medidor de longitud.

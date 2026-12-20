@@ -17,9 +17,9 @@ public class MobilePairingTests
     }
 
     [Theory]
-    [InlineData(AppRole.Admin, 8)]
-    [InlineData(AppRole.Member, 8)]
-    [InlineData(AppRole.Viewer, 5)]
+    [InlineData(AppRole.Admin, 9)]
+    [InlineData(AppRole.Member, 9)]
+    [InlineData(AppRole.Viewer, 6)]
     public void Device_scopes_never_exceed_the_role(AppRole role, int expected)
     {
         var scopes = MobilePairing.ScopesFor(role);

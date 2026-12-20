@@ -231,6 +231,7 @@ object Scope {
     const val TransactionsDelete = "transactions:delete"
     const val StatsRead = "stats:read"
     const val SummaryRead = "summary:read"
+    const val AiChat = "ai:chat"
 }
 
 /** Un movimiento que la persona escribe o corrige. [id] != null = corrección. */
@@ -263,3 +264,73 @@ internal fun <T> JSONArray?.list(map: (JSONObject) -> T): List<T> =
     if (this == null) emptyList() else (0 until length()).map { map(getJSONObject(it)) }
 internal fun <T> JSONArray?.values(map: (Any) -> T): List<T> =
     if (this == null) emptyList() else (0 until length()).map { map(get(it)) }
+
+/** Modelos de IA entre los que se puede elegir; [succeeded] = false trae el motivo en [error] (chat desactivado, proveedor caído…). */
+data class ChatModels(val succeeded: Boolean, val models: List<String>, val default: String?, val error: String?)
+
+data class ChatAnswer(val succeeded: Boolean, val text: String?, val error: String?, val charts: List<ChatChart> = emptyList(), val transcript: String? = null,
+    val proposals: List<ChatProposal> = emptyList())
+
+/** Gráfica pedida por la respuesta, con datos reales del servidor. [kind]: columns, line o bars; [role] de cada serie: income, expense o accent. */
+data class ChatChart(
+    val id: String, val kind: String, val currency: String, val daily: Boolean,
+    val dates: List<LocalDate>, val names: List<String>, val series: List<ChatSeries>, val lastInProgress: Boolean,
+    val from: LocalDate? = null, val to: LocalDate? = null, val grain: String? = null,
+) {
+    companion object {
+        fun from(o: JSONObject): ChatChart {
+            fun strings(key: String) = o.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
+            val series = o.optJSONArray("series")?.let { a ->
+                (0 until a.length()).map { i ->
+                    val s = a.getJSONObject(i)
+                    val v = s.getJSONArray("values")
+                    ChatSeries(s.optString("role"), (0 until v.length()).map { BigDecimal(v.get(it).toString()) })
+                }
+            } ?: emptyList()
+            return ChatChart(o.optString("id"), o.optString("kind"), o.optString("currency"), o.optBoolean("daily"),
+                strings("dates").map { LocalDate.parse(it) }, strings("names"), series, o.optBoolean("lastInProgress"),
+                o.strOrNull("from")?.let { LocalDate.parse(it) }, o.strOrNull("to")?.let { LocalDate.parse(it) }, o.strOrNull("grain"))
+        }
+    }
+}
+
+data class ChatSeries(val role: String, val values: List<BigDecimal>)
+
+/** Un turno ya mostrado en la conversación. [model] es el que respondió (solo en respuestas); [failed] = es un aviso de error, no una respuesta. */
+data class ChatTurn(val fromUser: Boolean, val text: String, val model: String? = null, val failed: Boolean = false, val charts: List<ChatChart> = emptyList(), val transcript: String? = null,
+    val proposals: List<ChatProposal> = emptyList())
+
+/**
+ * Un movimiento que la IA propone a partir de lo que contó la persona. NO está guardado: solo se crea al confirmar.
+ * [key] identifica la propuesta (y sirve de clave de idempotencia, así un doble toque nunca duplica).
+ */
+data class ChatProposal(
+    val key: String, val type: TxType, val date: LocalDate, val amount: BigDecimal, val currency: String,
+    val accountId: String, val accountName: String, val payee: String, val description: String?, val categoryId: String?, val categoryName: String?,
+) {
+    companion object {
+        fun from(o: JSONObject) = ChatProposal(
+            java.util.UUID.randomUUID().toString(), TxType.from(o.optString("type")), LocalDate.parse(o.getString("date")), BigDecimal(o.get("amount").toString()),
+            o.optString("currency"), o.getString("accountId"), o.optString("accountName"), o.optString("payee"),
+            o.strOrNull("description"), o.strOrNull("categoryId"), o.strOrNull("categoryName"),
+        )
+    }
+}
+
+/** Una categoría que la IA propone para varios movimientos sin categoría del mismo comercio. NO se aplica hasta que la persona la acepta. */
+data class CategorySuggestion(
+    val text: String, val count: Int, val total: BigDecimal, val currency: String,
+    val categoryId: String, val categoryName: String, val transactionIds: List<String>,
+) {
+    /** Clave estable dentro de la lista: dos grupos nunca comparten texto y moneda. */
+    val key get() = "$text|$currency"
+
+    companion object {
+        fun from(o: JSONObject) = CategorySuggestion(
+            o.optString("text"), o.optInt("count"), BigDecimal(o.get("total").toString()), o.optString("currency"),
+            o.getString("categoryId"), o.optString("categoryName"), o.optJSONArray("transactionIds").strings(),
+        )
+    }
+}
+
+data class CategorySuggestions(val succeeded: Boolean, val error: String?, val items: List<CategorySuggestion>)

@@ -9,6 +9,11 @@ public sealed record CreateCategoryRuleCommand(string Pattern, CategoryId Catego
 public sealed record DeleteCategoryRuleCommand(CategoryRuleId Id);
 /// <summary>Aplica las reglas (y lo aprendido del historial) a los movimientos que siguen sin categoría. Devuelve cuántos categorizó.</summary>
 public sealed record ApplyCategoryRulesCommand;
+/// <summary>
+/// Pone la categoría a movimientos concretos (los que propone la IA y la persona acepta). Solo toca los que siguen sin categoría: lo
+/// elegido a mano manda. Con <paramref name="RulePattern"/> deja además una regla para los próximos. Devuelve cuántos categorizó.
+/// </summary>
+public sealed record CategorizeTransactionsCommand(IReadOnlyList<TransactionId> Ids, CategoryId CategoryId, string? RulePattern = null);
 
 /// <summary>Reglas ya cargadas: sirve para categorizar muchas filas (una importación) sin releerlas cada vez.</summary>
 internal sealed class CategoryMatcher(IReadOnlyList<CategoryRule> rules)
@@ -91,4 +96,34 @@ internal sealed class ApplyCategoryRulesHandler(CategoryResolver resolver, ITran
         if (applied > 0) await uow.SaveChangesAsync(ct);
         return applied;
     }
+}
+
+internal sealed class CategorizeTransactionsHandler(
+    ITransactionRepository transactions, ICategoryRepository categories, ICategoryRuleRepository rules, IUnitOfWork uow)
+    : ICommandHandler<CategorizeTransactionsCommand, int>
+{
+    private const int MaxIds = 500;
+
+    public Task<Result<int>> HandleAsync(CategorizeTransactionsCommand c, CancellationToken ct = default) =>
+        DomainGuard.RunAsync<int>(async () =>
+        {
+            if (await categories.GetAsync(c.CategoryId, ct) is null) return Error.NotFound("La categoría no existe.");
+            if (c.Ids.Count > MaxIds) return Error.Validation("Son demasiados movimientos de una vez.");
+
+            var done = 0;
+            foreach (var id in c.Ids.Distinct())
+            {
+                if (await transactions.GetAsync(id, ct) is not { CategoryId: null, Type: not TransactionType.Transfer } t) continue;
+                t.Recategorize(c.CategoryId);
+                done++;
+            }
+
+            var pattern = CategoryRule.Normalize(c.RulePattern);
+            if (done > 0 && pattern.Length >= CategoryRule.MinPatternLength && pattern.Length <= CategoryRule.MaxPatternLength
+                && await rules.FindByPatternAsync(pattern, ct) is null)
+                rules.Add(CategoryRule.Create(pattern, c.CategoryId));
+
+            if (done > 0) await uow.SaveChangesAsync(ct);
+            return done;
+        });
 }

@@ -20,6 +20,7 @@
         <NavLink class="nv" ActiveClass="on" href="estadisticas" title="@T["Estadísticas"]" aria-label="@T["Estadísticas"]"><Ico Name="chart" /></NavLink>
         <NavLink class="nv" ActiveClass="on" href="recurrentes" title="@T["Recurrentes"]" aria-label="@T["Recurrentes"]"><Ico Name="repeat" /></NavLink>
         <PlanNavLink />
+        <NavLink class="nv" ActiveClass="on" href="chat" title="@T["Preguntas"]" aria-label="@T["Preguntas"]"><Ico Name="chat" /></NavLink>
         <SettingsNavLink />
         <div class="grow"></div>
         <NavLink class="avatar" ActiveClass="on" href="perfil" title="@($"{Session.DisplayName} · {T[AppRoles.Label(Session.Role)]}")" aria-label="@T["Mi perfil"]">@Session.Initial</NavLink>
@@ -46,6 +47,7 @@
             {
                 <span class="pill ro" title="@T["Tu usuario solo puede consultar"]">@T["Solo lectura"]</span>
             }
+            <NavLink class="icon-btn mobile-only" href="chat" aria-label="@T["Preguntas"]"><Ico Name="chat" /></NavLink>
             <button class="icon-btn mobile-only" type="button" @onclick="ToggleTheme" aria-label="@T["Cambiar tema"]"><Ico Name="@(_dark ? "sun" : "moon")" /></button>
             @if (Session.CanWrite)
             {

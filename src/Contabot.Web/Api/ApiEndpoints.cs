@@ -163,6 +163,8 @@ public static class ApiEndpoints
 
         api.MapManagementEndpoints();
         api.MapReportEndpoints();
+        api.MapChatEndpoints();
+        api.MapCategorizeEndpoints();
 
         // Rutas desconocidas dentro de /api: 404 JSON (sin esto caerían en la interfaz y redirigirían al login).
         // Las rutas concretas tienen prioridad sobre este comodín.

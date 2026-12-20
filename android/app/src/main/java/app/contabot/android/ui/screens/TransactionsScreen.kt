@@ -45,7 +45,7 @@ import java.time.LocalDate
 /** Movimientos: búsqueda, filtro por tipo y lista agrupada por día. Tocar uno lo abre para corregirlo (si el token puede). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TransactionsScreen(vm: AppViewModel, onEdit: (Tx) -> Unit) {
+fun TransactionsScreen(vm: AppViewModel, onCategorize: () -> Unit, onEdit: (Tx) -> Unit) {
     val c = CTheme.c
     var query by remember { mutableStateOf("") }
     var type by remember { mutableStateOf<TxType?>(null) }
@@ -66,6 +66,7 @@ fun TransactionsScreen(vm: AppViewModel, onEdit: (Tx) -> Unit) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("Todos", type == null, { type = null })
             TxType.entries.forEach { t -> Chip(Fmt.type(t), type == t, { type = if (type == t) null else t }) }
+            if (vm.canCategorize) Chip("Categorizar con IA", false, onCategorize)
         }
         PullToRefreshBox(isRefreshing = r.loading, onRefresh = { vm.refresh() }, modifier = Modifier.fillMaxSize()) {
             when {

@@ -1,0 +1,59 @@
+@* Una gráfica pedida en el chat: las cifras son de Contabot y el dibujo, el de Estadísticas (mismos componentes y colores). *@
+@using Contabot.Application.Ai
+
+<div class="chat-chart">
+    <h4 class="chat-chart-title">@Title <span class="chat-chart-cur">@Chart.Currency</span></h4>
+    @switch (Chart.Kind)
+    {
+        case ChatChartKind.Columns:
+            <ColumnChart Title="@Title" Labels="Labels" LongLabels="Longs" Format="Money" LastInProgress="Chart.LastInProgress"
+                         Series="@(Chart.Series.Select(s => new ChartSeries(RoleName(s.Role), s.Values, RoleCss(s.Role))).ToList())" />
+            break;
+        case ChatChartKind.Line:
+            <LineChart Title="@Title" Name="@T["Patrimonio neto"]" Labels="Labels" LongLabels="Longs" Format="Money" Values="Chart.Series[0].Values" />
+            break;
+        default:
+            var max = Math.Max(Chart.Series[0].Values.DefaultIfEmpty(0).Max(), 1m);
+            <ol class="chat-bars">
+                @for (var i = 0; i < Chart.Names.Count; i++)
+                {
+                    var value = Chart.Series[0].Values[i];
+                    <li>
+                        <span class="bn">@Chart.Names[i]</span>
+                        <span class="bt" aria-hidden="true"><i style="width:@((value / max * 100).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%"></i></span>
+                        <span class="bv num">@Money(value)</span>
+                    </li>
+                }
+            </ol>
+            break;
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ChatChart Chart { get; set; } = default!;
+
+    private string Money(decimal v) => Fmt.Money(v, Chart.Currency);
+    private IReadOnlyList<string> Labels => Chart.Dates.Select(d => Chart.Daily ? ChartMath.DayLabel(d) : ChartMath.MonthLabel(d)).ToList();
+    private IReadOnlyList<string> Longs => Chart.Dates.Select(d => Chart.Grain == "semana" ? T.F("Semana del {0}", ChartMath.DayLong(d)) : Chart.Daily ? ChartMath.DayLong(d) : ChartMath.MonthLong(d)).ToList();
+    private static string RoleCss(string role) => role == "expense" ? "s-exp" : "s-inc";
+    private string RoleName(string role) => role == "expense" ? T["Gastos"] : T["Ingresos"];
+
+    private string Title => Chart.From is { } from && Chart.To is { } to ? $"{Base} · {ChartMath.DayLong(from)} – {ChartMath.DayLong(to)}" : Fixed;
+
+    private string Base => Chart.Id switch
+    {
+        "rango-ingresos" => T["Ingresos"],
+        "rango-ingresos-gastos" => T["Ingresos y gastos"],
+        "rango-categorias" => T["Gasto por categoría"],
+        _ => T["Gastos"],
+    };
+
+    private string Fixed => Chart.Id switch
+    {
+        ChatCharts.IncomeExpenses => T["Ingresos y gastos por mes"],
+        ChatCharts.NetWorth => T["Patrimonio neto al cierre de cada mes"],
+        ChatCharts.DailySpending => T["Gasto por día, últimos 30 días"],
+        ChatCharts.MonthSpending => T["Gasto por día, este mes"],
+        _ => T["Gasto por categoría, últimos 30 días"],
+    };
+}

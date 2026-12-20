@@ -1,4 +1,5 @@
 @page "/reglas"
+@using Contabot.Application.Ai
 @using Contabot.Application.Categories
 @implements IDisposable
 @inject UserSession Session
@@ -7,6 +8,9 @@
 @inject ICommandHandler<CreateCategoryRuleCommand, CategoryRuleId> Create
 @inject ICommandHandler<DeleteCategoryRuleCommand, CategoryRuleId> Delete
 @inject ICommandHandler<ApplyCategoryRulesCommand, int> Apply
+@inject ICommandHandler<CategorizeTransactionsCommand, int> Categorize
+@inject ICategorySuggester Suggester
+@inject IAiQueries AiQueries
 @inject ISnackbar Snackbar
 @inject AppEvents Events
 
@@ -15,13 +19,18 @@
 <div class="ph">
     <h1>@T["Reglas de categoría"]</h1>
     <div class="tools">
-        <a class="btn text" href="presupuestos">@T["Presupuestos"]</a>
         @if (Session.CanWrite)
         {
+            @if (_canAi)
+            {
+                <button class="btn ghost" type="button" @onclick="Suggest" disabled="@(_busy || _suggesting)">@(_suggesting ? T["Pensando…"] : T["Sugerir con IA"])</button>
+            }
             <button class="btn ghost" type="button" @onclick="ApplyToHistory" disabled="@(_busy || _rules.Count == 0)">@T["Aplicar a movimientos sin categoría"]</button>
         }
     </div>
 </div>
+<SettingsTabs />
+
 <p class="intro">
     @T.Html("«Si el comercio o la descripción contiene <b>supermercado</b>, la categoría es <b>Comida</b>.» Se aplica a los movimientos nuevos que llegan sin categoría: los que registras, los que lee la app del móvil y los que importas. Lo que elijas a mano siempre manda. Además, si ya categorizaste varias veces el mismo comercio con la misma categoría, Contabot la repite solo.")
 </p>
@@ -42,6 +51,48 @@
         </div>
         <button class="btn" type="button" @onclick="Add" disabled="@(_busy || _category is null || (_pattern?.Trim().Length ?? 0) < CategoryRule.MinPatternLength)"><Ico Name="plus" Size="16" /> @T["Añadir regla"]</button>
     </div>
+}
+
+@if (_suggestError is not null)
+{
+    <p class="p-note err">@_suggestError</p>
+}
+@if (_suggestions is not null)
+{
+    @if (_suggestions.Count == 0)
+    {
+        <div class="empty edge">@T["No hay nada que sugerir: no quedan movimientos sin categoría que la IA reconozca."]</div>
+    }
+    else
+    {
+        <div class="pane sugg">
+            <header>
+                <div>
+                    <strong>@T["Categorías sugeridas"]</strong>
+                    <span class="sugg-sub">@T["Revisa cada una: no se guarda nada hasta que aceptas."]</span>
+                </div>
+                <button class="btn btn-sm" type="button" @onclick="AcceptAll" disabled="@_busy">@T["Aceptar todas"]</button>
+            </header>
+            @foreach (var item in _suggestions)
+            {
+                var s = item;
+                <div class="sugg-row">
+                    <div class="sugg-main">
+                        <span class="sugg-text">@s.Data.Text</span>
+                        <span class="sugg-meta">@(s.Data.Count == 1 ? T["1 movimiento"] : T.F("{0} movimientos", s.Data.Count)) · @Fmt.Money(s.Data.Total, s.Data.Currency)</span>
+                    </div>
+                    <select class="in" aria-label="@T["Categoría"]" @bind="s.CategoryId">
+                        @foreach (var c in _categories) { <option value="@c.Id.Value">@c.Name</option> }
+                    </select>
+                    <label class="sugg-rule"><input type="checkbox" @bind="s.Rule" /> @T["Crear regla"]</label>
+                    <span class="acts">
+                        <button class="btn btn-sm" type="button" @onclick="() => Accept(s)" disabled="@_busy">@T["Aceptar"]</button>
+                        <button class="btn btn-sm text" type="button" @onclick="() => Dismiss(s)" disabled="@_busy">@T["Descartar"]</button>
+                    </span>
+                </div>
+            }
+        </div>
+    }
 }
 
 @if (_loaded && _rules.Count == 0)
@@ -71,7 +122,16 @@ else if (_rules.Count > 0)
     private IReadOnlyList<CategoryDto> _categories = [];
     private string? _pattern;
     private Guid? _category;
-    private bool _loaded, _busy;
+    private bool _loaded, _busy, _canAi, _suggesting;
+    private List<Suggestion>? _suggestions;
+    private string? _suggestError;
+
+    private sealed class Suggestion(CategorySuggestion data)
+    {
+        public CategorySuggestion Data { get; } = data;
+        public Guid CategoryId { get; set; } = data.CategoryId;
+        public bool Rule { get; set; } = true;
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -83,6 +143,7 @@ else if (_rules.Count > 0)
     {
         _rules = await Queries.ListAsync();
         _categories = await Finance.GetCategoriesAsync();
+        _canAi = (await AiQueries.GetAsync()).CanChat;
         _loaded = true;
     }
 
@@ -105,6 +166,44 @@ else if (_rules.Count > 0)
         if (result.IsFailure) Snackbar.Add(T.Err(result.Error!), Severity.Error);
         else await Load();
     }
+
+    private async Task Suggest()
+    {
+        _suggesting = true; _suggestError = null; _suggestions = null;
+        var result = await Suggester.SuggestAsync();
+        _suggesting = false;
+        if (!result.Succeeded) { _suggestError = result.Error; return; }
+        _suggestions = result.Items.Select(i => new Suggestion(i)).ToList();
+    }
+
+    private async Task<bool> AcceptOne(Suggestion s)
+    {
+        var rule = s.Rule ? CategoryRule.Normalize(s.Data.Text) : null;
+        var result = await Categorize.HandleAsync(new CategorizeTransactionsCommand(s.Data.TransactionIds.Select(i => new TransactionId(i)).ToList(), new CategoryId(s.CategoryId), rule));
+        if (result.IsFailure) { Snackbar.Add(T.Err(result.Error!), Severity.Error); return false; }
+        _suggestions?.Remove(s);
+        return true;
+    }
+
+    private async Task Accept(Suggestion s)
+    {
+        _busy = true;
+        var ok = await AcceptOne(s);
+        _busy = false;
+        if (ok) { Snackbar.Add(T["Categorizado."], Severity.Success); Events.NotifyDataChanged(); }
+    }
+
+    private async Task AcceptAll()
+    {
+        if (_suggestions is null) return;
+        _busy = true;
+        var done = 0;
+        foreach (var s in _suggestions.ToList()) { if (!await AcceptOne(s)) break; done++; }
+        _busy = false;
+        if (done > 0) { Snackbar.Add(done == 1 ? T["1 grupo categorizado."] : T.F("{0} grupos categorizados.", done), Severity.Success); Events.NotifyDataChanged(); }
+    }
+
+    private void Dismiss(Suggestion s) => _suggestions?.Remove(s);
 
     private async Task ApplyToHistory()
     {

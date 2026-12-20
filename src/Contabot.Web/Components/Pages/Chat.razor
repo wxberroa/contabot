@@ -1,0 +1,306 @@
+@page "/chat"
+@using Contabot.Application.Transactions
+@using Contabot.Application.Ai
+@inject IAiQueries Queries
+@inject IFinanceChat Assistant
+@inject ICommandHandler<SaveAiConfigCommand, bool> SaveConfig
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+@inject ICommandHandler<RecordTransactionCommand, RecordedTransaction> Record
+@inject TimeProvider Clock
+@inject UserSession Session
+
+<PageTitle>@T["Preguntas · Contabot"]</PageTitle>
+
+<div class="ph">
+    <h1>@T["Preguntas"] <span class="sub inline">@T["sobre los datos de Contabot"]</span></h1>
+    @if (_entries.Count > 0)
+    {
+        <div class="tools"><button class="btn ghost" type="button" disabled="@_busy" @onclick="Clear">@T["Nueva conversación"]</button></div>
+    }
+</div>
+
+@if (_config is null)
+{
+    <Skeleton />
+}
+else if (!_config.CanChat)
+{
+    <div class="empty edge">
+        <Ico Name="chat" Size="28" />
+        <p>@T["El chat está desactivado."]</p>
+        <p class="sub">
+            @(Session.IsAdmin
+                ? T["Actívalo en Configuración → Inteligencia artificial: hace falta un proveedor, y marcar que se pueden enviar tus datos para responder."]
+                : T["Un administrador puede activarlo en Configuración → Inteligencia artificial."])
+        </p>
+        @if (Session.IsAdmin)
+        {
+            <div><a class="btn" href="ia">@T["Ir a la configuración"]</a></div>
+        }
+    </div>
+}
+else
+{
+    <div class="chat">
+        @if (_entries.Count == 0)
+        {
+            <section class="chat-hello">
+                <h2>@T["¿Qué quieres saber de tu dinero?"]</h2>
+                <p>@T["Respondo solo con los datos de Contabot, tal como están hoy."]</p>
+                <div class="sugs">
+                    @foreach (var (label, question) in Suggestions)
+                    {
+                        var q = question;
+                        <button type="button" class="sug" @onclick="() => AskAsync(q)">
+                            <span class="lbl">@label</span>
+                            <span class="q">@question</span>
+                        </button>
+                    }
+                </div>
+            </section>
+        }
+
+        <div class="chat-log" role="log" aria-live="polite">
+            @foreach (var (entry, index) in _entries.Select((e, i) => (e, i)))
+            {
+                var current = entry;
+                <article class="turn" id="turn-@index">
+                    <h3 class="turn-q">@current.Question</h3>
+                    @if (current.Answer is null)
+                    {
+                        <div class="stmt wait" aria-busy="true">
+                            <span class="lbl">@T["Leyendo tus datos…"]</span>
+                            <div class="skel"></div><div class="skel"></div><div class="skel"></div>
+                        </div>
+                    }
+                    else if (current.Failed)
+                    {
+                        <div class="stmt err" role="alert">
+                            <p>@current.Answer</p>
+                            <div class="stmt-foot">
+                                <button class="btn btn-sm ghost" type="button" disabled="@_busy" @onclick="() => Retry(current)">@T["Reintentar"]</button>
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="stmt">
+                            <div class="prose">@((MarkupString)ChatMarkup.ToHtml(current.Answer))</div>
+                            @foreach (var chart in current.Charts)
+                            {
+                                <ChatChartView Chart="chart" />
+                            }
+                            @foreach (var proposal in current.Proposals)
+                            {
+                                var item = proposal;
+                                <section class="proposal @item.Status.ToString().ToLowerInvariant()" aria-label="@T["Movimiento propuesto"]">
+                                    <header>
+                                        <span class="lbl">@T["Movimiento propuesto"]</span>
+                                        <span class="pill @(item.Data.Type == "income" ? "pos" : "")">@(item.Data.Type == "income" ? T["Ingreso"] : T["Gasto"])</span>
+                                    </header>
+                                    <div class="p-main">
+                                        <strong class="num">@Fmt.Money(item.Data.Amount, item.Data.Currency)</strong>
+                                        <span>@item.Data.Payee</span>
+                                    </div>
+                                    <dl>
+                                        <div><dt>@T["Cuenta"]</dt><dd>@item.Data.AccountName</dd></div>
+                                        <div><dt>@T["Categoría"]</dt><dd>@(item.Data.CategoryName ?? "—")</dd></div>
+                                        <div><dt>@T["Fecha"]</dt><dd>@item.Data.Date.ToString("d MMM yyyy")</dd></div>
+                                    </dl>
+                                    @if (item.Status == ProposalStatus.Pending)
+                                    {
+                                        <div class="p-actions">
+                                            <button class="btn btn-sm primary" type="button" disabled="@item.Busy" @onclick="() => ConfirmAsync(item)">@T["Confirmar"]</button>
+                                            <button class="btn btn-sm ghost" type="button" disabled="@item.Busy" @onclick="() => item.Status = ProposalStatus.Dismissed">@T["Descartar"]</button>
+                                        </div>
+                                        @if (item.Error is not null) { <p class="p-note err" role="alert">@item.Error</p> }
+                                    }
+                                    else
+                                    {
+                                        <p class="p-note">@(item.Status == ProposalStatus.Saved ? T["Registrado"] : T["No se registró"])</p>
+                                    }
+                                </section>
+                            }
+                            <div class="stmt-foot">
+                                <span class="stamp"><i aria-hidden="true"></i>@T.F("Datos de hoy, {0}", current.Stamp) · @current.Model@(current.Tools.Count > 0 ? " · " + string.Join(", ", current.Tools) : string.Empty)</span>
+                                <button class="btn btn-sm text" type="button" @onclick="() => CopyAsync(current)">
+                                    @(_copied == current ? T["Copiado"] : T["Copiar"])
+                                </button>
+                            </div>
+                        </div>
+                    }
+                </article>
+            }
+        </div>
+
+        <div class="composer-wrap" id="composer">
+            <form class="composer" @onsubmit="Send">
+                <input type="text" maxlength="@FinanceChatLimits.MaxQuestion" autocomplete="off" autofocus disabled="@_busy"
+                       placeholder="@T["Pregunta algo sobre tus finanzas…"]" aria-label="@T["Tu pregunta"]" @bind="_input" @bind:event="oninput" />
+                <button class="send" type="submit" disabled="@(_busy || string.IsNullOrWhiteSpace(_input))" aria-label="@T["Enviar"]" title="@T["Enviar"]">
+                    <Ico Name="arrow" Size="18" />
+                </button>
+            </form>
+            <div class="composer-meta">
+                <span class="model-line">
+                    <label class="model-pick" title="@(_models is { Succeeded: false } ? _models.Error : T["Modelo de esta conversación"])">
+                        <i aria-hidden="true"></i>
+                        <select aria-label="@T["Modelo de esta conversación"]" autocomplete="off" disabled="@_busy" @onchange="e => _model = e.Value?.ToString() ?? _model">
+                            @foreach (var m in ModelOptions)
+                            {
+                                <option @key="m" value="@m" selected="@(m == _model)">@m</option>
+                            }
+                        </select>
+                    </label>
+                    @if (Session.IsAdmin && _model != _config.Model)
+                    {
+                        <button class="btn btn-sm text" type="button" disabled="@_busy" @onclick="MakeDefault">@T["Usar siempre este"]</button>
+                    }
+                </span>
+                <p class="privacy"><Ico Name="lock" Size="12" /> @T.F("Se envían a {0} los datos que hacen falta para responder, sin números de cuenta.", Destination)</p>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private enum ProposalStatus { Pending, Saved, Dismissed }
+
+    private sealed class ProposalState(ChatProposal data)
+    {
+        public ChatProposal Data { get; } = data;
+        public ProposalStatus Status { get; set; }
+        public bool Busy { get; set; }
+        public string? Error { get; set; }
+    }
+
+    private sealed class Entry(string question, string stamp, string model)
+    {
+        public string Question { get; } = question;
+        public string Model { get; } = model;
+        public string Stamp { get; } = stamp;
+        public IReadOnlyList<ChatChart> Charts { get; set; } = [];
+        public IReadOnlyList<string> Tools { get; set; } = [];
+        public IReadOnlyList<ProposalState> Proposals { get; set; } = [];
+        public string? Answer { get; set; }
+        public bool Failed { get; set; }
+    }
+
+    private AiConfig? _config;
+    private readonly List<Entry> _entries = [];
+    private string _input = string.Empty;
+    private bool _busy, _scroll;
+    private Entry? _copied;
+    private AiModels? _models;
+    private string _model = string.Empty;
+
+    private (string Label, string Question)[] Suggestions => [
+        (T["Este mes"], T["¿En qué gasté más este mes?"]),
+        (T["Últimos 30 días"], T["¿Cuánto he gastado en los últimos 30 días?"]),
+        (T["Próximos pagos"], T["¿Qué pagos tengo en los próximos días?"]),
+        (T["Presupuestos"], T["¿Cómo voy con mis presupuestos?"])];
+
+    private string Destination => _config is { Provider: AiProvider.Compatible } ? T["tu servidor local"] : AiProviders.Name(_config?.Provider ?? AiProvider.Anthropic);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.LoadAsync();
+        _config = await Queries.GetAsync();
+        _model = _config.Model;
+    }
+
+    /// <summary>El modelo de los ajustes siempre aparece, aunque el proveedor no lo liste o no se pueda leer la lista.</summary>
+    private IEnumerable<string> ModelOptions =>
+        (_models?.Models ?? []).Prepend(_config!.Model).Prepend(_model).Distinct();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && _config?.CanChat == true)
+        {
+            _models = await Assistant.ListModelsAsync();
+            StateHasChanged();
+            return;
+        }
+        if (!_scroll || _entries.Count == 0) return;
+        _scroll = false;
+        await JS.InvokeVoidAsync("contabot.scrollToEnd", "composer");
+    }
+
+    private Task Send() => AskAsync(_input);
+
+    private async Task AskAsync(string question)
+    {
+        question = question.Trim();
+        if (_busy || question.Length == 0) return;
+
+        // Lo que ya se contestó con éxito es el contexto; los fallos no cuentan.
+        var history = _entries.Where(e => e.Answer is not null && !e.Failed)
+            .SelectMany(e => new[] { new AiTurn(true, e.Question), new AiTurn(false, ChatCharts.WithMarkers(e.Answer!, e.Charts)) }).ToList();
+        var entry = new Entry(question, Clock.GetLocalNow().ToString("d MMM"), _model);
+        _entries.Add(entry);
+        _input = string.Empty;
+        await Run(entry, history);
+    }
+
+    private async Task Retry(Entry failed)
+    {
+        if (_busy) return;
+        var history = _entries.TakeWhile(e => e != failed).Where(e => e.Answer is not null && !e.Failed)
+            .SelectMany(e => new[] { new AiTurn(true, e.Question), new AiTurn(false, ChatCharts.WithMarkers(e.Answer!, e.Charts)) }).ToList();
+        failed.Answer = null;
+        failed.Failed = false;
+        await Run(failed, history);
+    }
+
+    private async Task Run(Entry entry, List<AiTurn> history)
+    {
+        _busy = true;
+        _scroll = true;
+        StateHasChanged();
+
+        var reply = await Assistant.AskAsync(entry.Question, history, entry.Model);
+
+        _busy = false;
+        _scroll = true;
+        entry.Failed = !reply.Succeeded;
+        entry.Charts = reply.Charts ?? [];
+        entry.Tools = reply.ToolsUsed?.Distinct().ToList() ?? [];
+        entry.Proposals = (reply.Proposals ?? []).Select(p => new ProposalState(p)).ToList();
+        entry.Answer = reply.Succeeded ? reply.Text!.Trim() : reply.Error ?? T["No se pudo obtener respuesta."];
+    }
+
+    /// <summary>Solo aquí se crea el movimiento, y solo si la persona pulsó «Confirmar».</summary>
+    private async Task ConfirmAsync(ProposalState item)
+    {
+        if (item.Busy || item.Status != ProposalStatus.Pending) return;
+        item.Busy = true;
+        item.Error = null;
+        var p = item.Data;
+        var result = await Record.HandleAsync(new RecordTransactionCommand(
+            p.Type == "income" ? TransactionType.Income : TransactionType.Expense, p.Date, p.Amount, new AccountId(p.AccountId),
+            p.Description, p.Payee, null, p.CategoryId is { } c ? new CategoryId(c) : null));
+        item.Busy = false;
+        if (result.IsFailure) { item.Error = T.Err(result.Error!); return; }
+        item.Status = ProposalStatus.Saved;
+        Snackbar.Add(T["Movimiento registrado"], Severity.Success);
+    }
+
+    private async Task CopyAsync(Entry entry)
+    {
+        await JS.InvokeVoidAsync("navigator.clipboard.writeText", entry.Answer);
+        _copied = entry;
+    }
+
+    private async Task MakeDefault()
+    {
+        if (_config is null) return;
+        var result = await SaveConfig.HandleAsync(new SaveAiConfigCommand(
+            _config.Enabled, _config.Provider, _model, _config.BaseUrl, null, false, _config.ChatEnabled));
+        if (result.IsFailure) { Snackbar.Add(T.Err(result.Error!), Severity.Error); return; }
+        _config = await Queries.GetAsync();
+        Snackbar.Add(T.F("«{0}» es ahora el modelo predeterminado.", _model), Severity.Success);
+    }
+
+    private void Clear() { _entries.Clear(); _copied = null; }
+}

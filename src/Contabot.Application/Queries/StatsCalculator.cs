@@ -26,6 +26,9 @@ public static class StatsCalculator
         StatsRequest request, string currency, IReadOnlyList<string> currenciesInUse,
         IReadOnlyList<StatTransaction> transactions, IReadOnlyList<StatAccount> accounts)
     {
+        if (request.Days is > 0 and var days)
+            return BuildDays(request, Math.Min(days, 366), currency, currenciesInUse, transactions, accounts);
+
         var months = Math.Clamp(request.Months, 1, 24);
         var today = request.Today;
         var currentMonth = new DateOnly(today.Year, today.Month, 1);
@@ -81,6 +84,99 @@ public static class StatsCalculator
             incomeChange, expensesChange, savingsRate, netWorth, netWorthChange, categories, micro);
     }
 
+    // ---- Últimos N días ------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Los últimos <paramref name="days"/> días (hoy incluido) frente a los <paramref name="days"/> anteriores. Aquí no hay medias
+    /// mensuales: las cifras son el total del periodo, y la serie y las categorías van día a día.
+    /// </summary>
+    private static StatsReport BuildDays(
+        StatsRequest request, int days, string currency, IReadOnlyList<string> currenciesInUse,
+        IReadOnlyList<StatTransaction> transactions, IReadOnlyList<StatAccount> accounts)
+    {
+        var today = request.Today;
+        var activity = transactions.Where(t => t.Type != TransactionType.Transfer).ToList();
+        if (activity.Count == 0)
+            return Empty(currency, currenciesInUse, request.Months, NetWorthAt(today, transactions, accounts)) with { Days = days };
+
+        var start = today.AddDays(-(days - 1));
+        var monthToDate = request.MonthToDate && start.Day == 1;
+        // Lo que va de mes se compara con el mismo tramo del mes anterior (mismos días, sin pasarse de su último día).
+        var prevStart = monthToDate ? start.AddMonths(-1) : start.AddDays(-days);
+        var prevEnd = monthToDate ? Min(prevStart.AddDays(days - 1), start.AddDays(-1)) : start.AddDays(-1);
+        var firstDate = activity.Min(t => t.Date);
+
+        var current = activity.Where(t => t.Date >= start && t.Date <= today).ToList();
+        var previous = activity.Where(t => t.Date >= prevStart && t.Date <= prevEnd).ToList();
+
+        var series = Enumerable.Range(0, days).Select(i =>
+        {
+            var d = start.AddDays(i);
+            var ofDay = current.Where(t => t.Date == d).ToList();
+            return new MonthStat(d,
+                ofDay.Where(t => t.Type == TransactionType.Income).Sum(t => t.Amount),
+                ofDay.Where(t => t.Type == TransactionType.Expense).Sum(t => t.Amount),
+                NetWorthAt(d, transactions, accounts), d == today);
+        }).ToList();
+
+        var income = series.Sum(s => s.Income);
+        var expenses = series.Sum(s => s.Expenses);
+
+        // Solo se compara si hay datos anteriores al periodo: de lo contrario «lo anterior» sería cero por falta de historial.
+        decimal? incomeChange = null, expensesChange = null;
+        if (firstDate < start)
+        {
+            incomeChange = Change(income, previous.Where(t => t.Type == TransactionType.Income).Sum(t => t.Amount));
+            expensesChange = Change(expenses, previous.Where(t => t.Type == TransactionType.Expense).Sum(t => t.Amount));
+        }
+
+        var savingsRate = income > 0 ? (income - expenses) / income : (decimal?)null;
+        var netWorth = series[^1].NetWorth;
+        var netWorthChange = netWorth - NetWorthAt(start.AddDays(-1), transactions, accounts);
+
+        var categories = DayCategories(current, previous, series, firstDate < start);
+        var micro = Micro(request, activity, series, today, firstDate, expenses / days * 30.4375m, days);
+
+        return new StatsReport(currency, currenciesInUse, request.Months, true, false, series, income, expenses,
+            incomeChange, expensesChange, savingsRate, netWorth, netWorthChange, categories, micro, days, monthToDate);
+    }
+
+    private static List<CategoryTrend> DayCategories(
+        List<StatTransaction> current, List<StatTransaction> previous, List<MonthStat> series, bool hasPrevious)
+    {
+        var expenses = current.Where(t => t.Type == TransactionType.Expense).ToList();
+        var previousExpenses = previous.Where(t => t.Type == TransactionType.Expense).ToList();
+        var total = expenses.Sum(t => t.Amount);
+
+        var ranked = expenses.GroupBy(t => t.Category)
+            .Select(g => new { Name = g.Key, Sum = g.Sum(t => t.Amount) })
+            .OrderByDescending(x => x.Sum).ToList();
+
+        List<decimal> Daily(Func<StatTransaction, bool> match) =>
+            series.Select(s => expenses.Where(t => t.Date == s.Month && match(t)).Sum(t => t.Amount)).ToList();
+
+        var result = new List<CategoryTrend>();
+        foreach (var c in ranked.Take(MaxCategories))
+        {
+            decimal? before = null, change = null;
+            if (hasPrevious)
+            {
+                before = previousExpenses.Where(t => t.Category == c.Name).Sum(t => t.Amount);
+                change = Change(c.Sum, before.Value);
+            }
+            result.Add(new CategoryTrend(c.Name, c.Sum, total == 0 ? 0 : c.Sum / total, before, change, Daily(t => t.Category == c.Name)));
+        }
+
+        if (ranked.Count > MaxCategories)
+        {
+            var tail = ranked.Skip(MaxCategories).Select(x => x.Name).ToHashSet();
+            var sum = ranked.Skip(MaxCategories).Sum(x => x.Sum);
+            result.Add(new CategoryTrend("Otras", sum, total == 0 ? 0 : sum / total, null, null, Daily(t => tail.Contains(t.Category))));
+        }
+
+        return result;
+    }
+
     // ---- Categorías: ranking, sparkline mensual y cambio frente al periodo anterior ------------------------
 
     private static List<CategoryTrend> Categories(
@@ -123,7 +219,8 @@ public static class StatsCalculator
     // ---- Microgastos ---------------------------------------------------------------------------------------
 
     private static MicroSummary Micro(
-        StatsRequest request, List<StatTransaction> activity, List<MonthStat> series, DateOnly today, DateOnly firstMonth, decimal avgExpenses)
+        StatsRequest request, List<StatTransaction> activity, List<MonthStat> series, DateOnly today, DateOnly firstMonth, decimal avgExpenses,
+        int? periodDays = null)
     {
         var from = series[0].Month;
         var spending = activity.Where(t => t.Type == TransactionType.Expense && t.Date >= from && t.Date <= today).ToList();
@@ -135,7 +232,7 @@ public static class StatsCalculator
         var spendingTotal = spending.Sum(t => t.Amount);
 
         // Ritmo por días reales (≥ 30 para no inflarlo con un par de días de datos).
-        var days = Math.Max(30, today.DayNumber - Max(from, firstMonth).DayNumber + 1);
+        var days = periodDays ?? Math.Max(30, today.DayNumber - Max(from, firstMonth).DayNumber + 1);
         var monthlyRate = total / days * 30.4375m;
         var annual = total / days * 365m;
 
@@ -159,7 +256,7 @@ public static class StatsCalculator
             .Select(d => new WeekdayStat(d, micro.Count(t => t.Date.DayOfWeek == d), micro.Where(t => t.Date.DayOfWeek == d).Sum(t => t.Amount)))
             .ToList();
 
-        var monthly = series.Select(s => micro.Where(t => Month(t.Date) == s.Month).Sum(t => t.Amount)).ToList();
+        var monthly = series.Select(s => micro.Where(t => periodDays is null ? Month(t.Date) == s.Month : t.Date == s.Month).Sum(t => t.Amount)).ToList();
 
         return new MicroSummary(threshold, auto, total, micro.Count, spending.Count,
             spendingTotal == 0 ? 0 : total / spendingTotal, monthlyRate, annual, payees, categories, weekdays, monthly);
@@ -202,4 +299,5 @@ public static class StatsCalculator
     private static decimal? Change(decimal current, decimal previous) => previous <= 0 ? null : (current - previous) / previous;
     private static DateOnly Month(DateOnly d) => new(d.Year, d.Month, 1);
     private static DateOnly Max(DateOnly a, DateOnly b) => a > b ? a : b;
+    private static DateOnly Min(DateOnly a, DateOnly b) => a < b ? a : b;
 }

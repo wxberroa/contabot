@@ -35,6 +35,10 @@ public static class ChartMath
     public static string MonthLabel(DateOnly month) => MonthShort[month.Month - 1];
     public static string MonthLong(DateOnly month) => $"{MonthShort[month.Month - 1]} {month.Year}";
 
+    /// <summary>Día para el eje de un gráfico diario: el número, y con el mes en el día 1.</summary>
+    public static string DayLabel(DateOnly day) => day.Day == 1 ? $"1 {MonthShort[day.Month - 1]}" : day.Day.ToString(CultureInfo.InvariantCulture);
+    public static string DayLong(DateOnly day) => $"{day.Day} {MonthShort[day.Month - 1]} {day.Year}";
+
     public static string F(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
     public static string F(decimal v) => ((double)v).ToString("0.##", CultureInfo.InvariantCulture);
 

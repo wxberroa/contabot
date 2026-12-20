@@ -12,10 +12,16 @@
 
 <div class="chips" role="group" aria-label="@T["Periodo"]">
     <span class="chips-lbl">@T["Periodo"]</span>
+    <button type="button" class="chip @(_thisMonth ? "on" : null)" aria-pressed="@_thisMonth" @onclick="SelectThisMonth">@T["Este mes"]</button>
+    @foreach (var d in new[] { 7, 15, 30 })
+    {
+        var n = d;
+        <button type="button" class="chip @(!_thisMonth && n == _days ? "on" : null)" aria-pressed="@(!_thisMonth && n == _days)" @onclick="() => SelectDays(n)">@T.F("{0} días", n)</button>
+    }
     @foreach (var m in new[] { 3, 6, 12 })
     {
         var months = m;
-        <button type="button" class="chip @(months == _months ? "on" : null)" aria-pressed="@(months == _months)" @onclick="() => SelectMonths(months)">@T.F("{0} meses", months)</button>
+        <button type="button" class="chip @(_days is null && months == _months ? "on" : null)" aria-pressed="@(_days is null && months == _months)" @onclick="() => SelectMonths(months)">@T.F("{0} meses", months)</button>
     }
     @if (_report is { CurrenciesInUse.Count: > 1 } multi)
     {
@@ -46,12 +52,13 @@ else
     var r = _report;
     var cur = r.Currency;
     var saved = r.AvgIncome - r.AvgExpenses;
-    var labels = r.Series.Select(s => ChartMath.MonthLabel(s.Month)).ToList();
-    var longs = r.Series.Select(s => ChartMath.MonthLong(s.Month)).ToList();
+    var daily = r.Days is not null;
+    var labels = r.Series.Select(s => daily ? ChartMath.DayLabel(s.Month) : ChartMath.MonthLabel(s.Month)).ToList();
+    var longs = r.Series.Select(s => daily ? ChartMath.DayLong(s.Month) : ChartMath.MonthLong(s.Month)).ToList();
     var last = r.Series[^1].InProgress;
     Func<decimal, string> money = v => Fmt.Money(v, cur);
     // Un mes sin terminar aún no tiene sus ingresos (la nómina puede caer el 27): su «ahorro» sería engañoso.
-    var netSeries = r.Series.Where(s => !s.InProgress).ToList() is { Count: > 0 } done ? done : r.Series;
+    var netSeries = daily ? r.Series : r.Series.Where(s => !s.InProgress).ToList() is { Count: > 0 } done ? done : r.Series;
 
     @if (r.Provisional)
     {
@@ -60,7 +67,7 @@ else
 
     <section class="strip" aria-label="@T["Indicadores del periodo"]">
         <div class="cell hero">
-            <div class="lbl">@(saved >= 0 ? T["Ahorras al mes"] : T["Te faltan al mes"])</div>
+            <div class="lbl">@(daily ? (saved >= 0 ? T["Ahorras en el periodo"] : T["Te faltan en el periodo"]) : (saved >= 0 ? T["Ahorras al mes"] : T["Te faltan al mes"]))</div>
             <div class="val hero mono">@(saved > 0 ? "+" : null)@Fmt.Money(saved, cur)</div>
             @if (r.SavingsRate is { } rate)
             {
@@ -73,14 +80,14 @@ else
             else { <span class="sub">@T["Sin ingresos en el periodo"]</span> }
         </div>
         <div class="cell">
-            <div class="lbl">@T["Ingreso medio"]</div>
+            <div class="lbl">@(daily ? T["Ingresos"] : T["Ingreso medio"])</div>
             <div class="val mono">@Fmt.Money(r.AvgIncome, cur)</div>
-            <span class="sub">@T["al mes"] <Delta Change="r.IncomeChangePercent" UpIsGood="true" /></span>
+            <span class="sub">@(daily ? T.F("en {0} días", r.Days) : T["al mes"]) <Delta Change="r.IncomeChangePercent" UpIsGood="true" /></span>
         </div>
         <div class="cell">
-            <div class="lbl">@T["Gasto medio"]</div>
+            <div class="lbl">@(daily ? T["Gastos"] : T["Gasto medio"])</div>
             <div class="val mono">@Fmt.Money(r.AvgExpenses, cur)</div>
-            <span class="sub">@T["al mes"] <Delta Change="r.ExpensesChangePercent" UpIsGood="false" /></span>
+            <span class="sub">@(daily ? T.F("en {0} días", r.Days) : T["al mes"]) <Delta Change="r.ExpensesChangePercent" UpIsGood="false" /></span>
         </div>
         <div class="cell last">
             <div class="lbl">@T["Patrimonio neto"]</div>
@@ -106,26 +113,26 @@ else
     }
 
     <section class="pane st-pane" aria-labelledby="h-flow">
-        <div class="pane-h"><span class="lbl" id="h-flow">@T["Ingresos y gastos por mes"]</span><a href="movimientos">@T["Ver movimientos"]</a></div>
-        <ColumnChart Title="@T["Ingresos y gastos por mes"]" Labels="labels" LongLabels="longs" Format="money" LastInProgress="last"
+        <div class="pane-h"><span class="lbl" id="h-flow">@(daily ? T["Ingresos y gastos por día"] : T["Ingresos y gastos por mes"])</span><a href="movimientos">@T["Ver movimientos"]</a></div>
+        <ColumnChart Title="@(daily ? T["Ingresos y gastos por día"] : T["Ingresos y gastos por mes"])" Labels="labels" LongLabels="longs" Format="money" LastInProgress="last"
                      Series="@(new ChartSeries[] { new(T["Ingresos"], r.Series.Select(s => s.Income).ToList(), "s-inc"), new(T["Gastos"], r.Series.Select(s => s.Expenses).ToList(), "s-exp") })" />
     </section>
 
     <div class="cols st-cols">
         <section class="pane" aria-labelledby="h-net">
-            <div class="pane-h"><span class="lbl" id="h-net">@T["Ahorro neto por mes"]</span><span class="sub">@(netSeries.Count < r.Series.Count ? T["meses completos"] : T["ingresos − gastos"])</span></div>
-            <ColumnChart Title="@T["Ahorro neto por mes"]" Labels="@netSeries.Select(s => ChartMath.MonthLabel(s.Month)).ToList()" LongLabels="@netSeries.Select(s => ChartMath.MonthLong(s.Month)).ToList()"
+            <div class="pane-h"><span class="lbl" id="h-net">@(daily ? T["Ahorro neto por día"] : T["Ahorro neto por mes"])</span><span class="sub">@(netSeries.Count < r.Series.Count ? T["meses completos"] : T["ingresos − gastos"])</span></div>
+            <ColumnChart Title="@(daily ? T["Ahorro neto por día"] : T["Ahorro neto por mes"])" Labels="@netSeries.Select(s => daily ? ChartMath.DayLabel(s.Month) : ChartMath.MonthLabel(s.Month)).ToList()" LongLabels="@netSeries.Select(s => daily ? ChartMath.DayLong(s.Month) : ChartMath.MonthLong(s.Month)).ToList()"
                          Format="money" LastInProgress="@(netSeries.Count == r.Series.Count && last)" NegativeCss="s-exp"
                          Series="@(new ChartSeries[] { new(T["Ahorro"], netSeries.Select(s => s.Net).ToList(), "s-inc") })" />
         </section>
         <section class="pane" aria-labelledby="h-nw">
-            <div class="pane-h"><span class="lbl" id="h-nw">@T["Patrimonio neto"]</span><span class="sub">@T["al cierre de cada mes"]</span></div>
-            <LineChart Title="@T["Patrimonio neto al cierre de cada mes"]" Name="Patrimonio" Labels="labels" LongLabels="longs" Format="money" Values="r.Series.Select(s => s.NetWorth).ToList()" />
+            <div class="pane-h"><span class="lbl" id="h-nw">@T["Patrimonio neto"]</span><span class="sub">@(daily ? T["al cierre de cada día"] : T["al cierre de cada mes"])</span></div>
+            <LineChart Title="@(daily ? T["Patrimonio neto al cierre de cada día"] : T["Patrimonio neto al cierre de cada mes"])" Name="Patrimonio" Labels="labels" LongLabels="longs" Format="money" Values="r.Series.Select(s => s.NetWorth).ToList()" />
         </section>
     </div>
 
     <section class="pane st-pane" aria-labelledby="h-cat">
-        <div class="pane-h"><span class="lbl" id="h-cat">@T["Dónde se va tu dinero"]</span><span class="sub">@T["media mensual y cambio frente al periodo anterior"]</span></div>
+        <div class="pane-h"><span class="lbl" id="h-cat">@T["Dónde se va tu dinero"]</span><span class="sub">@(daily ? T["total del periodo y cambio frente al periodo anterior"] : T["media mensual y cambio frente al periodo anterior"])</span></div>
         @if (r.Categories.Count == 0)
         {
             <div class="empty">@T["Aún no hay gastos en este periodo."]</div>
@@ -141,7 +148,7 @@ else
                         <span class="mb" role="img" aria-label="@T.F("{0} del gasto", Pct(c.Share))"><i style="width:@Width(c.Share, top)%"></i></span>
                         <span class="mono av">@Fmt.Money(c.AveragePerMonth, cur)<span class="sub">@T.F("{0} del gasto", Pct(c.Share))</span></span>
                         <span class="dl"><Delta Change="c.ChangePercent" UpIsGood="false" /></span>
-                        <span class="sp"><Spark Values="c.Monthly" Label="@(T.F("Tendencia mensual de {0}", c.Name))" /></span>
+                        <span class="sp"><Spark Values="c.Monthly" Label="@(daily ? T.F("Tendencia diaria de {0}", c.Name) : T.F("Tendencia mensual de {0}", c.Name))" /></span>
                     </div>
                 }
             </div>
@@ -174,8 +181,8 @@ else
     {
         <section class="strip micro-strip" aria-label="@T["Resumen de microgastos"]">
             <div class="cell">
-                <div class="lbl">@T["Suman al mes"]</div>
-                <div class="val mono">@Fmt.Money(mi.MonthlyRate, cur)</div>
+                <div class="lbl">@(daily ? T["Suman en el periodo"] : T["Suman al mes"])</div>
+                <div class="val mono">@Fmt.Money(daily ? mi.Total : mi.MonthlyRate, cur)</div>
                 <span class="sub">@T.F("{0} compras de {1} o menos", mi.Count, Fmt.Money(mi.Threshold, cur))</span>
             </div>
             <div class="cell">
@@ -229,8 +236,8 @@ else
         </div>
 
         <section class="pane st-pane" aria-labelledby="h-mm">
-            <div class="pane-h"><span class="lbl" id="h-mm">@T["Microgastos por mes"]</span></div>
-            <ColumnChart Title="@T["Microgastos por mes"]" Labels="labels" LongLabels="longs" Format="money" LastInProgress="last"
+            <div class="pane-h"><span class="lbl" id="h-mm">@(daily ? T["Microgastos por día"] : T["Microgastos por mes"])</span></div>
+            <ColumnChart Title="@(daily ? T["Microgastos por día"] : T["Microgastos por mes"])" Labels="labels" LongLabels="longs" Format="money" LastInProgress="last"
                          Series="@(new ChartSeries[] { new(T["Microgastos"], mi.MonthlyTotals, "s-exp") })" />
         </section>
     }
@@ -243,12 +250,17 @@ else
     private StatsReport? _report;
     private IReadOnlyList<Insight> _insights = [];
     private int _months = 6;
+    private int? _days;
+    private bool _thisMonth;
     private string? _currency;
     private decimal? _threshold;
     private string? _thresholdText;
 
     private string Subtitle => _report is { HasData: true } r && r.Series.Count > 0
-        ? $"{ChartMath.MonthLong(r.Series[0].Month)} – {ChartMath.MonthLong(r.Series[^1].Month)}" : string.Empty;
+        ? r.Days is not null
+            ? $"{ChartMath.DayLong(r.Series[0].Month)} – {ChartMath.DayLong(r.Series[^1].Month)}"
+            : $"{ChartMath.MonthLong(r.Series[0].Month)} – {ChartMath.MonthLong(r.Series[^1].Month)}"
+        : string.Empty;
 
     protected override async Task OnInitializedAsync()
     {
@@ -259,7 +271,7 @@ else
     private async Task Load()
     {
         var today = DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
-        var report = await Queries.GetAsync(new StatsRequest(today, _months, _currency, _threshold));
+        var report = await Queries.GetAsync(new StatsRequest(today, _months, _currency, _threshold, _days, _thisMonth));
         _report = report;
         _currency = report.Currency;
         _insights = StatsInsights.Build(report, v => Fmt.Money(v, report.Currency));
@@ -267,7 +279,14 @@ else
 
     private void OnDataChanged() => _ = InvokeAsync(async () => { await Load(); StateHasChanged(); });
 
-    private async Task SelectMonths(int months) { _months = months; await Load(); }
+    private async Task SelectMonths(int months) { _months = months; _days = null; _thisMonth = false; await Load(); }
+    private async Task SelectDays(int days) { _days = days; _thisMonth = false; await Load(); }
+    private async Task SelectThisMonth()
+    {
+        _thisMonth = true;
+        _days = Clock.GetLocalNow().Day; // del día 1 a hoy
+        await Load();
+    }
     private async Task SelectCurrency(string code) { _currency = code; await Load(); }
 
     private async Task SelectThreshold(decimal? value)
