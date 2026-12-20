@@ -299,7 +299,7 @@ em.hl { font-style: normal; color: var(--acc); }
 .ticks .ico { color: var(--acc); width: 20px; height: 20px; margin-top: 2px; }
 .ai-note { margin-top: 28px; padding: 14px 16px; border-radius: 12px; background: var(--bg2); font-size: 13px; color: var(--t2); display: flex; gap: 12px; align-items: flex-start; }
 .ai-note .ico { color: var(--acc); flex: none; margin-top: 1px; width: 18px; height: 18px; }
-.chat { background: var(--bg1); border-radius: var(--r-l); box-shadow: var(--halo), inset 0 0 0 1px var(--line2); padding: 28px; display: grid; gap: 22px; }
+.chat { margin: 0; background: var(--bg1); border-radius: var(--r-l); box-shadow: var(--halo), inset 0 0 0 1px var(--line2); padding: 28px; display: grid; gap: 22px; }
 .alt .chat { background: var(--bg); }
 .chat-q { font-size: 17px; font-weight: 600; letter-spacing: -.012em; }
 .stmt { background: var(--bg1); border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); padding: 18px 20px; font-size: 15px; line-height: 1.6; color: var(--t2); }
