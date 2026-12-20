@@ -5,7 +5,7 @@
 <a class="nv @(IsActive ? "on" : null)" href="presupuestos" title="@T["Planificar"]" aria-label="@T["Planificar"]" aria-current="@(IsActive ? "page" : null)"><Ico Name="target" /></a>
 
 @code {
-    private static readonly string[] Pages = ["presupuestos", "flujo", "metas", "reglas"];
+    private static readonly string[] Pages = ["presupuestos", "flujo", "metas"];
 
     private bool IsActive
     {
