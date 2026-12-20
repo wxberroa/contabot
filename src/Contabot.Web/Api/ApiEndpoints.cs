@@ -78,6 +78,7 @@ public static class ApiEndpoints
             .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.CategoriesRead))
             .WithSummary("Categorías de gasto.");
 
+
         api.MapGet("/transactions", async (
                     IFinanceQueries queries, CancellationToken ct,
                     DateOnly? from, DateOnly? to, Guid? accountId, Guid? categoryId, string? search, int? take, int? skip) =>

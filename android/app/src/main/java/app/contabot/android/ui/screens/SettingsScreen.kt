@@ -68,13 +68,14 @@ private fun scopeLabel(s: String) = when (s) {
     Scope.StatsRead -> "Estadísticas"; Scope.SummaryRead -> "Resumen"; Scope.TransactionsWrite -> "Crear movimientos"
     Scope.TransactionsUpdate -> "Editar movimientos"; Scope.TransactionsDelete -> "Eliminar movimientos"; "accounts:write" -> "Gestionar cuentas"
     Scope.AiChat -> "Preguntar a la IA"
+    Scope.CategoriesWrite -> "Gestionar categorías"
     else -> s
 }
 
 /** Ajustes propios de la app: servidor y permisos del token, apariencia y lectura de pagos del móvil. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(vm: AppViewModel, payments: List<QueuedPayment>, onBack: () -> Unit) {
+fun SettingsScreen(vm: AppViewModel, payments: List<QueuedPayment>, onCategories: () -> Unit, onBack: () -> Unit) {
     val c = CTheme.c
     val context = LocalContext.current
     val store = vm.store
@@ -124,6 +125,16 @@ fun SettingsScreen(vm: AppViewModel, payments: List<QueuedPayment>, onBack: () -
                         )
                     }
                     if (Pairing.isInsecure(server)) Notice("Esta dirección usa http (sin cifrar). Úsala solo en tu red de casa; fuera, publica Contabot con HTTPS.", Tone.Warn)
+                } }
+            }
+
+            Section("Categorías") {
+                Card(onClick = onCategories) { Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        T("Tus categorías", Type.bodyStrong)
+                        T(if (vm.canManageCategories) "Crea, edita o elimina las categorías de gasto." else "Consúltalas aquí. Para crearlas o editarlas, vincula la app otra vez con el permiso «Gestionar categorías».", Type.meta, c.t3, modifier = Modifier.padding(top = 2.dp))
+                    }
+                    Ico("chevron", c.t3, 18.dp)
                 } }
             }
 

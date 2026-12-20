@@ -1,0 +1,50 @@
+@* Selector de categoría con «+ Nueva categoría…»: crea una sin salir del diálogo y la deja elegida. *@
+@inject IDialogService DialogService
+@inject IFinanceQueries Queries
+@inject UserSession Session
+
+<select id="@Id" class="in" @key="_rev" @onchange="OnChange">
+    <option value="" selected="@(Value is null)">@EmptyLabel</option>
+    @foreach (var c in Categories)
+    {
+        <option value="@c.Id.Value" selected="@(Value == c.Id.Value)">@c.Name</option>
+    }
+    @if (Session.CanWrite)
+    {
+        <option value="@NewValue">＋ @T["Nueva categoría…"]</option>
+    }
+</select>
+
+@code {
+    private const string NewValue = "__new";
+
+    [Parameter] public string? Id { get; set; }
+    [Parameter] public string EmptyLabel { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public IReadOnlyList<CategoryDto> Categories { get; set; } = [];
+    [Parameter] public Guid? Value { get; set; }
+    [Parameter] public EventCallback<Guid?> ValueChanged { get; set; }
+    /// <summary>Se avisa de la lista actualizada (con la recién creada) para que quien la usa la conserve.</summary>
+    [Parameter] public EventCallback<IReadOnlyList<CategoryDto>> CategoriesChanged { get; set; }
+
+    private int _rev;
+
+    private async Task OnChange(ChangeEventArgs e)
+    {
+        var raw = e.Value?.ToString();
+        if (raw == NewValue) { await CreateAsync(); return; }
+        await ValueChanged.InvokeAsync(Guid.TryParse(raw, out var id) ? id : null);
+    }
+
+    private async Task CreateAsync()
+    {
+        var dialog = await DialogService.ShowAsync<CategoryDialog>(T["Nueva categoría"], new DialogParameters(),
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
+        var result = await dialog.Result;
+        if (result is { Canceled: false, Data: Guid created })
+        {
+            await CategoriesChanged.InvokeAsync(await Queries.GetCategoriesAsync());
+            await ValueChanged.InvokeAsync(created);
+        }
+        _rev++; // vuelve a pintar el selector con lo elegido (o con lo anterior si canceló)
+    }
+}

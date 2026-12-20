@@ -59,13 +59,7 @@
             {
                 <div class="field">
                     <label for="r-cat">@T["Categoría"]</label>
-                    <select id="r-cat" class="in" @bind="_category">
-                        <option value="">@T["Sin categoría"]</option>
-                        @foreach (var c in _categories)
-                        {
-                            <option value="@c.Id.Value">@c.Name</option>
-                        }
-                    </select>
+                    <CategorySelect Id="r-cat" EmptyLabel="@T["Sin categoría"]" Categories="_categories" @bind-Value="_category" CategoriesChanged="list => _categories = list" />
                 </div>
             }
 

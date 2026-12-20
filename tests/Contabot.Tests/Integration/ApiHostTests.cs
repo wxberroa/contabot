@@ -30,6 +30,7 @@ public sealed class ApiHost : WebApplicationFactory<Program>, IAsyncLifetime
     public bool Enabled => _server.Length > 0;
     public string FullToken { get; private set; } = string.Empty;
     public string ReadOnlyToken { get; private set; } = string.Empty;
+    public string CategoriesToken { get; private set; } = string.Empty;   // propio: el límite de 60 peticiones por minuto es por token
     public FakeAi Ai { get; } = new();
 
     public sealed class FakeAi : IAiClient
@@ -81,6 +82,7 @@ public sealed class ApiHost : WebApplicationFactory<Program>, IAsyncLifetime
 
         var issue = sp.GetRequiredService<ICommandHandler<IssueApiTokenCommand, IssuedApiTokenResult>>();
         FullToken = (await issue.HandleAsync(new IssueApiTokenCommand("todo", Enum.GetValues<ApiScope>().Select(ApiScopeNames.Of).ToList(), 30))).Value.PlainText;
+        CategoriesToken = (await issue.HandleAsync(new IssueApiTokenCommand("categorias", ["categories:read", "categories:write"], 30))).Value.PlainText;
         ReadOnlyToken = (await issue.HandleAsync(new IssueApiTokenCommand("lectura", ["accounts:read", "transactions:read"], 30))).Value.PlainText;
     }
 
@@ -148,6 +150,7 @@ public partial class ApiHostTests(ApiHost host) : IClassFixture<ApiHost>
         var c = host.Client(host.ReadOnlyToken);
         Assert.Equal(HttpStatusCode.OK, (await c.GetAsync("/api/v1/accounts")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await c.PostAsync("/api/v1/accounts", Body("""{"name":"x","kind":"checking","currency":"DOP"}"""))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await c.PostAsync("/api/v1/categories", Body("""{"name":"x"}"""))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await c.GetAsync("/api/v1/summary")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await c.PostAsync("/api/v1/statements?name=a.pdf", new ByteArrayContent([1, 2, 3]))).StatusCode);
     }
@@ -188,6 +191,27 @@ public partial class ApiHostTests(ApiHost host) : IClassFixture<ApiHost>
 
         Assert.Equal(HttpStatusCode.NoContent, (await c.DeleteAsync($"/api/v1/transactions/{id}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await c.DeleteAsync($"/api/v1/transactions/{id}")).StatusCode);
+    }
+
+    [RequiresDatabaseFact]
+    public async Task Las_categorias_se_crean_editan_y_borran_por_la_api()
+    {
+        var c = host.Client(host.CategoriesToken);
+        var created = await c.PostAsync("/api/v1/categories", Body("""{"name":"Mascotas","color":"#8D6E63"}"""));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var id = (await Json(created)).GetProperty("id").GetGuid();
+
+        Assert.Equal(HttpStatusCode.Conflict, (await c.PostAsync("/api/v1/categories", Body("""{"name":"mascotas"}"""))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsync("/api/v1/categories", Body("""{"name":"Malo","color":"rojo"}"""))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsync("/api/v1/categories", Body("""{"name":"  "}"""))).StatusCode);
+
+        var edited = await Json(await c.PatchAsync($"/api/v1/categories/{id}", Body("""{"name":"Perros"}""")));
+        Assert.Equal(("Perros", "#8D6E63"), (edited.GetProperty("name").GetString(), edited.GetProperty("color").GetString()));   // el color omitido se conserva
+        Assert.Equal(HttpStatusCode.NotFound, (await c.PatchAsync($"/api/v1/categories/{Guid.NewGuid()}", Body("""{"name":"x"}"""))).StatusCode);
+
+        Assert.Contains((await Json(await c.GetAsync("/api/v1/categories"))).EnumerateArray(), x => x.GetProperty("name").GetString() == "Perros");
+        Assert.Equal(HttpStatusCode.NoContent, (await c.DeleteAsync($"/api/v1/categories/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await c.DeleteAsync($"/api/v1/categories/{id}")).StatusCode);
     }
 
     [RequiresDatabaseFact]

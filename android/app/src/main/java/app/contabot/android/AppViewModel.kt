@@ -218,6 +218,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Crea ([id] nulo) o edita una categoría y recarga la lista. [onDone] recibe la categoría guardada, o nulo si falló. */
+    fun saveCategory(id: String?, name: String, color: String?, onDone: (Category?) -> Unit) {
+        val api = api() ?: return onDone(null)
+        viewModelScope.launch {
+            val r = io { if (id == null) api.createCategory(name, color) else api.updateCategory(id, name, color) }
+            val ok = handle(r) && r is Call.Ok
+            if (ok) { message = if (id == null) "Categoría creada" else "Categoría actualizada"; loadCategories(api); if (id != null) loadTransactions(api) }
+            else if (r is Call.Failed) message = r.message else if (r is Call.Denied) message = r.message
+            onDone((r as? Call.Ok)?.value)
+        }
+    }
+
+    fun deleteCategory(id: String, onDone: (Boolean) -> Unit) {
+        val api = api() ?: return onDone(false)
+        viewModelScope.launch {
+            val r = io { api.deleteCategory(id) }
+            val ok = handle(r) && r is Call.Ok
+            if (ok) { message = "Categoría eliminada"; loadCategories(api); reloadAfterChange(api) }
+            else if (r is Call.Failed) message = r.message else if (r is Call.Denied) message = r.message
+            onDone(ok)
+        }
+    }
+
+    val canManageCategories get() = can(Scope.CategoriesWrite)
+
     private suspend fun reloadAfterChange(api: Api) { loadAccounts(api); loadSummary(api); loadTransactions(api); loadPlanning(api) }
 
     // -- conexión ----------------------------------------------------------------------------------------------------

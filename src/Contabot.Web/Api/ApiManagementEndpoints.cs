@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Contabot.Application.Abstractions;
 using Contabot.Application.Accounts;
+using Contabot.Application.Categories;
 using Contabot.Application.Queries;
 using Contabot.Application.Transactions;
 using Contabot.Domain.Accounts;
@@ -72,6 +73,54 @@ internal static class ApiManagementEndpoints
             })
             .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.AccountsWrite))
             .WithSummary("Cierra (active=false) o reabre (active=true) una cuenta. El historial se conserva.");
+
+        // --- Categorías ------------------------------------------------------------------------------------------
+        api.MapPost("/categories", async (
+                    CreateCategoryRequest body, HttpContext http,
+                    ICommandHandler<Contabot.Application.Categories.CreateCategoryCommand, CategoryId> create, IFinanceQueries queries, ILogger<ApiAudit> audit, CancellationToken ct) =>
+            {
+                var result = await create.HandleAsync(new Contabot.Application.Categories.CreateCategoryCommand(body.Name ?? string.Empty, body.Color), ct);
+                if (result.IsFailure) return ApiEndpoints.Problem(result.Error!);
+
+                var tokenId = TokenId(http);
+                var categoryId = result.Value.Value;
+                if (audit.IsEnabled(LogLevel.Information)) audit.LogInformation("API escritura: token {TokenId} categoría creada {CategoryId}", tokenId, categoryId);
+                var created = (await queries.GetCategoriesAsync(ct)).First(c => c.Id == result.Value);
+                return Results.Json(ApiCategory.From(created), statusCode: StatusCodes.Status201Created);
+            })
+            .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.CategoriesWrite))
+            .WithSummary("Crea una categoría (`name`, `color` opcional `#RRGGBB`). 409 si ya existe una con ese nombre.");
+
+        api.MapPatch("/categories/{id:guid}", async (
+                    Guid id, UpdateCategoryRequest body, HttpContext http,
+                    ICommandHandler<Contabot.Application.Categories.UpdateCategoryCommand, CategoryId> update, IFinanceQueries queries, ILogger<ApiAudit> audit, CancellationToken ct) =>
+            {
+                if ((await queries.GetCategoriesAsync(ct)).FirstOrDefault(c => c.Id.Value == id) is not { } current)
+                    return ApiEndpoints.Problem(Error.NotFound("La categoría no existe."));
+
+                var result = await update.HandleAsync(new Contabot.Application.Categories.UpdateCategoryCommand(current.Id, body.Name ?? current.Name, body.Color ?? current.Color), ct);
+                if (result.IsFailure) return ApiEndpoints.Problem(result.Error!);
+
+                var tokenId = TokenId(http);
+                if (audit.IsEnabled(LogLevel.Information)) audit.LogInformation("API escritura: token {TokenId} categoría editada {CategoryId}", tokenId, id);
+                return Results.Ok(ApiCategory.From((await queries.GetCategoriesAsync(ct)).First(c => c.Id.Value == id)));
+            })
+            .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.CategoriesWrite))
+            .WithSummary("Cambia el nombre o el color de una categoría; lo que se omite se conserva.");
+
+        api.MapDelete("/categories/{id:guid}", async (
+                    Guid id, HttpContext http,
+                    ICommandHandler<Contabot.Application.Categories.DeleteCategoryCommand, CategoryId> delete, ILogger<ApiAudit> audit, CancellationToken ct) =>
+            {
+                var result = await delete.HandleAsync(new Contabot.Application.Categories.DeleteCategoryCommand(new CategoryId(id)), ct);
+                if (result.IsFailure) return ApiEndpoints.Problem(result.Error!);
+
+                var tokenId = TokenId(http);
+                if (audit.IsEnabled(LogLevel.Information)) audit.LogInformation("API escritura: token {TokenId} categoría eliminada {CategoryId}", tokenId, id);
+                return Results.NoContent();
+            })
+            .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.CategoriesWrite))
+            .WithSummary("Elimina una categoría: sus movimientos quedan sin categoría y se borran su presupuesto y sus reglas.");
 
         // --- Movimientos -----------------------------------------------------------------------------------------
         api.MapPatch("/transactions/{id:guid}", async (

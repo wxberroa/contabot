@@ -32,13 +32,13 @@ public static class MobilePairing
         ApiScopePolicy.AllowedFor(role).Where(DeviceScopes.Contains).Select(ApiScopeNames.Of).ToList();
 
     /// <summary>
-    /// Lo que usa la app nativa: leer todo (cuentas, movimientos, categorías, estadísticas, resumen) y registrar, corregir y
-    /// eliminar movimientos. Gestionar cuentas no se propone: eso se hace en la web, o marcándolo a mano al vincular.
+    /// Lo que usa la app nativa: leer todo (cuentas, movimientos, categorías, estadísticas, resumen), registrar, corregir y
+    /// eliminar movimientos y gestionar categorías. Gestionar cuentas no se propone: eso se hace en la web, o marcándolo a mano al vincular.
     /// </summary>
     public static readonly IReadOnlyList<ApiScope> DeviceScopes =
     [
         ApiScope.AccountsRead, ApiScope.CategoriesRead, ApiScope.TransactionsRead, ApiScope.StatsRead, ApiScope.SummaryRead, ApiScope.AiChat,
-        ApiScope.TransactionsWrite, ApiScope.TransactionsUpdate, ApiScope.TransactionsDelete,
+        ApiScope.TransactionsWrite, ApiScope.TransactionsUpdate, ApiScope.TransactionsDelete, ApiScope.CategoriesWrite,
     ];
 
     public static string TokenName(string? deviceName, DateOnly today)
