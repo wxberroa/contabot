@@ -84,7 +84,7 @@ internal static class ApiManagementEndpoints
 
                 var tokenId = TokenId(http);
                 var categoryId = result.Value.Value;
-                audit.LogInformation("API escritura: token {TokenId} categoría creada {CategoryId}", tokenId, categoryId);
+                if (audit.IsEnabled(LogLevel.Information)) audit.LogInformation("API escritura: token {TokenId} categoría creada {CategoryId}", tokenId, categoryId);
                 var created = (await queries.GetCategoriesAsync(ct)).First(c => c.Id == result.Value);
                 return Results.Json(ApiCategory.From(created), statusCode: StatusCodes.Status201Created);
             })
@@ -102,7 +102,7 @@ internal static class ApiManagementEndpoints
                 if (result.IsFailure) return ApiEndpoints.Problem(result.Error!);
 
                 var tokenId = TokenId(http);
-                audit.LogInformation("API escritura: token {TokenId} categoría editada {CategoryId}", tokenId, id);
+                if (audit.IsEnabled(LogLevel.Information)) audit.LogInformation("API escritura: token {TokenId} categoría editada {CategoryId}", tokenId, id);
                 return Results.Ok(ApiCategory.From((await queries.GetCategoriesAsync(ct)).First(c => c.Id.Value == id)));
             })
             .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.CategoriesWrite))
@@ -116,7 +116,7 @@ internal static class ApiManagementEndpoints
                 if (result.IsFailure) return ApiEndpoints.Problem(result.Error!);
 
                 var tokenId = TokenId(http);
-                audit.LogInformation("API escritura: token {TokenId} categoría eliminada {CategoryId}", tokenId, id);
+                if (audit.IsEnabled(LogLevel.Information)) audit.LogInformation("API escritura: token {TokenId} categoría eliminada {CategoryId}", tokenId, id);
                 return Results.NoContent();
             })
             .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.CategoriesWrite))
