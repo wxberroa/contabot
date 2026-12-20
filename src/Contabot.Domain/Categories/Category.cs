@@ -31,10 +31,13 @@ public sealed class Category : AggregateRoot<CategoryId>
     public void Recolor(string? color)
     {
         var clean = string.IsNullOrWhiteSpace(color) ? null : color.Trim();
-        if (clean is not null && !System.Text.RegularExpressions.Regex.IsMatch(clean, "^#[0-9A-Fa-f]{6}$"))
+        if (clean is not null && !IsHexColor(clean))
             throw new DomainException("El color debe tener el formato #RRGGBB.");
         Color = clean;
     }
+
+    private static bool IsHexColor(string value) =>
+        value.Length == 7 && value[0] == '#' && value.AsSpan(1).IndexOfAnyExcept("0123456789abcdefABCDEF") < 0;
 
     public void Rename(string name)
     {
