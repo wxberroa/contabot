@@ -58,6 +58,10 @@ public static class DependencyInjection
         services.AddScoped<INotificationChannelRepository, NotificationChannelRepository>();
         services.AddScoped<INotificationQueries, NotificationQueries>();
         services.AddScoped<INotificationPreferences, NotificationPreferences>();
+        services.AddScoped<Ai.AiSettingsStore>();
+        services.AddScoped<Contabot.Application.Ai.IAiSettingsStore>(sp => sp.GetRequiredService<Ai.AiSettingsStore>());
+        services.AddScoped<Contabot.Application.Ai.IAiQueries>(sp => sp.GetRequiredService<Ai.AiSettingsStore>());
+        services.AddScoped<Contabot.Application.Ai.IAiClient, Ai.AiClient>();
         services.AddScoped<IReminderLog, ReminderLog>();
         services.AddSingleton<INotificationSender, NotificationSender>();
         services.AddScoped<IIdempotencyStore, IdempotencyStore>();

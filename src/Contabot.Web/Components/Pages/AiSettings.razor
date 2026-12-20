@@ -1,0 +1,148 @@
+@page "/ia"
+@using Contabot.Application.Ai
+@inject IAiQueries Queries
+@inject ICommandHandler<SaveAiConfigCommand, bool> Save
+@inject ICommandHandler<TestAiConnectionCommand, string> Test
+@inject ISnackbar Snackbar
+@inject UserSession Session
+
+<PageTitle>@T["Inteligencia artificial · Contabot"]</PageTitle>
+
+<div class="ph">
+    <h1>@T["Inteligencia artificial"]</h1>
+</div>
+
+<SettingsTabs />
+
+@if (!Session.IsAdmin)
+{
+    <div class="note edge">@T["Solo un administrador puede configurar la inteligencia artificial."]</div>
+}
+else if (_config is null)
+{
+    <Skeleton />
+}
+else
+{
+    <p class="intro">
+        @T["Opcional y desactivada por defecto. Cuando la activas, Contabot puede pedirle a un modelo de IA que lea los avisos de pago que no logra interpretar por sí mismo. La clave se guarda cifrada en el servidor y nunca llega al navegador ni a la app del móvil."]
+    </p>
+
+    <section class="box ai-form" aria-labelledby="h-ia-cfg">
+        <h2 id="h-ia-cfg">@T["Proveedor"]</h2>
+
+        <label class="chk">
+            <input type="checkbox" @bind="_enabled" />
+            <span><b>@T["Activar la IA"]</b> <span class="muted">@T["Si está desactivada, no sale nada del servidor."]</span></span>
+        </label>
+
+        <div class="field">
+            <label for="ai-provider">@T["Proveedor"]</label>
+            <select id="ai-provider" class="in" @bind="_provider" @bind:after="OnProviderChanged">
+                @foreach (var p in Enum.GetValues<AiProvider>())
+                {
+                    <option value="@p">@(p == AiProvider.Compatible ? T["Servidor local o compatible con OpenAI (Ollama, LM Studio…)"] : AiProviders.Name(p))</option>
+                }
+            </select>
+        </div>
+
+        <div class="row2">
+            <div class="field">
+                <label for="ai-model">@T["Modelo"]</label>
+                <input id="ai-model" class="in" type="text" maxlength="100" placeholder="@AiProviders.DefaultModel(_provider)" @bind="_model" @bind:event="oninput" />
+            </div>
+            <div class="field">
+                <label for="ai-url">@(_provider == AiProvider.Compatible ? T["Dirección del servidor"] : T["Dirección (opcional)"])</label>
+                <input id="ai-url" class="in" type="url" maxlength="200" placeholder="@AiProviders.DefaultBaseUrl(_provider)" @bind="_baseUrl" @bind:event="oninput" />
+            </div>
+        </div>
+
+        <div class="field">
+            <label for="ai-key">@T["Clave de API"] @if (!AiProviders.NeedsKey(_provider)) { <span class="muted">@T["(opcional en un servidor local)"]</span> }</label>
+            <input id="ai-key" class="in" type="password" autocomplete="new-password" maxlength="200"
+                   placeholder="@(_config.HasKey && !_clearKey ? T["Guardada: déjalo vacío para conservarla"] : T["Pega aquí tu clave"])"
+                   @bind="_apiKey" @bind:event="oninput" />
+            @if (_config.HasKey)
+            {
+                <label class="chk">
+                    <input type="checkbox" @bind="_clearKey" />
+                    <span>@T["Borrar la clave guardada"]</span>
+                </label>
+            }
+        </div>
+
+        <div class="tools">
+            <button class="btn" type="button" disabled="@_busy" @onclick="SaveAsync">@T["Guardar"]</button>
+            <button class="btn ghost" type="button" disabled="@(_busy || !_config.IsReady)" @onclick="TestAsync">
+                @(_testing ? T["Probando…"] : T["Probar conexión"])
+            </button>
+        </div>
+        @if (_result is not null)
+        {
+            <p class="sub @(_resultOk ? "ok" : "bad")" role="status">@_result</p>
+        }
+        <p class="sub">@T["La prueba usa los ajustes guardados y solo envía una frase fija, sin ningún dato tuyo."]</p>
+    </section>
+
+    <section class="box" aria-labelledby="h-ia-priv">
+        <h2 id="h-ia-priv">@T["Qué sale del servidor"]</h2>
+        <ul class="plain">
+            <li>@T["Solo el texto de los avisos de pago que Contabot no consigue interpretar, y solo si la IA está activada."]</li>
+            <li>@T["Nunca se envían tus saldos, tus cuentas ni tus movimientos."]</li>
+            <li>@T["Con un servidor local, ni siquiera ese texto sale de tu red."]</li>
+            <li>@T["Pagas al proveedor según su tarifa; para este uso el consumo es mínimo."]</li>
+        </ul>
+    </section>
+}
+
+@code {
+    private AiConfig? _config;
+    private bool _enabled, _clearKey, _busy, _testing, _resultOk;
+    private AiProvider _provider;
+    private string _model = string.Empty, _baseUrl = string.Empty, _apiKey = string.Empty;
+    private string? _result;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.LoadAsync();
+        if (Session.IsAdmin) await Load();
+    }
+
+    private async Task Load()
+    {
+        var config = await Queries.GetAsync();
+        _config = config;
+        _enabled = config.Enabled;
+        _provider = config.Provider;
+        _model = config.Model;
+        _baseUrl = config.BaseUrl ?? string.Empty;
+        _apiKey = string.Empty;
+        _clearKey = false;
+    }
+
+    /// <summary>Al cambiar de proveedor, el modelo y la dirección del anterior no valen: se proponen los del nuevo.</summary>
+    private void OnProviderChanged()
+    {
+        _model = AiProviders.DefaultModel(_provider);
+        _baseUrl = string.Empty;
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true; _result = null;
+        var result = await Save.HandleAsync(new SaveAiConfigCommand(_enabled, _provider, _model, _baseUrl, _apiKey, _clearKey));
+        _busy = false;
+        if (result.IsFailure) { Snackbar.Add(T.Err(result.Error!), Severity.Error); return; }
+        Snackbar.Add(T["Ajustes de IA guardados."], Severity.Success);
+        await Load();
+    }
+
+    private async Task TestAsync()
+    {
+        _busy = true; _testing = true; _result = null;
+        var result = await Test.HandleAsync(new TestAiConnectionCommand());
+        _busy = false; _testing = false;
+        _resultOk = result.IsSuccess;
+        _result = result.IsSuccess ? T.F("Conexión correcta. Respuesta del modelo: «{0}».", result.Value!) : T.Err(result.Error!);
+    }
+}

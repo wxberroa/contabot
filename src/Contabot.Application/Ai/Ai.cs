@@ -1,0 +1,134 @@
+using Contabot.Application.Abstractions;
+using Contabot.Application.Notifications;
+
+namespace Contabot.Application.Ai;
+
+/// <summary>Quién pone la IA. «Compatible» es cualquier servidor con la API de OpenAI: Ollama, LM Studio, vLLM… (modelos locales).</summary>
+public enum AiProvider { Anthropic, OpenAi, Gemini, Compatible }
+
+public static class AiProviders
+{
+    public static string Name(AiProvider p) => p switch
+    {
+        AiProvider.Anthropic => "Claude (Anthropic)",
+        AiProvider.OpenAi => "OpenAI",
+        AiProvider.Gemini => "Gemini (Google)",
+        _ => "Compatible con OpenAI",
+    };
+
+    /// <summary>Modelo pequeño y barato: leer un aviso de una línea no necesita más. Se puede cambiar a mano.</summary>
+    public static string DefaultModel(AiProvider p) => p switch
+    {
+        AiProvider.Anthropic => "claude-haiku-5-5",
+        AiProvider.OpenAi => "gpt-4o-mini",
+        AiProvider.Gemini => "gemini-2.0-flash",
+        _ => "llama3.2",
+    };
+
+    public static string DefaultBaseUrl(AiProvider p) => p switch
+    {
+        AiProvider.Anthropic => "https://api.anthropic.com",
+        AiProvider.OpenAi => "https://api.openai.com/v1",
+        AiProvider.Gemini => "https://generativelanguage.googleapis.com",
+        _ => "http://localhost:11434/v1",
+    };
+
+    /// <summary>Los servicios en la nube exigen clave; un servidor local normalmente no.</summary>
+    public static bool NeedsKey(AiProvider p) => p != AiProvider.Compatible;
+}
+
+/// <summary>Ajustes de IA tal como se muestran: la clave nunca sale de aquí, solo si existe.</summary>
+public sealed record AiConfig(bool Enabled, AiProvider Provider, string Model, string? BaseUrl, bool HasKey)
+{
+    public static AiConfig Off { get; } = new(false, AiProvider.Anthropic, AiProviders.DefaultModel(AiProvider.Anthropic), null, false);
+    public bool IsReady => Enabled && (HasKey || !AiProviders.NeedsKey(Provider));
+}
+
+/// <summary>Lo guardado, con la clave aún cifrada. Solo lo ven la infraestructura y el cliente de IA.</summary>
+public sealed record AiStored(AiConfig Config, string? ProtectedKey);
+
+public interface IAiQueries
+{
+    Task<AiConfig> GetAsync(CancellationToken ct = default);
+}
+
+public interface IAiSettingsStore
+{
+    Task<AiStored> LoadAsync(CancellationToken ct = default);
+    Task SaveAsync(AiStored value, CancellationToken ct = default);
+}
+
+public sealed record AiRequest(string System, string User, int MaxTokens = 400);
+
+public sealed record AiReply(bool Succeeded, string? Text, string? Error)
+{
+    public static AiReply Ok(string text) => new(true, text, null);
+    public static AiReply Fail(string error) => new(false, null, error);
+}
+
+/// <summary>Una consulta al modelo elegido. Nunca lanza: un fallo vuelve como <see cref="AiReply"/> con un motivo legible (sin la clave).</summary>
+public interface IAiClient
+{
+    Task<AiReply> CompleteAsync(AiRequest request, CancellationToken ct = default);
+}
+
+/// <summary>Con <c>ApiKey</c> vacía se conserva la guardada; <c>ClearKey</c> la borra.</summary>
+[RequiresRole(AppRole.Admin)]
+public sealed record SaveAiConfigCommand(
+    bool Enabled, AiProvider Provider, string Model, string? BaseUrl, string? ApiKey, bool ClearKey);
+
+[RequiresRole(AppRole.Admin)]
+public sealed record TestAiConnectionCommand;
+
+internal sealed class SaveAiConfigHandler(IAiSettingsStore store, ISecretProtector protector)
+    : ICommandHandler<SaveAiConfigCommand, bool>
+{
+    public const int MaxKeyLength = 200;
+    private const int MaxStoredLength = 400; // columna de la tabla de ajustes
+
+    public async Task<Result<bool>> HandleAsync(SaveAiConfigCommand c, CancellationToken ct = default)
+    {
+        var model = c.Model?.Trim() ?? string.Empty;
+        if (model.Length is 0 or > 100) return Error.Validation("Indica el modelo (hasta 100 caracteres).");
+
+        var baseUrl = string.IsNullOrWhiteSpace(c.BaseUrl) ? null : c.BaseUrl.Trim().TrimEnd('/');
+        if (baseUrl is null && c.Provider == AiProvider.Compatible)
+            return Error.Validation("Indica la dirección del servidor, por ejemplo http://localhost:11434/v1.");
+        if (baseUrl is not null && (baseUrl.Length > 200 || !IsHttpUrl(baseUrl)))
+            return Error.Validation("La dirección debe empezar por http:// o https://.");
+
+        var typed = c.ApiKey?.Trim();
+        if (!string.IsNullOrEmpty(typed) && (typed.Length > MaxKeyLength || typed.Any(char.IsWhiteSpace)))
+            return Error.Validation("La clave no es válida: no puede tener espacios ni pasar de 200 caracteres.");
+
+        var current = await store.LoadAsync(ct);
+        var protectedKey = !string.IsNullOrEmpty(typed) ? protector.Protect(typed)
+            : c.ClearKey ? null
+            : current.ProtectedKey;
+        if (protectedKey is { Length: > MaxStoredLength }) return Error.Validation("La clave es demasiado larga.");
+
+        if (c.Enabled && protectedKey is null && AiProviders.NeedsKey(c.Provider))
+            return Error.Validation("Para activar la IA con este proveedor hace falta su clave de API.");
+
+        await store.SaveAsync(new AiStored(new AiConfig(c.Enabled, c.Provider, model, baseUrl, protectedKey is not null), protectedKey), ct);
+        return true;
+    }
+
+    private static bool IsHttpUrl(string value) =>
+        Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" && !string.IsNullOrEmpty(uri.Host);
+}
+
+/// <summary>Una pregunta mínima con los ajustes guardados: comprueba la clave, el modelo y la dirección. No envía ningún dato financiero.</summary>
+internal sealed class TestAiConnectionHandler(IAiSettingsStore store, IAiClient client)
+    : ICommandHandler<TestAiConnectionCommand, string>
+{
+    public async Task<Result<string>> HandleAsync(TestAiConnectionCommand c, CancellationToken ct = default)
+    {
+        var config = (await store.LoadAsync(ct)).Config;
+        if (!config.IsReady) return Error.Validation("Activa la IA y guarda la clave antes de probar.");
+
+        var reply = await client.CompleteAsync(new AiRequest("Responde solo con la palabra OK.", "Prueba de conexión.", 16), ct);
+        if (!reply.Succeeded) return Error.Validation("No se pudo probar la IA: {0}", reply.Error ?? "sin respuesta.");
+        return (reply.Text ?? string.Empty).Trim();
+    }
+}

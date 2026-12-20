@@ -924,3 +924,12 @@ h1[tabindex="-1"]:focus { outline: none; }
 .lang-switch button:hover { color: var(--t1); }
 .lang-switch button.on { background: var(--bg2); color: var(--t1); box-shadow: inset 0 0 0 1px var(--line2); }
 .auth-lang { margin-top: 20px; display: flex; justify-content: center; }
+
+/* Inteligencia artificial (Configuración) */
+.ai-form .field { grid-template-columns: 1fr; gap: 6px; align-items: stretch; }
+.ai-form .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ai-form .tools { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
+.ai-form .chk { padding: 6px 0; }
+.sub.ok { color: var(--acc); }
+ul.plain { margin: 0; padding-left: 18px; color: var(--t2); display: grid; gap: 6px; }
+@media (max-width: 640px) { .ai-form .row2 { grid-template-columns: 1fr; } }

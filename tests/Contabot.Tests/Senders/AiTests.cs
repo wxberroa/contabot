@@ -1,0 +1,249 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using Contabot.Application;
+using Contabot.Application.Abstractions;
+using Contabot.Application.Ai;
+using Contabot.Application.Notifications;
+using Contabot.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Contabot.Tests.Senders;
+
+/// <summary>La configuración de IA y el cliente, contra servidores locales de mentira: nada sale a internet.</summary>
+public class AiTests
+{
+    private sealed class MemoryStore : IAiSettingsStore
+    {
+        public AiStored Value { get; set; } = new(AiConfig.Off, null);
+        public Task<AiStored> LoadAsync(CancellationToken ct = default) => Task.FromResult(Value);
+        public Task SaveAsync(AiStored value, CancellationToken ct = default) { Value = value; return Task.CompletedTask; }
+    }
+
+    private sealed class Reversible : ISecretProtector
+    {
+        public string Protect(string plainText) => "enc:" + plainText;
+        public string? Unprotect(string protectedText) => protectedText.StartsWith("enc:") ? protectedText[4..] : null;
+    }
+
+    private sealed class FakeActor(Actor actor) : ICurrentActor
+    {
+        public Task<Actor> GetAsync(CancellationToken ct = default) => Task.FromResult(actor);
+    }
+
+    private static ServiceProvider Build(MemoryStore store, AppRole role = AppRole.Admin)
+    {
+        var services = new ServiceCollection().AddApplication().AddInfrastructure("Host=unused");
+        services.AddSingleton<IAiSettingsStore>(store);
+        services.AddSingleton<ISecretProtector, Reversible>();
+        services.AddSingleton<ICurrentActor>(new FakeActor(Actor.User("u", role)));
+        services.AddLogging();
+        return services.BuildServiceProvider();
+    }
+
+    private static Task<Result<bool>> Save(ServiceProvider sp, SaveAiConfigCommand c) =>
+        sp.GetRequiredService<ICommandHandler<SaveAiConfigCommand, bool>>().HandleAsync(c);
+
+    private static int FreePort()
+    {
+        var l = new TcpListener(IPAddress.Loopback, 0);
+        l.Start();
+        var port = ((IPEndPoint)l.LocalEndpoint).Port;
+        l.Stop();
+        return port;
+    }
+
+    /// <summary>Un servidor que contesta una vez y devuelve lo que recibió.</summary>
+    private static (string Url, Task<(string Path, string Body, HttpListenerRequest Request)> Served) Serve(int status, string json)
+    {
+        var port = FreePort();
+        var listener = new HttpListener();
+        listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+        listener.Start();
+        var served = Task.Run(async () =>
+        {
+            var ctx = await listener.GetContextAsync();
+            using var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8);
+            var body = await reader.ReadToEndAsync();
+            var bytes = Encoding.UTF8.GetBytes(json);
+            ctx.Response.StatusCode = status;
+            ctx.Response.ContentType = "application/json";
+            await ctx.Response.OutputStream.WriteAsync(bytes);
+            ctx.Response.Close();
+            listener.Close();
+            return (ctx.Request.Url!.AbsolutePath, body, ctx.Request);
+        });
+        return ($"http://127.0.0.1:{port}", served);
+    }
+
+    private static async Task<AiReply> Ask(AiProvider provider, string baseUrl, string? key, int status, string json, MemoryStore store)
+    {
+        store.Value = new AiStored(new AiConfig(true, provider, "m1", baseUrl, key is not null), key is null ? null : "enc:" + key);
+        using var sp = Build(store);
+        return await sp.GetRequiredService<IAiClient>().CompleteAsync(new AiRequest("sistema", "usuario"));
+    }
+
+    // ---- Configuración ----------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task Guardar_cifra_la_clave_y_dejarla_vacia_conserva_la_anterior()
+    {
+        var store = new MemoryStore();
+        using var sp = Build(store);
+
+        Assert.True((await Save(sp, new(true, AiProvider.Anthropic, " claude-x ", null, "  sk-secreta  ", false))).IsSuccess);
+        Assert.Equal("enc:sk-secreta", store.Value.ProtectedKey);
+        Assert.Equal("claude-x", store.Value.Config.Model);
+        Assert.True(store.Value.Config.HasKey);
+
+        Assert.True((await Save(sp, new(true, AiProvider.Anthropic, "claude-x", null, "", false))).IsSuccess);
+        Assert.Equal("enc:sk-secreta", store.Value.ProtectedKey);
+
+        Assert.True((await Save(sp, new(false, AiProvider.Anthropic, "claude-x", null, null, true))).IsSuccess);
+        Assert.Null(store.Value.ProtectedKey);
+        Assert.False(store.Value.Config.HasKey);
+    }
+
+    [Fact]
+    public async Task No_se_puede_activar_un_servicio_en_la_nube_sin_clave_pero_un_servidor_local_si()
+    {
+        var store = new MemoryStore();
+        using var sp = Build(store);
+
+        Assert.True((await Save(sp, new(true, AiProvider.OpenAi, "gpt-x", null, null, false))).IsFailure);
+        Assert.True((await Save(sp, new(true, AiProvider.Compatible, "llama3.2", "http://localhost:11434/v1/", null, false))).IsSuccess);
+        Assert.Equal("http://localhost:11434/v1", store.Value.Config.BaseUrl); // sin la barra final
+        Assert.True(store.Value.Config.IsReady);
+    }
+
+    [Theory]
+    [InlineData("", "http://x")]                 // sin modelo
+    [InlineData("m", "ftp://servidor")]          // esquema no permitido
+    [InlineData("m", "no es una url")]
+    public async Task Rechaza_modelos_vacios_y_direcciones_que_no_son_http(string model, string url)
+    {
+        using var sp = Build(new MemoryStore());
+        Assert.True((await Save(sp, new(false, AiProvider.Compatible, model, url, null, false))).IsFailure);
+    }
+
+    [Theory]
+    [InlineData("con espacio")]
+    public async Task Rechaza_claves_con_espacios(string key)
+    {
+        using var sp = Build(new MemoryStore());
+        Assert.True((await Save(sp, new(true, AiProvider.OpenAi, "m", null, key, false))).IsFailure);
+        Assert.True((await Save(sp, new(true, AiProvider.OpenAi, "m", null, new string('k', 201), false))).IsFailure);
+    }
+
+    [Fact]
+    public async Task Solo_un_administrador_puede_cambiar_los_ajustes_de_ia()
+    {
+        var store = new MemoryStore();
+        using var sp = Build(store, AppRole.Member);
+
+        var result = await Save(sp, new(true, AiProvider.Anthropic, "m", null, "k", false));
+
+        Assert.True(result.IsFailure);
+        Assert.False(store.Value.Config.Enabled);
+    }
+
+    [Fact]
+    public async Task Probar_sin_activar_explica_que_falta_activarla()
+    {
+        using var sp = Build(new MemoryStore());
+        var result = await sp.GetRequiredService<ICommandHandler<TestAiConnectionCommand, string>>().HandleAsync(new());
+        Assert.True(result.IsFailure);
+    }
+
+    // ---- Cliente ----------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task Claude_envia_la_clave_en_cabecera_y_lee_el_texto()
+    {
+        var (url, served) = Serve(200, """{"content":[{"type":"text","text":"OK"}]}""");
+        var reply = await Ask(AiProvider.Anthropic, url, "sk-ant-1", 200, "", new MemoryStore());
+
+        Assert.True(reply.Succeeded, reply.Error);
+        Assert.Equal("OK", reply.Text);
+        var (path, body, request) = await served;
+        Assert.Equal("/v1/messages", path);
+        Assert.Equal("sk-ant-1", request.Headers["x-api-key"]);
+        Assert.Equal("2023-06-01", request.Headers["anthropic-version"]);
+        Assert.Contains("\"system\":\"sistema\"", body);
+    }
+
+    [Fact]
+    public async Task OpenAI_usa_bearer_y_lee_la_primera_opcion()
+    {
+        var (url, served) = Serve(200, """{"choices":[{"message":{"content":"hola"}}]}""");
+        var reply = await Ask(AiProvider.OpenAi, url, "sk-oa", 200, "", new MemoryStore());
+
+        Assert.Equal("hola", reply.Text);
+        var (path, _, request) = await served;
+        Assert.Equal("/chat/completions", path);
+        Assert.Equal("Bearer sk-oa", request.Headers["Authorization"]);
+    }
+
+    [Fact]
+    public async Task Gemini_manda_la_clave_en_cabecera_y_nunca_en_la_url()
+    {
+        var (url, served) = Serve(200, """{"candidates":[{"content":{"parts":[{"text":"vale"}]}}]}""");
+        var reply = await Ask(AiProvider.Gemini, url, "g-key", 200, "", new MemoryStore());
+
+        Assert.Equal("vale", reply.Text);
+        var (path, _, request) = await served;
+        Assert.Equal("/v1beta/models/m1:generateContent", path);
+        Assert.Equal("g-key", request.Headers["x-goog-api-key"]);
+        Assert.DoesNotContain("g-key", request.Url!.ToString());
+    }
+
+    [Fact]
+    public async Task Un_servidor_local_sin_clave_no_envia_autorizacion()
+    {
+        var (url, served) = Serve(200, """{"choices":[{"message":{"content":"ok"}}]}""");
+        var reply = await Ask(AiProvider.Compatible, url, null, 200, "", new MemoryStore());
+
+        Assert.True(reply.Succeeded, reply.Error);
+        Assert.Null((await served).Request.Headers["Authorization"]);
+    }
+
+    [Theory]
+    [InlineData(401, "rechaz")]
+    [InlineData(404, "modelo")]
+    [InlineData(429, "límite")]
+    [InlineData(500, "500")]
+    public async Task Los_errores_se_explican_sin_filtrar_la_clave(int status, string expected)
+    {
+        var (url, _) = Serve(status, """{"error":{"message":"detalle del proveedor"}}""");
+        var reply = await Ask(AiProvider.OpenAi, url, "sk-muy-secreta", status, "", new MemoryStore());
+
+        Assert.False(reply.Succeeded);
+        Assert.Contains(expected, reply.Error);
+        Assert.Contains("detalle del proveedor", reply.Error);
+        Assert.DoesNotContain("sk-muy-secreta", reply.Error);
+    }
+
+    [Fact]
+    public async Task Una_respuesta_sin_texto_o_un_servidor_caido_no_lanzan()
+    {
+        var (url, _) = Serve(200, """{"choices":[]}""");
+        Assert.False((await Ask(AiProvider.OpenAi, url, "k", 200, "", new MemoryStore())).Succeeded);
+
+        var down = await Ask(AiProvider.Compatible, $"http://127.0.0.1:{FreePort()}", null, 200, "", new MemoryStore());
+        Assert.False(down.Succeeded);
+        Assert.False(string.IsNullOrWhiteSpace(down.Error));
+    }
+
+    [Fact]
+    public async Task Desactivada_o_con_la_clave_ilegible_falla_sin_llamar_a_nadie()
+    {
+        var store = new MemoryStore { Value = new AiStored(AiConfig.Off, null) };
+        using var sp = Build(store);
+        Assert.False((await sp.GetRequiredService<IAiClient>().CompleteAsync(new AiRequest("s", "u"))).Succeeded);
+
+        store.Value = new AiStored(new AiConfig(true, AiProvider.OpenAi, "m", "http://127.0.0.1:1", true), "cifrada-con-otras-claves");
+        var reply = await sp.GetRequiredService<IAiClient>().CompleteAsync(new AiRequest("s", "u"));
+        Assert.False(reply.Succeeded);
+        Assert.Contains("clave", reply.Error);
+    }
+}
