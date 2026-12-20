@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Contabot · Tus finanzas del hogar, en tu propio servidor</title>
+<meta name="description" content="Contabot es un gestor de finanzas del hogar autoalojado: cuentas, tarjetas, préstamos, presupuestos y patrimonio neto, con un agente de IA opcional y app nativa para Android. Sin suscripciones.">
+<meta name="theme-color" content="#0D1014">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Contabot · Tus finanzas del hogar, en tu propio servidor">
+<meta property="og:description" content="Sabe qué tienes, qué debes y qué te queda. Autoalojado, sin suscripciones, con agente de IA opcional y app para Android.">
+<meta property="og:image" content="https://wxberroa.github.io/contabot/img/web-dashboard.webp">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+<script>
+    // Antes de pintar: tema guardado y marca "js" (la aparición al desplazarse solo se activa si hay JavaScript).
+    (function () {
+        var d = document.documentElement;
+        d.classList.add("js");
+        try { var t = localStorage.getItem("contabot-site-theme"); if (t === "light" || t === "dark") d.dataset.theme = t; } catch (e) { /* sin almacenamiento (modo privado): se queda el tema por defecto */ }
+    })();
+</script>
+</head>
+<body>
+
+<!-- Iconos (trazo, 24×24) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-gh" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.69 1.25 3.35.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.7 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V4h9l8.6 8.6a2 2 0 0 1 0 .8Z"/><circle cx="7.5" cy="8.5" r="1.2"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="3"/><path d="M10.5 18.5h3"/></symbol>
+    <symbol id="i-card" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19M6.5 15h3"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+    <symbol id="i-loan" viewBox="0 0 24 24"><path d="M3 10 12 4l9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9ZM10 20a2 2 0 0 0 4 0"/></symbol>
+    <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M17 3l3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 0 1-3 3H4"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></symbol>
+    <symbol id="i-coins" viewBox="0 0 24 24"><circle cx="9" cy="9" r="6"/><path d="M15.5 6.2A6 6 0 1 1 8.2 15.5"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3ZM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6l8-3Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 7l3 3M14 9l2 2"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M21.5 20a6.5 6.5 0 0 0-4-6"/></symbol>
+    <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4M4 4v4h4M4 13a8 8 0 0 0 14.5 4M20 20v-4h-4"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+</svg>
+
+<header class="nav">
+    <div class="wrap">
+        <a class="brand" href="#top" aria-label="Contabot">
+            <span class="mark" aria-hidden="true">
+                <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect x="1" y="5.5" width="10.5" height="5" rx="2" fill="#fff"/><rect x="12.7" y="5.5" width="2.3" height="5" rx="1.1" fill="#fff" fill-opacity=".5"/></svg>
+            </span>
+            Contabot
+        </a>
+        <nav class="nav-links" aria-label="Principal">
+            <a href="#ideas" data-en="How it thinks">Cómo piensa</a>
+            <a href="#funciones" data-en="Features">Funciones</a>
+            <a href="#ia" data-en="AI">IA</a>
+            <a href="#android">Android</a>
+            <a href="#privacidad" data-en="Privacy">Privacidad</a>
+            <a href="#instalar" data-en="Install">Instalar</a>
+        </nav>
+        <div class="nav-end">
+            <button class="tool lang" id="lang" type="button" aria-label="Cambiar idioma / Change language">EN</button>
+            <button class="tool" id="theme" type="button" aria-label="Cambiar tema" data-en-label="Toggle theme">
+                <svg class="ico theme-moon" aria-hidden="true" focusable="false"><use href="#i-moon"/></svg>
+                <svg class="ico theme-sun" aria-hidden="true" focusable="false"><use href="#i-sun"/></svg>
+            </button>
+            <a class="btn ghost sm nav-cta" href="https://github.com/wxberroa/contabot" rel="noopener">
+                <svg class="ico" aria-hidden="true" focusable="false"><use href="#i-gh"/></svg> GitHub
+            </a>
+        </div>
+    </div>
+</header>
+
+<main id="top">
+
+<!-- ======================= HERO ======================= -->
+<section class="hero">
+    <div class="wrap">
+        <div class="hero-copy">
+            <a class="badge rise" href="https://github.com/wxberroa/contabot/releases/latest" rel="noopener">
+                <b data-version>v0.0.9</b>
+                <span data-en="Self-hosted · Android app · AI agent">Autoalojado · App Android · Agente de IA</span>
+                <svg class="ico" style="width:14px;height:14px" aria-hidden="true" focusable="false"><use href="#i-arrow"/></svg>
+            </a>
+            <h1 class="rise" style="--d:.05s" data-en="Know what you <em class='hl'>have</em>, what you <em class='hl'>owe</em> and what’s <em class='hl'>left</em>.">Sabe qué <em class="hl">tienes</em>, qué <em class="hl">debes</em> y qué <em class="hl">te queda</em>.</h1>
+            <p class="lead rise" style="--d:.1s" data-en="Contabot is the household finance manager you run yourself: accounts, cards, loans, budgets and net worth — with an optional AI agent that answers using only your numbers. No subscriptions. Your data never leaves your server.">
+                Contabot es el gestor de finanzas del hogar que instalas tú: cuentas, tarjetas, préstamos, presupuestos y patrimonio neto, con un agente de IA opcional que responde solo con tus números. Sin suscripciones. Tus datos no salen de tu servidor.
+            </p>
+            <div class="cta rise" style="--d:.15s">
+                <a class="btn pri" href="#instalar">
+                    <svg class="ico" aria-hidden="true" focusable="false"><use href="#i-down"/></svg>
+                    <span data-en="Install Contabot">Instalar Contabot</span>
+                </a>
+                <a class="btn ghost" href="https://github.com/wxberroa/contabot" rel="noopener">
+                    <svg class="ico" aria-hidden="true" focusable="false"><use href="#i-gh"/></svg>
+                    <span data-en="View on GitHub">Ver en GitHub</span>
+                </a>
+                <div class="cmd">
+                    <span class="p">$</span><code>docker run -d -p 8080:8080 -v contabot:/data ghcr.io/wxberroa/contabot:latest</code>
+                    <button class="copy" type="button" data-copy="docker run -d -p 8080:8080 -v contabot:/data ghcr.io/wxberroa/contabot:latest" aria-label="Copiar" data-en-label="Copy">
+                        <svg class="ico" aria-hidden="true" focusable="false"><use href="#i-copy"/></svg><span data-en="Copy">Copiar</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="stage rise" style="--d:.2s">
+            <div class="shot tall">
+                <img src="img/web-dashboard.webp" width="1500" height="938" alt="Resumen de Contabot: patrimonio neto, lo que tienes, lo que debes, tarjetas y gasto por categoría" data-en-alt="Contabot overview: net worth, what you have, what you owe, cards and spending by category" fetchpriority="high">
+            </div>
+            <div class="float a" aria-hidden="true">
+                <div class="lbl" data-en="Saved this month">Ahorro del mes</div>
+                <div class="big" id="networth" data-target="48588.90" data-prefix="+RD$">+RD$48,588.90</div>
+                <div class="meter"><i class="h" style="flex:42"></i><i class="o" style="flex:58;background:rgba(255,255,255,.22)"></i></div>
+                <div class="legend"><span data-en="42% of your income">42% de tus ingresos</span><span data-en="Average: 28%">Media: 28%</span></div>
+            </div>
+            <div class="float b" aria-hidden="true">
+                <span class="dot"></span>
+                <div><b data-en="Visa · due in 19 days">Visa · vence en 19 días</b><span data-en="Statement on the 15th · pay before Jan 4">Corte el 15 · pagar antes del 4 ene</span></div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ======================= CONFIANZA ======================= -->
+<div class="trust">
+    <div class="wrap">
+        <ul>
+            <li><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-server"/></svg><div><strong data-en="Self-hosted">Autoalojado</strong><span data-en="One container or one install command.">Un contenedor o un comando de instalación.</span></div></li>
+            <li><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-tag"/></svg><div><strong data-en="No subscriptions">Sin suscripciones</strong><span data-en="No cloud account, no tiers, no limits.">Sin cuenta en la nube, sin planes ni límites.</span></div></li>
+            <li><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-lock"/></svg><div><strong data-en="Encrypted backups">Copias cifradas</strong><span data-en="AES-256-GCM with your passphrase.">AES-256-GCM con tu frase de paso.</span></div></li>
+            <li><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-phone"/></svg><div><strong data-en="Native Android app">App nativa para Android</strong><span data-en="Talks only to your server.">Habla solo con tu servidor.</span></div></li>
+        </ul>
+    </div>
+</div>
+
+<!-- ======================= TRES IDEAS ======================= -->
+<section class="sec" id="ideas">
+    <div class="wrap">
+        <div class="sec-h rise">
+            <span class="lbl acc" data-en="How Contabot thinks">Cómo piensa Contabot</span>
+            <h2 data-en="Three ideas that change how you see your money.">Tres ideas que cambian cómo ves tu dinero.</h2>
+            <p class="lead" data-en="Most apps add up everything and call it a balance. Contabot keeps what you have apart from what you owe — and never counts the same euro twice.">La mayoría de las apps lo suma todo y lo llama saldo. Contabot separa lo que tienes de lo que debes, y nunca cuenta dos veces el mismo peso.</p>
+        </div>
+
+        <div class="ideas">
+            <article class="idea rise">
+                <span class="n">01</span>
+                <h3 data-en="Debts are negative balances.">Las deudas son saldos negativos.</h3>
+                <p data-en="A credit card is an account below zero with a limit; a loan has a payment and a term. Net worth is simply assets&nbsp;−&nbsp;debts.">Una tarjeta es una cuenta bajo cero con un límite; un préstamo, una cuota y un plazo. El patrimonio es, simplemente, activos&nbsp;−&nbsp;deudas.</p>
+                <div class="viz">
+                    <div class="kv"><span data-en="You have">Tienes</span><span class="mono pos">+RD$503,383.70</span></div>
+                    <div class="kv"><span data-en="You owe">Debes</span><span class="mono neg">−RD$390,997.64</span></div>
+                    <div class="meter sm" style="margin:6px 0 2px"><i class="h"></i><i class="o"></i></div>
+                    <div class="kv total"><span data-en="Net worth">Patrimonio neto</span><span class="mono">RD$112,386.06</span></div>
+                </div>
+            </article>
+
+            <article class="idea rise" style="--d:.08s">
+                <span class="n">02</span>
+                <h3 data-en="Paying the card is not an expense.">Pagar la tarjeta no es un gasto.</h3>
+                <p data-en="Paying a card or a loan moves money between your own accounts. It is a transfer, so it is never counted twice as spending.">Pagar la tarjeta o el préstamo mueve dinero entre tus propias cuentas. Es una transferencia: nunca se cuenta dos veces como gasto.</p>
+                <div class="viz rows">
+                    <div class="row"><span>Gasolinera Norte</span><span class="amt neg">−RD$2,801.45</span><small>Visa Platinum → Transporte</small><span class="tag" data-en="Expense">Gasto</span></div>
+                    <div class="row xfer"><span data-en="Visa Platinum payment">Pago Visa Platinum</span><span class="amt">RD$17,112.09</span><small>Cuenta nómina → Visa Platinum</small><span class="tag" data-en="Transfer · not spending">Transferencia · no es gasto</span></div>
+                </div>
+            </article>
+
+            <article class="idea rise" style="--d:.16s">
+                <span class="n">03</span>
+                <h3 data-en="The data is yours.">Los datos son tuyos.</h3>
+                <p data-en="One .NET app and PostgreSQL on your own server. The Android app talks to your server and nothing else — there is no backend of ours in between.">Una app .NET y PostgreSQL en tu propio servidor. La app de Android habla con tu servidor y con nadie más: no hay ningún backend nuestro en medio.</p>
+                <div class="viz">
+                    <div class="nodes">
+                        <div class="node"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-phone"/></svg><span data-en="Your phone">Tu móvil</span></div>
+                        <div class="link"></div>
+                        <div class="node me"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-server"/></svg><span data-en="Your server">Tu servidor</span></div>
+                    </div>
+                    <div class="nocloud"><svg class="ico" style="width:14px;height:14px" aria-hidden="true" focusable="false"><use href="#i-shield"/></svg><span data-en="No third-party cloud in the middle">Sin nube de terceros por el medio</span></div>
+                </div>
+            </article>
+        </div>
+    </div>
+</section>
+
+<!-- ======================= FUNCIONES ======================= -->
+<section class="sec alt" id="funciones">
+    <div class="wrap">
+        <div class="sec-h rise">
+            <span class="lbl acc" data-en="Features">Funciones</span>
+            <h2 data-en="Everything a household needs. No spreadsheets.">Todo lo que necesita un hogar. Sin hojas de cálculo.</h2>
+            <p class="lead" data-en="From the first coffee of the month to the last loan instalment — in one calm, dense, number-first interface.">Del primer café del mes a la última cuota del préstamo, en una interfaz serena, densa y con los números como protagonistas.</p>
+        </div>
+
+        <div class="bento">
+            <article class="tile s7 rise">
+                <svg class="ico big" aria-hidden="true" focusable="false"><use href="#i-card"/></svg>
+                <h3 data-en="Credit cards that make sense">Tarjetas de crédito que se entienden</h3>
+                <p data-en="Statement day, grace days and the exact payment deadline. See the amount to pay for the cycle, what you’ve already paid and how much credit you’re using. Only the last 4 digits are ever stored.">Día de corte, días de gracia y fecha límite exacta. Ves lo que toca pagar del ciclo, lo que ya pagaste y cuánto crédito usas. Solo se guardan los últimos 4 dígitos.</p>
+                <div class="pic"><img loading="lazy" src="img/web-card.webp" width="1500" height="938" alt="Detalle de tarjeta con límite, disponible, último corte y fecha límite de pago" data-en-alt="Card detail with limit, available credit, last statement and payment deadline"></div>
+            </article>
+
+            <article class="tile s5 rise" style="--d:.06s">
+                <svg class="ico big" aria-hidden="true" focusable="false"><use href="#i-chart"/></svg>
+                <h3 data-en="Statistics that talk back">Estadísticas que te hablan</h3>
+                <p data-en="Savings rate, trends, categories with sparklines and plain-language readings. Plus a micro-spending section that shows what the little purchases really cost you per year.">Tasa de ahorro, tendencias, categorías con sparklines y lecturas en lenguaje llano. Y los «microgastos»: lo que cuestan de verdad las compras pequeñas al año.</p>
+                <div class="pic fade"><img loading="lazy" src="img/web-stats.webp" width="1500" height="1453" alt="Estadísticas: ingresos y gastos por mes y patrimonio neto" data-en-alt="Statistics: income and expenses per month and net worth"></div>
+            </article>
+
+            <article class="tile s4 rise">
+                <svg class="ico big" aria-hidden="true" focusable="false"><use href="#i-target"/></svg>
+                <h3 data-en="Budgets that warn you">Presupuestos que avisan</h3>
+                <p data-en="A monthly limit per category, with progress and alerts at 80 % and 100 %.">Un límite mensual por categoría, con progreso y avisos al 80 % y al 100 %.</p>
+                <div class="mini">
+                    <div class="bar"><span data-en="Groceries">Alimentación</span><div class="t"><i style="--w:62%"></i></div><b>62%</b></div>
+                    <div class="bar"><span data-en="Leisure">Ocio</span><div class="t"><i class="warn" style="--w:88%"></i></div><b>88%</b></div>
+                    <div class="bar"><span data-en="Transport">Transporte</span><div class="t"><i class="over" style="--w:100%"></i></div><b>112%</b></div>
+                </div>
+            </article>
+
+            <article class="tile s4 rise" style="--d:.06s">
+                <svg class="ico big" aria-hidden="true" focusable="false"><use href="#i-loan"/></svg>
+                <h3 data-en="Loans, with a “what if?”">Préstamos, con un «¿y si…?»</h3>
+                <p data-en="Amortization table and a simulator: what if I pay X extra every month? See months and interest saved.">Tabla de amortización y un simulador: ¿y si pago X de más cada mes? Mira los meses y los intereses que ahorras.</p>
+                <div class="mini">
+                    <div class="sim"><span data-en="Extra / month">Extra / mes</span><div class="knob"></div><strong data-en="fewer months, less interest">menos meses, menos intereses</strong></div>
+                    <div class="example" style="margin-top:10px" data-en="Illustration">Ilustración</div>
+                </div>
+            </article>
+
+            <article class="tile s4 rise" style="--d:.12s">
+                <svg class="ico big" aria-hidden="true" focusable="false"><use href="#i-coins"/></svg>
+                <h3 data-en="Cash-flow forecast">Previsión de caja</h3>
+                <p data-en="Your available money, day by day for up to 180 days, from recurring items, card due dates and loan instalments. It warns you before it dips below zero.">Tu dinero disponible, día a día hasta 180 días, según recurrentes, vencimientos de tarjetas y cuotas. Te avisa antes de que baje de cero.</p>
+                <div class="mini">
+                    <svg class="spark" viewBox="0 0 300 110" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                        <line class="zero" x1="0" y1="78" x2="300" y2="78"/>
+                        <path class="area" d="M0 30 L60 38 L110 34 L160 52 L205 72 L215 78 L215 30 Z" style="display:none"/>
+                        <path class="ln" d="M0 28 C40 30 60 22 90 34 S150 50 190 66 S215 76 226 84"/>
+                        <path class="dip" d="M226 84 C240 92 252 96 262 94 S286 80 300 66"/>
+                    </svg>
+                </div>
+            </article>
+
+            <article class="tile s4 rise">
+                <svg class="ico big" aria-hidden="true" focusable="false"><use href="#i-repeat"/></svg>
+                <h3 data-en="Recurring, even the ones you forgot">Recurrentes, incluso los que olvidaste</h3>
+                <p data-en="Rent, subscriptions, salary. Contabot also detects regular payments you never registered and offers to turn them into recurring items.">Alquiler, suscripciones, nómina. Contabot además detecta pagos regulares que nunca registraste y te propone convertirlos en recurrentes.</p>
+            </article>
+
+            <article class="tile s4 rise" style="--d:.06s">
+                <svg class="ico big" aria-hidden="true" focusable="false"><use href="#i-upload"/></svg>
+                <h3 data-en="Import what you already have">Importa lo que ya tienes</h3>
+                <p data-en="CSV and OFX/QFX bank statements with a preview, category rules and no duplicates if you import twice. Understands the Firefly III export.">Extractos CSV y OFX/QFX con vista previa, reglas de categoría y sin duplicados si importas dos veces. Entiende la exportación de Firefly III.</p>
+                <div class="mini chips"><span class="chip on">CSV</span><span class="chip on">OFX</span><span class="chip on">QFX</span><span class="chip">Firefly III</span></div>
+            </article>
+
+            <article class="tile s4 rise" style="--d:.12s">
+                <svg class="ico big" aria-hidden="true" focusable="false"><use href="#i-coins"/></svg>
+                <h3 data-en="Each currency, written at home">Cada moneda, escrita como en casa</h3>
+                <p data-en="Multi-currency with no forced conversion. Transfers between currencies store both amounts.">Multimoneda sin conversión forzada. Las transferencias entre monedas guardan ambos importes.</p>
+                <div class="mini chips"><span class="chip num">1.234,56 €</span><span class="chip num">RD$1,234.56</span><span class="chip num">US$20.00</span></div>
+            </article>
+
+            <article class="tile s6 rise">
+                <svg class="ico big" aria-hidden="true" focusable="false"><use href="#i-bell"/></svg>
+                <h3 data-en="Alerts where you already are">Avisos donde ya estás</h3>
+                <p data-en="Card due dates (5, 3, 1 days before and the same day), budgets and a weekly summary — by e-mail, Telegram, signed webhooks or straight to your phone.">Vencimientos de tarjeta (5, 3, 1 días antes y el mismo día), presupuestos y un resumen semanal, por correo, Telegram, webhooks firmados o directo a tu móvil.</p>
+                <div class="mini chips"><span class="chip on">E-mail</span><span class="chip on">Telegram</span><span class="chip on">Webhooks</span><span class="chip on">Android</span></div>
+            </article>
+
+            <article class="tile s6 rise" style="--d:.06s">
+                <svg class="ico big" aria-hidden="true" focusable="false"><use href="#i-spark"/></svg>
+                <h3 data-en="Automation-ready API">API lista para automatizar</h3>
+                <p data-en="Tokens with least privilege, idempotent writes and a ready recipe for n8n. Record a purchase from a notification, an e-mail or an iOS Shortcut.">Tokens con el mínimo privilegio, escrituras idempotentes y una receta lista para n8n. Registra una compra desde una notificación, un correo o un Atajo de iOS.</p>
+                <div class="mini"><div class="code" style="padding-right:16px"><span class="p">POST</span> /api/v1/ingest<br><span style="color:var(--t3)">{"amount":4.5,"merchant":"Café Sol","cardLast4":"4321"}</span></div></div>
+            </article>
+        </div>
+    </div>
+</section>
+
+<!-- ======================= IA ======================= -->
+<section class="sec" id="ia">
+    <div class="wrap ai">
+        <div class="rise">
+            <span class="lbl acc" data-en="AI agent · optional">Agente de IA · opcional</span>
+            <h2 style="margin:16px 0 20px" data-en="An agent that answers with your numbers, not its own.">Un agente que responde con tus números, no con los suyos.</h2>
+            <p class="lead" data-en="Ask in plain language. The model works with read-only tools: every figure comes from a real query to your data, never from its memory.">Pregunta con tus palabras. El modelo trabaja con herramientas de solo lectura: cada cifra sale de una consulta real a tus datos, nunca de su memoria.</p>
+            <ul class="ticks">
+                <li><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-spark"/></svg><span><b data-en="Chat with your data.">Chat con tus datos.</b> <span data-en="Totals over any range, searches, balances, budgets and charts drawn by Contabot itself.">Totales de cualquier periodo, búsquedas, saldos, presupuestos y gráficos dibujados por Contabot.</span></span></li>
+                <li><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-file"/></svg><span><b data-en="Reconciles card statements.">Concilia estados de cuenta.</b> <span data-en="Attach the PDF — even a password-protected one — and it flags what’s missing. Nothing is saved until you press Register.">Adjunta el PDF, incluso con contraseña, y marca lo que falta. No se guarda nada hasta que pulsas Registrar.</span></span></li>
+                <li><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-tag"/></svg><span><b data-en="Categorizes with AI.">Categoriza con IA.</b> <span data-en="Groups by merchant and suggests a category; you accept or dismiss each one. Only merchant names are sent.">Agrupa por comercio y sugiere categoría; aceptas o descartas cada una. Solo se envían nombres de comercio.</span></span></li>
+                <li><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-key"/></svg><span><b data-en="You choose the model.">Tú eliges el modelo.</b> <span data-en="Claude, OpenAI, Gemini or a local server (Ollama, LM Studio) so nothing leaves your network.">Claude, OpenAI, Gemini o un servidor local (Ollama, LM Studio) para que nada salga de tu red.</span></span></li>
+            </ul>
+            <div class="ai-note"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-shield"/></svg><span data-en="Off by default. Your API key is stored encrypted and calls are made from the server — never from the browser or the phone. Account numbers are never sent.">Desactivada por defecto. Tu clave de API se guarda cifrada y las llamadas salen del servidor, nunca del navegador ni del móvil. Los números de cuenta nunca se envían.</span></div>
+        </div>
+
+        <figure class="chat rise" style="--d:.1s" aria-label="Ejemplo ilustrativo de una conversación y una conciliación" data-en-label="Illustrative example of a conversation and a reconciliation">
+            <div>
+                <div class="lbl" style="margin-bottom:10px" data-en="Question">Pregunta</div>
+                <div class="chat-q" data-en="How much did I spend on subscriptions this month?">¿Cuánto gasté en suscripciones este mes?</div>
+            </div>
+            <div class="stmt">
+                <span data-en="In December <span class='num'>Subscriptions</span> add up to <span class='num'>RD$1,130.00</span>, about <span class='num'>2 %</span> of your <span class='num'>RD$68,011.10</span> spending.">En diciembre <span class="num">Suscripciones</span> suma <span class="num">RD$1,130.00</span>, cerca del <span class="num">2 %</span> de tus <span class="num">RD$68,011.10</span> de gasto.</span>
+                <div class="stamp"><i></i><span data-en="Today’s data · illustrative example">Datos de hoy · ejemplo ilustrativo</span></div>
+            </div>
+            <div class="recon">
+                <div class="recon-h"><b data-en="Visa statement · 3 lines">Estado de cuenta Visa · 3 líneas</b><span data-en="2 match · 1 missing">2 coinciden · 1 falta</span></div>
+                <div class="rl"><span class="cb dim"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span><span>Nube 200 GB</span><span class="amt mono">−RD$150.00</span><span class="st ok" data-en="Matches">Coincide</span></div>
+                <div class="rl"><span class="cb dim"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span><span>Streaming Max</span><span class="amt mono">−RD$650.00</span><span class="st ok" data-en="Matches">Coincide</span></div>
+                <div class="rl"><span class="cb on"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span><span>Sushi Kyoto</span><span class="amt mono">−RD$2,972.46</span><span class="st miss" data-en="Missing">Falta</span></div>
+                <div class="recon-f"><span data-en="Nothing is saved until you confirm">No se guarda nada hasta que confirmes</span><span class="fake-btn" data-en="Register 1">Registrar 1</span></div>
+            </div>
+        </figure>
+    </div>
+</section>
+
+<!-- ======================= ANDROID ======================= -->
+<section class="sec alt" id="android">
+    <div class="wrap android">
+        <div class="rise">
+            <span class="lbl acc">Android</span>
+            <h2 style="margin:16px 0 20px" data-en="Native. Fast. Yours.">Nativa. Rápida. Tuya.</h2>
+            <p class="lead" data-en="Built with Jetpack Compose — no WebView. Same colours and typography as the web, in dark and light. It connects to your server, like Home Assistant: there is no fixed backend.">Hecha con Jetpack Compose, sin WebView. Mismos colores y tipografía que la web, en oscuro y claro. Se conecta a tu servidor, como Home Assistant: no hay backend fijo.</p>
+            <div class="facts">
+                <div class="fact"><b data-en="It reads your payments">Lee tus pagos</b><span data-en="Understands Google Wallet notices — amount, merchant, last 4 digits — and records them. If unsure, it never guesses.">Entiende los avisos de Google Wallet (importe, comercio, últimos 4 dígitos) y los registra. Si duda, no adivina.</span></div>
+                <div class="fact"><b data-en="Offline-safe">Segura sin conexión</b><span data-en="Payments wait in a persistent queue and are re-sent without ever duplicating.">Los pagos esperan en una cola persistente y se reenvían sin duplicarse nunca.</span></div>
+                <div class="fact"><b data-en="Real-time alerts, no Google">Alertas al instante, sin Google</b><span data-en="A live connection to your server pushes due dates and budgets, with a Snooze button.">Una conexión directa con tu servidor trae vencimientos y presupuestos, con botón de posponer.</span></div>
+                <div class="fact"><b data-en="Pair in 10 seconds">Vincula en 10 segundos</b><span data-en="Scan a QR from your profile. You tick the permissions; the token is kept in the Android Keystore.">Escanea un QR desde tu perfil. Tú marcas los permisos; el token vive en el Keystore de Android.</span></div>
+            </div>
+            <div class="cta" style="margin-top:36px">
+                <a class="btn pri" href="https://github.com/wxberroa/contabot/releases/latest" rel="noopener"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-down"/></svg><span data-en="Download the APK">Descargar el APK</span></a>
+            </div>
+        </div>
+        <div class="phones rise" style="--d:.1s">
+            <div class="phone"><img loading="lazy" src="img/app-home.webp" width="540" height="1200" alt="Resumen en la app" data-en-alt="Home screen of the app"></div>
+            <div class="phone"><img loading="lazy" src="img/app-stats.webp" width="540" height="1200" alt="Estadísticas en la app" data-en-alt="Statistics screen of the app"></div>
+            <div class="phone"><img loading="lazy" src="img/app-light.webp" width="540" height="1200" alt="Tema claro de la app" data-en-alt="Light theme of the app"></div>
+        </div>
+    </div>
+</section>
+
+<!-- ======================= PRIVACIDAD ======================= -->
+<section class="sec" id="privacidad">
+    <div class="wrap">
+        <div class="sec-h rise">
+            <span class="lbl acc" data-en="Privacy and security">Privacidad y seguridad</span>
+            <h2 data-en="Built for data that shouldn’t leave home.">Pensado para datos que no deberían salir de casa.</h2>
+        </div>
+        <div class="sec-grid rise">
+            <div><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-users"/></svg><h3 data-en="Roles enforced on the server">Roles aplicados en el servidor</h3><p data-en="Administrator, Member and Read-only. Every command is checked — not just hidden buttons.">Administrador, Miembro y Solo lectura. Cada comando se comprueba, no solo se esconden botones.</p></div>
+            <div><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-key"/></svg><h3 data-en="Least-privilege API tokens">Tokens de API con mínimo privilegio</h3><p data-en="Only the scopes you tick, shown once, stored as a hash, expiring by default, revocable instantly.">Solo los permisos que marcas, se muestran una vez, se guardan como hash, caducan y se revocan al instante.</p></div>
+            <div><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-lock"/></svg><h3 data-en="Encrypted full backup">Copia completa cifrada</h3><p data-en="One .ctbk file with everything, AES-256-GCM with a key derived from your passphrase. Restore is all-or-nothing.">Un solo archivo .ctbk con todo, en AES-256-GCM con clave derivada de tu frase. La restauración es todo o nada.</p></div>
+            <div><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-shield"/></svg><h3 data-en="Secure by default">Seguro de serie</h3><p data-en="Every page requires a session, registration closes after the first administrator and sign-in locks after 5 failures.">Todas las páginas exigen sesión, el registro se cierra tras el primer administrador y el acceso se bloquea tras 5 fallos.</p></div>
+            <div><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-card"/></svg><h3 data-en="Never your full card number">Nunca el número completo</h3><p data-en="Only the last 4 digits of a card are stored, and account numbers are never sent to an AI provider.">Solo se guardan los últimos 4 dígitos de la tarjeta y los números de cuenta nunca se envían a un proveedor de IA.</p></div>
+            <div><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg><h3 data-en="Update notices, nothing else">Avisos de versión, nada más</h3><p data-en="It only asks GitHub whether a newer version exists. Nothing about your install is sent, nothing is installed on its own, and you can turn it off.">Solo pregunta a GitHub si hay una versión nueva. No envía nada de tu instalación, no instala nada solo y se puede desactivar.</p></div>
+        </div>
+    </div>
+</section>
+
+<!-- ======================= INSTALAR ======================= -->
+<section class="sec alt" id="instalar">
+    <div class="wrap">
+        <div class="sec-h rise">
+            <span class="lbl acc" data-en="Install">Instalar</span>
+            <h2 data-en="Running in five minutes.">En marcha en cinco minutos.</h2>
+            <p class="lead" data-en="Pick the way that fits your server. Every release ships an installer, a Docker image for amd64 and arm64, and a signed APK.">Elige la vía que encaje con tu servidor. Cada versión incluye instalador, imagen Docker para amd64 y arm64, y un APK firmado.</p>
+        </div>
+        <div class="install">
+            <article class="card rise">
+                <header><h3>Docker</h3><span class="pill" data-en="Fastest">La más rápida</span></header>
+                <p data-en="A single container with its own data volume. Open http://localhost:8080 and create the first administrator.">Un solo contenedor con su volumen de datos. Abre http://localhost:8080 y crea el primer administrador.</p>
+                <div class="code"><span class="p">$</span> docker run -d -p 8080:8080 \<br>&nbsp;&nbsp;-v contabot:/data \<br>&nbsp;&nbsp;ghcr.io/wxberroa/contabot:latest
+                    <button class="copy" type="button" data-copy="docker run -d -p 8080:8080 -v contabot:/data ghcr.io/wxberroa/contabot:latest" aria-label="Copiar" data-en-label="Copy"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-copy"/></svg></button></div>
+            </article>
+            <article class="card rise" style="--d:.06s">
+                <header><h3>Debian · Ubuntu</h3><span class="pill" data-en="One command">Un comando</span></header>
+                <p data-en="Installs the latest release. Run it again (or contabot-update) to update; it backs up the database first.">Instala la última versión. Vuelve a ejecutarlo (o contabot-update) para actualizar; antes hace copia de la base de datos.</p>
+                <div class="code"><span class="p">$</span> bash -c "$(curl -fsSL https://github.com/wxberroa/contabot/releases/latest/download/install.sh)"
+                    <button class="copy" type="button" data-copy='bash -c "$(curl -fsSL https://github.com/wxberroa/contabot/releases/latest/download/install.sh)"' aria-label="Copiar" data-en-label="Copy"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-copy"/></svg></button></div>
+            </article>
+            <article class="card rise" style="--d:.12s">
+                <header><h3>Proxmox VE</h3><span class="pill">LXC</span></header>
+                <p data-en="From the host, creates an LXC container with Contabot already installed. CTID, CORES, RAM and DISK are optional.">Desde el host, crea un contenedor LXC con Contabot ya instalado. CTID, CORES, RAM y DISK son opcionales.</p>
+                <div class="code"><span class="p">$</span> bash -c "$(curl -fsSL https://github.com/wxberroa/contabot/releases/latest/download/proxmox-lxc.sh)"
+                    <button class="copy" type="button" data-copy='bash -c "$(curl -fsSL https://github.com/wxberroa/contabot/releases/latest/download/proxmox-lxc.sh)"' aria-label="Copiar" data-en-label="Copy"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-copy"/></svg></button></div>
+            </article>
+        </div>
+        <ol class="steps rise">
+            <li><span><b data-en="Open it and create your account">Ábrelo y crea tu cuenta</b><span data-en="The first user is the administrator; registration then closes.">El primer usuario es el administrador; después se cierra el registro.</span></span></li>
+            <li><span><b data-en="Pick a currency, add accounts">Elige moneda y añade cuentas</b><span data-en="A short guided welcome gets your first accounts in.">Una breve bienvenida guiada te ayuda con las primeras cuentas.</span></span></li>
+            <li><span><b data-en="Pair your phone">Vincula tu móvil</b><span data-en="My profile → Mobile app → Generate pairing code, and scan the QR.">Mi perfil → App móvil → Generar código, y escanea el QR.</span></span></li>
+        </ol>
+    </div>
+</section>
+
+<!-- ======================= CIERRE ======================= -->
+<section class="sec">
+    <div class="wrap">
+        <div class="final rise">
+            <h2 data-en="Your money, clear. On your terms.">Tu dinero, claro. En tus términos.</h2>
+            <p data-en="Contabot is open on GitHub. Try it, read the code, report what’s missing — and if it helps you, leave a star.">Contabot está abierto en GitHub. Pruébalo, lee el código, cuéntanos qué falta y, si te sirve, deja una estrella.</p>
+            <div class="cta">
+                <a class="btn pri" href="#instalar"><span data-en="Install it now">Instalarlo ahora</span><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-arrow"/></svg></a>
+                <a class="btn ghost" href="https://github.com/wxberroa/contabot" rel="noopener"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-gh"/></svg><span data-en="Star on GitHub">Estrella en GitHub</span></a>
+            </div>
+        </div>
+    </div>
+</section>
+
+</main>
+
+<footer class="foot">
+    <div class="wrap">
+        <div>
+            <a class="brand" href="#top"><span class="mark" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect x="1" y="5.5" width="10.5" height="5" rx="2" fill="#fff"/><rect x="12.7" y="5.5" width="2.3" height="5" rx="1.1" fill="#fff" fill-opacity=".5"/></svg></span>Contabot</a>
+            <p data-en="Self-hosted household finances. Debts are negative, paying a card is a transfer, and the data is yours.">Finanzas del hogar autoalojadas. Las deudas son negativas, pagar la tarjeta es una transferencia y los datos son tuyos.</p>
+        </div>
+        <div>
+            <h4 data-en="Project">Proyecto</h4>
+            <ul>
+                <li><a href="https://github.com/wxberroa/contabot" rel="noopener">GitHub</a></li>
+                <li><a href="https://github.com/wxberroa/contabot/releases" rel="noopener" data-en="Releases">Versiones</a></li>
+                <li><a href="https://github.com/wxberroa/contabot/issues" rel="noopener" data-en="Report an issue">Reportar un problema</a></li>
+            </ul>
+        </div>
+        <div>
+            <h4 data-en="Learn more">Aprende más</h4>
+            <ul>
+                <li><a href="https://github.com/wxberroa/contabot#readme" rel="noopener" data-en="Documentation">Documentación</a></li>
+                <li><a href="https://github.com/wxberroa/contabot#api-and-automation" rel="noopener">API</a></li>
+                <li><a href="https://github.com/wxberroa/contabot/blob/main/CREDITS.md" rel="noopener" data-en="Credits">Créditos</a></li>
+            </ul>
+        </div>
+        <div>
+            <h4 data-en="On this page">En esta página</h4>
+            <ul>
+                <li><a href="#funciones" data-en="Features">Funciones</a></li>
+                <li><a href="#ia" data-en="AI agent">Agente de IA</a></li>
+                <li><a href="#instalar" data-en="Install">Instalar</a></li>
+            </ul>
+        </div>
+        <div class="legal">
+            <span data-en="Inspired by the data model of Firefly III. Inter typeface by Rasmus Andersson (SIL OFL 1.1).">Inspirado en el modelo de datos de Firefly III. Tipografía Inter de Rasmus Andersson (SIL OFL 1.1).</span>
+            <span data-en="This page uses no cookies, trackers or external resources.">Esta página no usa cookies, rastreadores ni recursos externos.</span>
+        </div>
+    </div>
+</footer>
+
+<script src="main.js"></script>
+</body>
+</html>

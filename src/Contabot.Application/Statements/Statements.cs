@@ -86,7 +86,7 @@ internal sealed class StatementStore(IPdfTextReader reader, TimeProvider clock) 
         Sweep();
         var name = Clean(fileName);
         if (pdf.Length == 0) return new(Guid.Empty, name, StatementState.Failed, 0, "El archivo está vacío.");
-        if (pdf.Length > MaxBytes) return new(Guid.Empty, name, StatementState.Failed, 0, "El archivo pesa más de 15 MB.");
+        if (pdf.Length > MaxBytes) return new(Guid.Empty, name, StatementState.Failed, 0, "El archivo pesa más de 8 MB.");
         if (_docs.Count >= MaxDocuments) return new(Guid.Empty, name, StatementState.Failed, 0, "Hay demasiados estados abiertos: espera unos minutos.");
 
         var doc = new Doc(Guid.NewGuid(), name, clock.GetUtcNow() + Lifetime) { Pdf = pdf };
@@ -117,7 +117,7 @@ internal sealed class StatementStore(IPdfTextReader reader, TimeProvider clock) 
 
     public void Remove(Guid id) => _docs.TryRemove(id, out _);
 
-    private void Apply(Doc doc, PdfReadResult read)
+    private static void Apply(Doc doc, PdfReadResult read)
     {
         switch (read.State)
         {
@@ -163,6 +163,7 @@ internal sealed class StatementStore(IPdfTextReader reader, TimeProvider clock) 
     private static string Clean(string? name)
     {
         var n = Path.GetFileName((name ?? "estado.pdf").Replace('\\', '/')).Trim();
-        return n.Length == 0 ? "estado.pdf" : n.Length > 80 ? n[..80] : n;
+        if (n.Length == 0) return "estado.pdf";
+        return n.Length > 80 ? n[..80] : n;
     }
 }

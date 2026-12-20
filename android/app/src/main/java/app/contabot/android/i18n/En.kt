@@ -126,7 +126,7 @@ internal object En {
         "La contraseña solo abre el archivo en tu servidor: no se guarda ni se envía a la IA." to "The password only opens the file on your server: it is not stored or sent to the AI.",
         "Se enviará a la IA de tu servidor el texto del estado, con los números de tarjeta y de cuenta ocultos." to "The statement text will be sent to your server's AI, with card and account numbers hidden.",
         "Leyendo el PDF…" to "Reading the PDF…",
-        "El archivo pesa más de 15 MB." to "The file is larger than 15 MB.",
+        "El archivo pesa más de 8 MB." to "The file is larger than 8 MB.",
         "No se pudo leer el archivo." to "The file could not be read.",
         "No se pudo leer el PDF." to "The PDF could not be read.",
         "Último corte" to "Last statement",

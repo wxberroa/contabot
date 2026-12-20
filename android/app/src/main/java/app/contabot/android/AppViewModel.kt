@@ -439,7 +439,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { read() }
             if (bytes == null) { attachError = "No se pudo leer el archivo."; attachBusy = false; return@launch }
-            if (bytes.size > 15 * 1024 * 1024) { attachError = "El archivo pesa más de 15 MB."; attachBusy = false; return@launch }
+            if (bytes.size > 8_000_000) { attachError = "El archivo pesa más de 8 MB."; attachBusy = false; return@launch }
             attachment?.let { old -> io { api.dropStatement(old.id) } }
             val r = io { api.uploadStatement(name, bytes) }
             handle(r)
