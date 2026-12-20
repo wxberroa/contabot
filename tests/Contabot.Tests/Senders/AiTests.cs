@@ -416,8 +416,9 @@ public class AiTests
                 && (f.Search is null || t.Description.Contains(f.Search, StringComparison.OrdinalIgnoreCase)) && f.Skip == 0).ToList());
         public Task<IReadOnlyList<AccountDto>> GetOwnAccountsAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<AccountDto>>(Accounts);
         public Task<IReadOnlyList<CategoryDto>> GetCategoriesAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<CategoryDto>>(Categories);
-        public Task<IReadOnlyList<CardStatementDto>> GetCardStatementsAsync(DateOnly today, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<DashboardSummary> GetDashboardAsync(DateOnly month, string? currency = null, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<CardStatementDto>> GetCardStatementsAsync(DateOnly today, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<CardStatementDto>>([]);
+        public Task<DashboardSummary> GetDashboardAsync(DateOnly month, string? currency = null, CancellationToken ct = default) =>
+            Task.FromResult(new DashboardSummary("DOP", 0, 0, 0, 0, 0, [], [], ["DOP"]));
     }
 
     private static TransactionDto Tx(string date, decimal amount, string payee, string category, string description = "compra", Contabot.Domain.Transactions.TransactionType type = Contabot.Domain.Transactions.TransactionType.Expense, string currency = "DOP") =>
@@ -794,5 +795,125 @@ public class AiTests
         await sp.GetRequiredService<IAiClient>().CompleteAsync(new AiRequest("s", "u", Model: "elegido"));
 
         Assert.Contains("\"model\":\"elegido\"", (await served).Body);
+    }
+
+    // ---- Más cobertura: nombres, errores del proveedor, agrupaciones y resumen completo ----------------------
+
+    [Fact]
+    public void Cada_proveedor_tiene_nombre_modelo_y_direccion_por_defecto()
+    {
+        foreach (var p in Enum.GetValues<AiProvider>())
+        {
+            Assert.False(string.IsNullOrWhiteSpace(AiProviders.Name(p)));
+            Assert.False(string.IsNullOrWhiteSpace(AiProviders.DefaultModel(p)));
+            Assert.StartsWith("http", AiProviders.DefaultBaseUrl(p));
+        }
+        Assert.True(AiProviders.NeedsKey(AiProvider.OpenAi));
+        Assert.False(AiProviders.NeedsKey(AiProvider.Compatible));
+    }
+
+    [Fact]
+    public async Task Un_servidor_compatible_sin_direccion_no_se_guarda_y_la_prueba_de_conexion_devuelve_la_respuesta()
+    {
+        var store = new MemoryStore();
+        using var sp = Build(store);
+        var noUrl = await Save(sp, new SaveAiConfigCommand(true, AiProvider.Compatible, "llama3.2", null, null, false));
+        Assert.True(noUrl.IsFailure);
+
+        var test = sp.GetRequiredService<ICommandHandler<TestAiConnectionCommand, string>>();
+        Assert.True((await test.HandleAsync(new TestAiConnectionCommand())).IsFailure);          // sin activar
+
+        var (url, _) = Serve(200, """{"choices":[{"message":{"content":" OK "}}]}""");
+        store.Value = new AiStored(new AiConfig(true, AiProvider.Compatible, "m", url, false), null);
+        Assert.Equal("OK", (await test.HandleAsync(new TestAiConnectionCommand())).Value);
+
+        var (bad, _) = Serve(500, """{"error":"se cayó"}""");
+        store.Value = new AiStored(new AiConfig(true, AiProvider.Compatible, "m", bad, false), null);
+        var failed = await test.HandleAsync(new TestAiConnectionCommand());
+        Assert.True(failed.IsFailure);
+        Assert.Contains("se cayó", failed.Error!.Message);
+    }
+
+    [Theory]
+    [InlineData("""{"error":"texto plano"}""", "texto plano")]
+    [InlineData("""{"error":{"message":"objeto"}}""", "objeto")]
+    [InlineData("no es json", "500")]
+    public async Task El_motivo_del_error_del_proveedor_se_lee_en_cualquiera_de_sus_formas(string body, string expected)
+    {
+        var (url, _) = Serve(500, body);
+        var reply = await Ask(AiProvider.Compatible, url, null, 500, body, new MemoryStore());
+        Assert.False(reply.Succeeded);
+        Assert.Contains(expected, reply.Error);
+    }
+
+    [Fact]
+    public async Task Una_respuesta_que_no_es_json_o_un_servidor_caido_dan_un_mensaje_claro_en_los_tres_usos()
+    {
+        foreach (var good in new[] { true, false })
+        {
+            var store = new MemoryStore();
+            string url;
+            if (good) (url, _) = ServeSequence((200, "esto no es json"), (200, "esto no es json"), (200, "esto no es json"));
+            else url = $"http://127.0.0.1:{FreePort()}";
+            store.Value = new AiStored(new AiConfig(true, AiProvider.Compatible, "m", url, false), null);
+            using var sp = Build(store);
+            var client = sp.GetRequiredService<IAiClient>();
+
+            var replies = new[]
+            {
+                (await client.CompleteAsync(new AiRequest("s", "u"))).Error,
+                (await client.CompleteWithToolsAsync(new AiRequest("s", "u"), OneTool, (_, _) => Task.FromResult("x"))).Error,
+                (await client.ListModelsAsync()).Error,
+            };
+            Assert.All(replies, e => Assert.False(string.IsNullOrWhiteSpace(e)));
+            if (good) Assert.All(replies, e => Assert.Contains("formato", e));
+        }
+    }
+
+    [Fact]
+    public async Task La_herramienta_gastos_agrupa_por_dia_mes_y_comercio_y_distingue_ingresos()
+    {
+        foreach (var (group, expected) in new[] { ("dia", "2026-12-14"), ("mes", "2026-12"), ("comercio", "Súper"), ("categoria", "Comida") })
+            Assert.Contains(expected, await Run(Sample, "gastos", $$"""{"desde":"2026-12-01","hasta":"2026-12-31","agrupar_por":"{{group}}"}"""));
+
+        Assert.Contains("- Cuenta DOP: 50000", await Run(Sample, "gastos", """{"desde":"2026-12-01","hasta":"2026-12-31","agrupar_por":"comercio","tipo":"ingreso"}"""));
+        Assert.Contains("agrupar_por no válido", await Run(Sample, "gastos", """{"desde":"2026-12-01","hasta":"2026-12-31","agrupar_por":"sol"}"""));
+    }
+
+    [Fact]
+    public async Task La_busqueda_filtra_por_tipo_y_el_resumen_del_hogar_es_una_herramienta()
+    {
+        Assert.Contains("Empresa", await Run(Sample, "buscar_movimientos", """{"tipo":"ingreso"}"""));
+        Assert.DoesNotContain("Súper", await Run(Sample, "buscar_movimientos", """{"tipo":"ingreso"}"""));
+        await Run(Sample, "buscar_movimientos", """{"tipo":"transferencia"}""");
+        await Run(Sample, "buscar_movimientos", """{"tipo":"cualquiera"}""");
+
+        var tools = new ChatTools(Sample, _ => Task.FromResult(Data()), new DateOnly(2026, 12, 19));
+        var home = await tools.RunAsync(new AiToolCall("1", "resumen_hogar", "{}"), default);
+        Assert.Contains("CUENTAS", home);
+        Assert.Contains("no existe la herramienta", await Run(Sample, "no_existe", "{}"));
+    }
+
+    [Fact]
+    public void El_resumen_completo_incluye_tarjetas_presupuestos_metas_y_pagos_proximos_sin_numeros_de_cuenta()
+    {
+        var d = Data() with
+        {
+            Cards = [new CardStatementDto(AccountId.New(), "Visa", "DOP", new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 20), 5000m, 1000m, 4000m, true)],
+            Budgets = [new BudgetOverview("DOP", new DateOnly(2026, 12, 1), [new BudgetLine(null, Contabot.Domain.Categories.CategoryId.New(), "Comida", null, 1000m, 1500m)], [])],
+            Goals = [new GoalDto(Contabot.Domain.Goals.GoalId.New(), "Viaje", "DOP", 10000m, 2500m, new DateOnly(2027, 6, 1), null, null, 6, 1250m)],
+            Upcoming = new UpcomingOverview(new DateOnly(2026, 12, 19), new DateOnly(2027, 1, 18),
+                [new UpcomingPayment(new DateOnly(2026, 12, 25), "Alquiler", 20000m, "DOP", UpcomingKind.Recurring, "Banco", true)], []),
+        };
+
+        var text = ChatSnapshot.Render(d);
+
+        Assert.Contains("TARJETAS", text);
+        Assert.Contains("VENCIDO", text);
+        Assert.Contains("EXCEDIDO", text);
+        Assert.Contains("METAS DE AHORRO", text);
+        Assert.Contains("necesita 1250 al mes", text);
+        Assert.Contains("PRÓXIMOS PAGOS", text);
+        Assert.DoesNotContain("0123456789", text);
     }
 }
