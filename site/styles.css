@@ -187,7 +187,6 @@ em.hl { font-style: normal; color: var(--acc); }
     position: absolute; z-index: 2; border-radius: var(--r-m); background: var(--hero); color: #fff; padding: 18px 20px; width: 300px;
     box-shadow: var(--halo), inset 0 0 0 1px rgba(255, 255, 255, .16);
 }
-.float.a { --t1: #fff; --t2: rgba(255, 255, 255, .78); --t3: rgba(255, 255, 255, .64); --acc: #7FF3DF; --neg: #FFC2C2; }
 .float .lbl { color: var(--t3); }
 .float .big { font-size: 32px; font-weight: 650; letter-spacing: -.03em; margin: 6px 0 14px; font-variant-numeric: tabular-nums; }
 .meter { display: flex; gap: 4px; height: 6px; }
@@ -196,7 +195,10 @@ em.hl { font-style: normal; color: var(--acc); }
 .meter .o { background: var(--neg); flex: 44; opacity: .85; }
 .meter.sm { height: 5px; }
 .float .legend { display: flex; justify-content: space-between; margin-top: 10px; font-size: 12px; color: var(--t2); font-variant-numeric: tabular-nums; }
-.float.a { left: -28px; bottom: 18%; animation: bob 7s ease-in-out infinite; }
+.float.a {
+    left: -28px; bottom: 18%; animation: bob 7s ease-in-out infinite;
+    --t1: #fff; --t2: rgba(255, 255, 255, .78); --t3: rgba(255, 255, 255, .64); --acc: #7FF3DF; --neg: #FFC2C2;
+}
 .float.b {
     right: -20px; top: 44%; width: auto; padding: 12px 16px; background: var(--bg1); color: var(--t1); box-shadow: var(--halo), inset 0 0 0 1px var(--line2);
     display: flex; align-items: center; gap: 12px; font-size: 13px; animation: bob 8s ease-in-out -3s infinite;
