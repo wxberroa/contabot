@@ -52,6 +52,7 @@ fun HomeScreen(vm: AppViewModel, attention: Boolean, onSettings: () -> Unit, onC
                     if (attention) Box(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp)) { Dot(c.neg, 9.dp) }
                 }
             }
+            if (vm.showAiNotice) AiNotice(vm, onSettings)
             when {
                 s.denied -> Empty("Sin permiso para el resumen", "Vincula la app otra vez y marca «Leer el resumen» entre los permisos.", Modifier.padding(horizontal = 20.dp))
                 s.data == null && s.loading -> Box(Modifier.padding(horizontal = 20.dp)) { Skeleton() }
@@ -203,6 +204,24 @@ private fun PlanningSections(vm: AppViewModel, currency: String) {
                     Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(c.bg2)) {
                         Box(Modifier.fillMaxWidth((b.percent / 100.0).toFloat().coerceIn(0f, 1f)).height(4.dp).clip(RoundedCornerShape(2.dp)).background(tone))
                     }
+                }
+            }
+        }
+    }
+}
+
+/** Avisa, una vez, de que esta app no puede usar la IA (el permiso es nuevo) y de cómo conseguirlo. */
+@Composable
+private fun AiNotice(vm: AppViewModel, onSettings: () -> Unit) {
+    val c = CTheme.c
+    Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp)) {
+        Card(Modifier.fillMaxWidth(), padding = 14.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                T("Esta app aún no puede usar la IA", Type.bodyStrong, c.t1)
+                T("Se vinculó antes de que existiera el permiso «Preguntar a la IA». Para preguntar y categorizar con ayuda de la IA, genera un código nuevo en la web (Mi perfil → App móvil) y vincula la app otra vez.", Type.meta, c.t2)
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    TextAction("Ver permisos", onSettings)
+                    TextAction("Entendido", { vm.dismissAiNotice() }, color = c.t3)
                 }
             }
         }

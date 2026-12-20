@@ -311,6 +311,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     val canChat get() = can(Scope.AiChat)
 
+    var aiNoticeDismissed by mutableStateOf(store.aiNoticeDismissed); private set
+    /** Una app vinculada antes de la IA no tiene el permiso y, sin este aviso, nunca sabría que existe: se explica una vez. */
+    val showAiNotice get() = token != null && !canChat && can(Scope.TransactionsRead) && !aiNoticeDismissed
+    fun dismissAiNotice() { store.aiNoticeDismissed = true; aiNoticeDismissed = true }
+
     fun selectChatModel(model: String) { chatModel = model.takeIf { it != chatModels?.default } }
 
     fun loadChatModels() {

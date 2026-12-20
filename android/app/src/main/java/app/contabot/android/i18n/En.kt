@@ -328,6 +328,10 @@ internal object En {
         "Crear regla para los próximos" to "Create a rule for future ones",
         "Categorizado" to "Categorized",
         "Categorizar con IA" to "Categorize with AI",
+        "Esta app aún no puede usar la IA" to "This app can't use the AI yet",
+        "Se vinculó antes de que existiera el permiso «Preguntar a la IA». Para preguntar y categorizar con ayuda de la IA, genera un código nuevo en la web (Mi perfil → App móvil) y vincula la app otra vez." to "It was linked before the “Ask the AI” permission existed. To ask questions and categorize with AI help, generate a new code on the web (My profile → Mobile app) and link the app again.",
+        "Ver permisos" to "See permissions",
+        "Entendido" to "Got it",
         "Aceptar" to "OK",
         "Cancelar" to "Cancel",
     )
