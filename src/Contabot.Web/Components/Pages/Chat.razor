@@ -191,7 +191,7 @@ else
 
         // Lo que ya se contestó con éxito es el contexto; los fallos no cuentan.
         var history = _entries.Where(e => e.Answer is not null && !e.Failed)
-            .SelectMany(e => new[] { new AiTurn(true, e.Question), new AiTurn(false, e.Answer!) }).ToList();
+            .SelectMany(e => new[] { new AiTurn(true, e.Question), new AiTurn(false, ChatCharts.WithMarkers(e.Answer!, e.Charts)) }).ToList();
         var entry = new Entry(question, Clock.GetLocalNow().ToString("d MMM"), _model);
         _entries.Add(entry);
         _input = string.Empty;
@@ -202,7 +202,7 @@ else
     {
         if (_busy) return;
         var history = _entries.TakeWhile(e => e != failed).Where(e => e.Answer is not null && !e.Failed)
-            .SelectMany(e => new[] { new AiTurn(true, e.Question), new AiTurn(false, e.Answer!) }).ToList();
+            .SelectMany(e => new[] { new AiTurn(true, e.Question), new AiTurn(false, ChatCharts.WithMarkers(e.Answer!, e.Charts)) }).ToList();
         failed.Answer = null;
         failed.Failed = false;
         await Run(failed, history);

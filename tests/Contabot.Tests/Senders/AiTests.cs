@@ -314,6 +314,20 @@ public class AiTests
     }
 
     [Fact]
+    public void Una_peticion_corta_tras_una_grafica_sigue_con_la_grafica_del_mes_sin_repetir_la_palabra()
+    {
+        var d = DataWithStats();
+        d = d with { Currencies = [d.Currencies[0] with { MonthToDate = d.Currencies[0].Last30 }] };
+        var history = new[] { new AiTurn(true, "dame una grafica de mis gastos"), new AiTurn(false, "Aquí.\n[[grafica:ingresos-gastos:DOP]]") };
+
+        var (_, charts) = ChatCharts.Extract("Gasto del mes.", "solo los gastos del mes", d, history);
+        var (_, none) = ChatCharts.Extract("Gastaste 1000.", "¿y cuánto gasté en total este mes?", d, history);
+
+        Assert.Equal(ChatCharts.MonthSpending, Assert.Single(charts).Id);
+        Assert.Empty(none);
+    }
+
+    [Fact]
     public void Sin_que_la_pidan_no_se_inventa_ninguna_grafica()
     {
         var (_, charts) = ChatCharts.Extract("Gastaste 1000.", "¿cuánto gasté?", DataWithStats());

@@ -196,6 +196,7 @@ private fun chartTitle(id: String) = when (id) {
     "ingresos-gastos" -> "Ingresos y gastos por mes"
     "patrimonio" -> "Patrimonio neto al cierre de cada mes"
     "gasto-diario" -> "Gasto por día, últimos 30 días"
+    "gasto-mes" -> "Gasto por día, este mes"
     else -> "Gasto por categoría, últimos 30 días"
 }
 

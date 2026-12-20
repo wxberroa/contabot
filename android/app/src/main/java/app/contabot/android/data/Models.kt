@@ -268,7 +268,7 @@ internal fun <T> JSONArray?.values(map: (Any) -> T): List<T> =
 /** Modelos de IA entre los que se puede elegir; [succeeded] = false trae el motivo en [error] (chat desactivado, proveedor caído…). */
 data class ChatModels(val succeeded: Boolean, val models: List<String>, val default: String?, val error: String?)
 
-data class ChatAnswer(val succeeded: Boolean, val text: String?, val error: String?, val charts: List<ChatChart> = emptyList())
+data class ChatAnswer(val succeeded: Boolean, val text: String?, val error: String?, val charts: List<ChatChart> = emptyList(), val transcript: String? = null)
 
 /** Gráfica pedida por la respuesta, con datos reales del servidor. [kind]: columns, line o bars; [role] de cada serie: income, expense o accent. */
 data class ChatChart(
@@ -294,4 +294,4 @@ data class ChatChart(
 data class ChatSeries(val role: String, val values: List<BigDecimal>)
 
 /** Un turno ya mostrado en la conversación. [model] es el que respondió (solo en respuestas); [failed] = es un aviso de error, no una respuesta. */
-data class ChatTurn(val fromUser: Boolean, val text: String, val model: String? = null, val failed: Boolean = false, val charts: List<ChatChart> = emptyList())
+data class ChatTurn(val fromUser: Boolean, val text: String, val model: String? = null, val failed: Boolean = false, val charts: List<ChatChart> = emptyList(), val transcript: String? = null)

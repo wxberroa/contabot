@@ -305,6 +305,7 @@ internal object En {
         "Preguntar a la IA" to "Ask the AI",
         "Patrimonio neto al cierre de cada mes" to "Net worth at the end of each month",
         "Gasto por día, últimos 30 días" to "Spending per day, last 30 days",
+        "Gasto por día, este mes" to "Spending per day, this month",
         "Gasto por categoría, últimos 30 días" to "Spending by category, last 30 days",
         "Aceptar" to "OK",
         "Cancelar" to "Cancel",

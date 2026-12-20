@@ -29,7 +29,9 @@ internal static class ApiChatEndpoints
                     dates = c.Dates, names = c.Names, series = c.Series.Select(s => new { role = s.Role, values = s.Values }),
                     lastInProgress = c.LastInProgress,
                 });
-                return Results.Ok(new { succeeded = reply.Succeeded, text = reply.Text, error = reply.Error, charts });
+                return Results.Ok(new { succeeded = reply.Succeeded, text = reply.Text, error = reply.Error, charts,
+                    // Lo que hay que reenviar como historial: el texto con los marcadores de sus gráficas.
+                    transcript = reply.Text is null ? null : ChatCharts.WithMarkers(reply.Text, reply.Charts ?? []) });
             })
             .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.AiChat))
             .WithSummary("Pregunta sobre los datos de Contabot. Envía question, el history (turnos anteriores, fromUser/text) y, opcional, model. Responde succeeded, text o error, y charts: gráficas con datos reales que pidió la respuesta (id, kind columns/line/bars, currency, daily, dates, names, series con role income/expense/accent). Los datos salen hacia el proveedor de IA configurado, sin números de cuenta.");

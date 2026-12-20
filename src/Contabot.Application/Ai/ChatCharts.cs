@@ -23,11 +23,12 @@ public static partial class ChatCharts
     public const string IncomeExpenses = "ingresos-gastos";
     public const string NetWorth = "patrimonio";
     public const string DailySpending = "gasto-diario";
+    public const string MonthSpending = "gasto-mes";
     public const string Categories = "categorias";
     public const int MaxPerAnswer = 2;
     private const int MaxCategories = 8;
 
-    public static readonly IReadOnlyList<string> Ids = [IncomeExpenses, NetWorth, DailySpending, Categories];
+    public static readonly IReadOnlyList<string> Ids = [IncomeExpenses, NetWorth, DailySpending, MonthSpending, Categories];
 
     [GeneratedRegex(@"\[\[\s*grafica\s*:\s*([a-z-]+)\s*(?::\s*([A-Za-z]{3,4}))?\s*\]\]", RegexOptions.IgnoreCase)]
     private static partial Regex Marker();
@@ -36,7 +37,7 @@ public static partial class ChatCharts
     private static partial Regex Asked();
 
     /// <summary>Quita los marcadores del texto y devuelve las gráficas pedidas (sin repetir, solo ids conocidos).</summary>
-    public static (string Text, IReadOnlyList<ChatChart> Charts) Extract(string text, string question, ChatData data)
+    public static (string Text, IReadOnlyList<ChatChart> Charts) Extract(string text, string question, ChatData data, IReadOnlyList<AiTurn>? history = null)
     {
         var charts = new List<ChatChart>();
         foreach (Match m in Marker().Matches(text))
@@ -46,9 +47,21 @@ public static partial class ChatCharts
         var clean = Marker().Replace(text, string.Empty).Trim();
 
         // Un modelo pequeño a veces explica la gráfica y se olvida del marcador: si la pregunta la pedía, se deduce de ella.
-        if (charts.Count == 0 && Asked().IsMatch(question) && Build(GuessId(question), null, data) is { } guessed) charts.Add(guessed);
+        if (charts.Count == 0 && (Asked().IsMatch(question) || IsFollowUp(question, history)) && Build(GuessId(question), null, data) is { } guessed) charts.Add(guessed);
         return (clean, charts);
     }
+
+    /// <summary>Marcadores de las gráficas que acompañaron una respuesta, para que el modelo vea en el historial que ya dio una.</summary>
+    public static string WithMarkers(string text, IEnumerable<ChatChart> charts) =>
+        string.Join('\n', new[] { text }.Concat(charts.Select(c => $"[[grafica:{c.Id}:{c.Currency}]]")));
+
+    [GeneratedRegex(@"gast|ingres|categor|\bmes\b|d[ií]as?\b|patrimonio|ahorro", RegexOptions.IgnoreCase)]
+    private static partial Regex Topic();
+
+    /// <summary>«Solo los del mes» tras una gráfica: una petición corta sobre el mismo tema, cuando la respuesta anterior llevaba gráfica.</summary>
+    private static bool IsFollowUp(string question, IReadOnlyList<AiTurn>? history) =>
+        history is { Count: > 0 } && history[^1] is { FromUser: false } last && last.Text.Contains("[[grafica:", StringComparison.Ordinal)
+        && question.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length <= 10 && !question.Contains('?') && Topic().IsMatch(question);
 
     /// <summary>Qué gráfica pide una pregunta, por sus palabras (cuando el modelo no la nombró).</summary>
     public static string GuessId(string question)
@@ -56,7 +69,10 @@ public static partial class ChatCharts
         var q = question.ToLowerInvariant();
         if (q.Contains("patrimonio") || q.Contains("net worth")) return NetWorth;
         if (q.Contains("categor")) return Categories;
-        if (q.Contains("diari") || q.Contains("por día") || q.Contains("por dia") || q.Contains("daily")) return DailySpending;
+        var income = q.Contains("ingres") || q.Contains("income");
+        var spending = q.Contains("gast") || q.Contains("spend") || q.Contains("expens");
+        if (spending && !income && Regex.IsMatch(q, @"\bmes\b|month")) return MonthSpending;
+        if (q.Contains("diari") || q.Contains("por día") || q.Contains("por dia") || q.Contains("daily") || (spending && !income)) return DailySpending;
         return IncomeExpenses;
     }
 
@@ -76,6 +92,9 @@ public static partial class ChatCharts
             case DailySpending when c.Last30.Series.Count > 0:
                 return new ChatChart(id, ChatChartKind.Columns, c.Code, true, c.Last30.Series.Select(s => s.Month).ToList(), [],
                     [new("expense", c.Last30.Series.Select(s => s.Expenses).ToList())], false);
+            case MonthSpending when c.MonthToDate is { Series.Count: > 0 }:
+                return new ChatChart(id, ChatChartKind.Columns, c.Code, true, c.MonthToDate.Series.Select(s => s.Month).ToList(), [],
+                    [new("expense", c.MonthToDate.Series.Select(s => s.Expenses).ToList())], false);
             case Categories when c.Last30.Categories.Count > 0:
                 // En el modo por días, AveragePerMonth es el total del periodo.
                 var top = c.Last30.Categories.OrderByDescending(x => x.AveragePerMonth).Take(MaxCategories).ToList();

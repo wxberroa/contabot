@@ -337,7 +337,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val turn = when (val call = io { api.chat(q, history, model) }) {
                 is Call.Ok ->
-                    if (call.value.succeeded && !call.value.text.isNullOrBlank()) ChatTurn(false, call.value.text!!, model ?: chatModels?.default, charts = call.value.charts)
+                    if (call.value.succeeded && !call.value.text.isNullOrBlank()) ChatTurn(false, call.value.text!!, model ?: chatModels?.default, charts = call.value.charts, transcript = call.value.transcript)
                     else ChatTurn(false, call.value.error ?: "La IA no respondió.", failed = true)
                 is Call.Denied -> ChatTurn(false, call.message, failed = true)
                 is Call.Unauthorized -> { tokenInvalid = true; ChatTurn(false, call.message, failed = true) }
