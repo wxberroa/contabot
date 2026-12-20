@@ -663,6 +663,8 @@
   "Ver todas": "See all",
   "Sin cuentas de ahorro todavía.": "No savings accounts yet.",
   "Gasto por categoría": "Spending by category",
+  "Ingresos y gastos": "Income and expenses",
+  "Semana del {0}": "Week of {0}",
   "Todavía no hay gastos este mes. Pulsa «Nuevo movimiento» para registrar el primero.": "No expenses this month yet. Press “New transaction” to record the first one.",
   "Próximos pagos": "Upcoming payments",
   "Fijos que te quedan este mes: <b class=\"mono\">{0}</b> · <a href=\"recurrentes\">Recurrentes</a>": "Fixed payments left this month: <b class=\"mono\">{0}</b> · <a href=\"recurrentes\">Recurring</a>",

@@ -307,6 +307,8 @@ internal object En {
         "Gasto por día, últimos 30 días" to "Spending per day, last 30 days",
         "Gasto por día, este mes" to "Spending per day, this month",
         "Gasto por categoría, últimos 30 días" to "Spending by category, last 30 days",
+        "Ingresos y gastos" to "Income and expenses",
+        "Gasto por categoría" to "Spending by category",
         "Aceptar" to "OK",
         "Cancelar" to "Cancel",
     )

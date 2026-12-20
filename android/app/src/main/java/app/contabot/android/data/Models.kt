@@ -274,6 +274,7 @@ data class ChatAnswer(val succeeded: Boolean, val text: String?, val error: Stri
 data class ChatChart(
     val id: String, val kind: String, val currency: String, val daily: Boolean,
     val dates: List<LocalDate>, val names: List<String>, val series: List<ChatSeries>, val lastInProgress: Boolean,
+    val from: LocalDate? = null, val to: LocalDate? = null, val grain: String? = null,
 ) {
     companion object {
         fun from(o: JSONObject): ChatChart {
@@ -286,7 +287,8 @@ data class ChatChart(
                 }
             } ?: emptyList()
             return ChatChart(o.optString("id"), o.optString("kind"), o.optString("currency"), o.optBoolean("daily"),
-                strings("dates").map { LocalDate.parse(it) }, strings("names"), series, o.optBoolean("lastInProgress"))
+                strings("dates").map { LocalDate.parse(it) }, strings("names"), series, o.optBoolean("lastInProgress"),
+                o.strOrNull("from")?.let { LocalDate.parse(it) }, o.strOrNull("to")?.let { LocalDate.parse(it) }, o.strOrNull("grain"))
         }
     }
 }

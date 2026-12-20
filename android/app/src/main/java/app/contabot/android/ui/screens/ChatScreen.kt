@@ -192,12 +192,20 @@ private fun AnnotatedString.Builder.bold(line: String) {
 }
 
 @Composable
-private fun chartTitle(id: String) = when (id) {
-    "ingresos-gastos" -> "Ingresos y gastos por mes"
-    "patrimonio" -> "Patrimonio neto al cierre de cada mes"
-    "gasto-diario" -> "Gasto por día, últimos 30 días"
-    "gasto-mes" -> "Gasto por día, este mes"
-    else -> "Gasto por categoría, últimos 30 días"
+private fun chartTitle(chart: app.contabot.android.data.ChatChart): String {
+    val range = if (chart.from != null && chart.to != null) " · ${app.contabot.android.data.Fmt.dayShort(chart.from)} – ${app.contabot.android.data.Fmt.dayShort(chart.to)}" else ""
+    val base = when (chart.id) {
+        "ingresos-gastos" -> "Ingresos y gastos por mes"
+        "patrimonio" -> "Patrimonio neto al cierre de cada mes"
+        "gasto-diario" -> "Gasto por día, últimos 30 días"
+        "gasto-mes" -> "Gasto por día, este mes"
+        "rango-ingresos" -> "Ingresos"
+        "rango-ingresos-gastos" -> "Ingresos y gastos"
+        "rango-categorias" -> "Gasto por categoría"
+        "rango-gastos" -> "Gastos"
+        else -> "Gasto por categoría, últimos 30 días"
+    }
+    return Tr.t(base) + range
 }
 
 /** La gráfica de una respuesta, con los mismos dibujos de Estadísticas y el mismo estilo. */
@@ -207,15 +215,18 @@ private fun ChartCard(chart: app.contabot.android.data.ChatChart) {
     val shape = RoundedCornerShape(12.dp)
     Column(Modifier.fillMaxWidth().clip(shape).background(c.bg).border(1.dp, c.line, shape).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            T(chartTitle(chart.id), Type.bodyStrong, c.t1, Modifier.weight(1f, fill = false), maxLines = 2)
+            T(chartTitle(chart), Type.bodyStrong, c.t1, Modifier.weight(1f, fill = false), maxLines = 2)
             Lbl(chart.currency)
         }
         fun money(v: java.math.BigDecimal) = app.contabot.android.data.Fmt.money(v, chart.currency)
         when (chart.kind) {
-            "columns" -> if (chart.series.size >= 2) {
-                val inc = chart.series.first { it.role == "income" }.values; val exp = chart.series.first { it.role == "expense" }.values
-                ColumnChart(chart.dates.mapIndexed { i, d -> app.contabot.android.data.MonthPoint(d, inc[i], exp[i], java.math.BigDecimal.ZERO, chart.lastInProgress && i == chart.dates.lastIndex) })
-            } else DailyBars(chart, chart.series.first().values)
+            "columns" -> {
+                val inc = chart.series.firstOrNull { it.role == "income" }?.values
+                val exp = chart.series.firstOrNull { it.role == "expense" }?.values
+                if (inc != null && exp != null && !chart.daily)
+                    ColumnChart(chart.dates.mapIndexed { i, d -> app.contabot.android.data.MonthPoint(d, inc[i], exp[i], java.math.BigDecimal.ZERO, chart.lastInProgress && i == chart.dates.lastIndex) })
+                else DailyBars(chart)
+            }
             "line" -> NetWorthLine(chart.dates.mapIndexed { i, d -> app.contabot.android.data.MonthPoint(d, java.math.BigDecimal.ZERO, java.math.BigDecimal.ZERO, chart.series.first().values[i], false) })
             else -> {
                 val values = chart.series.first().values
@@ -226,25 +237,33 @@ private fun ChartCard(chart: app.contabot.android.data.ChatChart) {
     }
 }
 
-/** Una serie de gasto por día: barras rojas, y solo el primer, el del medio y el último día con etiqueta. */
+/** Columnas por día o semana (o por mes con una sola serie): hasta dos series y solo el primer, el del medio y el último eje con etiqueta. */
 @Composable
-private fun DailyBars(chart: app.contabot.android.data.ChatChart, values: List<java.math.BigDecimal>) {
+private fun DailyBars(chart: app.contabot.android.data.ChatChart) {
     val c = CTheme.c
-    val max = values.maxOrNull()?.toFloat()?.coerceAtLeast(1f) ?: 1f
+    val series = chart.series
+    val max = series.flatMap { it.values }.maxOrNull()?.toFloat()?.coerceAtLeast(1f) ?: 1f
+    val count = chart.dates.size
+    fun label(d: java.time.LocalDate) = if (chart.daily) app.contabot.android.data.Fmt.dayShort(d) else app.contabot.android.data.Fmt.monthShort(d)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(112.dp)) {
-            if (values.isEmpty()) return@Canvas
-            val slot = size.width / values.size
-            val bar = (slot * 0.6f).coerceAtMost(14.dp.toPx())
+            if (count == 0) return@Canvas
+            val slot = size.width / count
+            val bar = ((slot * 0.8f) / series.size).coerceAtMost(14.dp.toPx())
+            val total = bar * series.size
             drawLine(c.line2, androidx.compose.ui.geometry.Offset(0f, size.height), androidx.compose.ui.geometry.Offset(size.width, size.height), 1.dp.toPx())
-            values.forEachIndexed { i, v ->
-                val h = (v.toFloat() / max) * (size.height - 6.dp.toPx())
-                drawRoundRect(c.neg, androidx.compose.ui.geometry.Offset(slot * i + (slot - bar) / 2, size.height - h), androidx.compose.ui.geometry.Size(bar, h.coerceAtLeast(1f)), androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()))
+            for (i in 0 until count) series.forEachIndexed { k, s ->
+                val h = (s.values[i].toFloat() / max) * (size.height - 6.dp.toPx())
+                val alpha = if (chart.lastInProgress && i == count - 1) 0.55f else 1f
+                drawRoundRect((if (s.role == "income") c.acc else c.neg).copy(alpha = alpha), androidx.compose.ui.geometry.Offset(slot * i + (slot - total) / 2 + bar * k, size.height - h), androidx.compose.ui.geometry.Size(bar, h.coerceAtLeast(1f)), androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()))
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            listOf(0, chart.dates.size / 2, chart.dates.lastIndex).filter { it in chart.dates.indices }.distinct()
-                .forEach { T(app.contabot.android.data.Fmt.dayShort(chart.dates[it]), Type.meta, c.t3) }
+            listOf(0, count / 2, count - 1).filter { it in chart.dates.indices }.distinct().forEach { T(label(chart.dates[it]), Type.meta, c.t3) }
+        }
+        if (series.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { Dot(c.acc); T("Ingresos", Type.meta, c.t2) }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { Dot(c.neg); T("Gastos", Type.meta, c.t2) }
         }
     }
 }

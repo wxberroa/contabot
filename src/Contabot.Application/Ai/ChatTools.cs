@@ -11,7 +11,7 @@ namespace Contabot.Application.Ai;
 /// pregunta y devuelve texto compacto: el modelo no calcula ni recuerda cifras, las pide. Los textos de terceros (comercios,
 /// descripciones) se aplanan y recortan igual que en el resumen.
 /// </summary>
-public sealed class ChatTools(IFinanceQueries finance, Func<CancellationToken, Task<ChatData>> loadOverview)
+public sealed class ChatTools(IFinanceQueries finance, Func<CancellationToken, Task<ChatData>> loadOverview, DateOnly today)
 {
     private const int MaxRangeDays = 3660;
     private const int PageSize = 1000;
@@ -19,6 +19,9 @@ public sealed class ChatTools(IFinanceQueries finance, Func<CancellationToken, T
     private const int MaxGroups = 40;
     private const int MaxCurrencies = 3;
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
+    /// <summary>Las gráficas que el modelo ha pedido en esta respuesta, con sus datos reales.</summary>
+    public List<ChatChart> Charts { get; } = [];
 
     public IReadOnlyList<AiTool> Definitions { get; } =
     [
@@ -36,6 +39,17 @@ public sealed class ChatTools(IFinanceQueries finance, Func<CancellationToken, T
               "moneda":{"type":"string","description":"Código de moneda, p. ej. DOP. Sin valor, todas las que haya (cada una por separado)"},
               "categoria":{"type":"string","description":"Solo movimientos cuya categoría contenga este texto"}
             },"required":["desde","hasta"]}
+            """),
+        new("grafica",
+            "Dibuja una gráfica REAL en la pantalla del usuario para cualquier rango de fechas. Úsala siempre que pidan una gráfica o un gráfico (también «solo de esta semana», «de enero a marzo»…). Después comenta en una frase lo que muestra.",
+            """
+            {"type":"object","properties":{
+              "serie":{"type":"string","enum":["gastos","ingresos","ingresos_gastos","categorias"],"description":"Qué dibujar. categorias = en qué se fue el gasto"},
+              "desde":{"type":"string","description":"Primer día, AAAA-MM-DD"},
+              "hasta":{"type":"string","description":"Último día incluido, AAAA-MM-DD"},
+              "agrupar_por":{"type":"string","enum":["dia","semana","mes"],"description":"Una columna por día, semana o mes. Por defecto según la longitud del rango"},
+              "moneda":{"type":"string","description":"Código de moneda. Sin valor, la más usada en ese rango"}
+            },"required":["serie","desde","hasta"]}
             """),
         new("buscar_movimientos",
             "Busca movimientos concretos en TODO el historial por texto (comercio, descripción o categoría) y/o fechas. Devuelve los más recientes, con el total y el número de coincidencias.",
@@ -61,7 +75,8 @@ public sealed class ChatTools(IFinanceQueries finance, Func<CancellationToken, T
                 "resumen_hogar" => ChatSnapshot.Render(await loadOverview(ct)),
                 "gastos" => await SumAsync(a, ct),
                 "buscar_movimientos" => await SearchAsync(a, ct),
-                _ => $"Error: no existe la herramienta «{Clean(call.Name)}». Usa solo: resumen_hogar, gastos, buscar_movimientos.",
+                "grafica" => await ChartAsync(a, ct),
+                _ => $"Error: no existe la herramienta «{Clean(call.Name)}». Usa solo: resumen_hogar, gastos, grafica, buscar_movimientos.",
             };
         }
         catch (JsonException) { return "Error: los argumentos no son un JSON válido."; }
@@ -106,6 +121,70 @@ public sealed class ChatTools(IFinanceQueries finance, Func<CancellationToken, T
             if (rows.Count > MaxGroups) sb.AppendLine($"(y {rows.Count - MaxGroups} grupos más)");
         }
         return sb.ToString().TrimEnd();
+    }
+
+    // -- grafica ----------------------------------------------------------------------------------------------------
+
+    private const int MaxPoints = 62;
+    private const int MaxChartsPerAnswer = 2;
+
+    private async Task<string> ChartAsync(JsonElement a, CancellationToken ct)
+    {
+        if (Charts.Count >= MaxChartsPerAnswer) return "Error: ya hay dos gráficas en esta respuesta; comenta las que tienes.";
+        if (!Range(a, out var from, out var to, out var error)) return error;
+        var serie = Str(a, "serie")?.ToLowerInvariant() ?? "gastos";
+        if (serie is not ("gastos" or "ingresos" or "ingresos_gastos" or "categorias")) return "Error: serie debe ser gastos, ingresos, ingresos_gastos o categorias.";
+
+        var rows = (await FetchAsync(new TransactionFilter(from, to, Currency: Str(a, "moneda")?.ToUpperInvariant()), ct))
+            .Where(t => t.Type is Contabot.Domain.Transactions.TransactionType.Expense or Contabot.Domain.Transactions.TransactionType.Income).ToList();
+        if (rows.Count == 0) return $"No hay movimientos entre {from:yyyy-MM-dd} y {to:yyyy-MM-dd}: no se dibujó ninguna gráfica.";
+        var currency = Str(a, "moneda")?.ToUpperInvariant() ?? rows.GroupBy(t => t.Currency).OrderByDescending(g => g.Count()).First().Key;
+        rows = rows.Where(t => t.Currency == currency).ToList();
+        var expenses = rows.Where(t => t.Type == Contabot.Domain.Transactions.TransactionType.Expense).ToList();
+        var incomes = rows.Where(t => t.Type == Contabot.Domain.Transactions.TransactionType.Income).ToList();
+
+        ChatChart chart;
+        var sb = new StringBuilder();
+        if (serie == "categorias")
+        {
+            var top = expenses.GroupBy(t => Clean(t.CategoryName ?? "sin categoría")).Select(g => (Name: g.Key, Total: g.Sum(t => t.Amount)))
+                .OrderByDescending(g => g.Total).Take(8).ToList();
+            if (top.Count == 0) return "No hay gastos en ese rango: no se dibujó ninguna gráfica.";
+            chart = new ChatChart("rango-categorias", ChatChartKind.Bars, currency, false, [], top.Select(x => x.Name).ToList(), [new("expense", top.Select(x => x.Total).ToList())], false, from, to);
+            sb.AppendLine($"Gráfica de gasto por categoría mostrada al usuario ({from:yyyy-MM-dd} a {to:yyyy-MM-dd}, {currency}):");
+            foreach (var x in top) sb.AppendLine($"- {x.Name}: {Money(x.Total)}");
+        }
+        else
+        {
+            var grain = Str(a, "agrupar_por")?.ToLowerInvariant();
+            var days = to.DayNumber - from.DayNumber + 1;
+            if (grain is not ("dia" or "semana" or "mes")) grain = days <= 45 ? "dia" : days <= 200 ? "semana" : "mes";
+            var buckets = Buckets(from, to, grain);
+            if (buckets.Count > MaxPoints) return $"Error: con agrupar_por {grain} saldrían {buckets.Count} columnas (máximo {MaxPoints}). Usa una agrupación mayor o un rango menor.";
+
+            decimal[] Sum(List<TransactionDto> list) => buckets.Select(b => list.Where(t => Start(t.Date, grain) == b).Sum(t => t.Amount)).ToArray();
+            var series = new List<ChatChartSeries>();
+            if (serie is "ingresos" or "ingresos_gastos") series.Add(new("income", Sum(incomes)));
+            if (serie is "gastos" or "ingresos_gastos") series.Add(new("expense", Sum(expenses)));
+            var inProgress = grain != "dia" && to >= today && Start(today, grain) == buckets[^1];
+            chart = new ChatChart($"rango-{serie.Replace('_', '-')}", ChatChartKind.Columns, currency, grain != "mes", buckets, [], series, inProgress, from, to, grain);
+
+            sb.AppendLine($"Gráfica de {serie.Replace('_', ' ')} por {grain} mostrada al usuario ({from:yyyy-MM-dd} a {to:yyyy-MM-dd}, {currency}). Valores:");
+            for (var i = 0; i < buckets.Count; i++)
+                sb.AppendLine($"- {buckets[i]:yyyy-MM-dd}: " + string.Join(", ", series.Select(s => $"{(s.Role == "income" ? "ingresos" : "gastos")} {Money(s.Values[i])}")));
+        }
+        Charts.Add(chart);
+        sb.AppendLine("Ya se ve en pantalla: no la describas con dibujos; comenta en una frase lo que muestra.");
+        return sb.ToString().TrimEnd();
+    }
+
+    private static DateOnly Start(DateOnly d, string grain) => grain switch { "semana" => Monday(d), "mes" => new DateOnly(d.Year, d.Month, 1), _ => d };
+
+    private static List<DateOnly> Buckets(DateOnly from, DateOnly to, string grain)
+    {
+        var list = new List<DateOnly>();
+        for (var b = Start(from, grain); b <= to && list.Count <= MaxPoints; b = grain switch { "semana" => b.AddDays(7), "mes" => b.AddMonths(1), _ => b.AddDays(1) }) list.Add(b);
+        return list;
     }
 
     // -- buscar_movimientos -----------------------------------------------------------------------------------------

@@ -13,9 +13,11 @@ public sealed record ChatChartSeries(string Role, IReadOnlyList<decimal> Values)
 /// </summary>
 /// <param name="Dates">Eje de tiempo (columnas y línea): un mes, o un día si <paramref name="Daily"/>.</param>
 /// <param name="Names">Eje de nombres (barras por categoría).</param>
+/// <param name="From">Solo en las gráficas que el modelo pidió con la herramienta <c>grafica</c>: el rango y la agrupación (dia, semana, mes).</param>
 public sealed record ChatChart(
     string Id, ChatChartKind Kind, string Currency, bool Daily,
-    IReadOnlyList<DateOnly> Dates, IReadOnlyList<string> Names, IReadOnlyList<ChatChartSeries> Series, bool LastInProgress);
+    IReadOnlyList<DateOnly> Dates, IReadOnlyList<string> Names, IReadOnlyList<ChatChartSeries> Series, bool LastInProgress,
+    DateOnly? From = null, DateOnly? To = null, string? Grain = null);
 
 /// <summary>El catálogo de gráficas del chat, y cómo se piden: <c>[[grafica:id]]</c> o <c>[[grafica:id:MONEDA]]</c> en la respuesta.</summary>
 public static partial class ChatCharts
@@ -50,6 +52,9 @@ public static partial class ChatCharts
         if (charts.Count == 0 && (Asked().IsMatch(question) || IsFollowUp(question, history)) && Build(GuessId(question), null, data) is { } guessed) charts.Add(guessed);
         return (clean, charts);
     }
+
+    /// <summary>El texto sin los marcadores <c>[[grafica:…]]</c> (las gráficas de la herramienta no los necesitan).</summary>
+    public static string StripMarkers(string text) => Marker().Replace(text, string.Empty).Trim();
 
     /// <summary>¿La pregunta pide una gráfica (o sigue la anterior)? Sirve para cargar los datos de las gráficas solo cuando hacen falta.</summary>
     public static bool Wants(string question, IReadOnlyList<AiTurn>? history) => Asked().IsMatch(question) || IsFollowUp(question, history);

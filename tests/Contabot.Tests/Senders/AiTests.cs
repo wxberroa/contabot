@@ -372,7 +372,7 @@ public class AiTests
         new(Contabot.Domain.Transactions.TransactionId.New(), DateOnly.Parse(date), description, amount, currency, type, AccountId.New(), "Cuenta DOP", AccountId.New(), payee, null, category, 0);
 
     private static Task<string> Run(FakeFinance finance, string tool, string args) =>
-        new ChatTools(finance, _ => throw new NotSupportedException()).RunAsync(new AiToolCall("1", tool, args), default);
+        new ChatTools(finance, _ => throw new NotSupportedException(), new DateOnly(2026, 12, 19)).RunAsync(new AiToolCall("1", tool, args), default);
 
     private static readonly FakeFinance Sample = new(
         Tx("2026-12-14", 3500, "Súper", "Comida"), Tx("2026-12-16", 20000, "Alquiler SA", "Vivienda"), Tx("2026-12-10", 999, "Café", "Ocio"),
@@ -397,6 +397,47 @@ public class AiTests
 
         Assert.True(text.IndexOf("Vivienda", StringComparison.Ordinal) < text.IndexOf("Comida", StringComparison.Ordinal)); // de mayor a menor
         Assert.Contains("- Vivienda: 20000 (1)", text);
+    }
+
+    [Fact]
+    public async Task La_herramienta_grafica_dibuja_cualquier_rango_con_datos_reales_y_ceros_en_los_dias_vacios()
+    {
+        var tools = new ChatTools(Sample, _ => throw new NotSupportedException(), new DateOnly(2026, 12, 19));
+
+        var text = await tools.RunAsync(new AiToolCall("1", "grafica", """{"serie":"ingresos_gastos","desde":"2026-12-14","hasta":"2026-12-19","agrupar_por":"dia"}"""), default);
+
+        var chart = Assert.Single(tools.Charts);
+        Assert.Equal("DOP", chart.Currency);
+        Assert.Equal(6, chart.Dates.Count);
+        Assert.True(chart.Daily);
+        Assert.Equal("dia", chart.Grain);
+        Assert.Equal([0m, 50000m, 0m, 0m, 0m, 0m], chart.Series.Single(s => s.Role == "income").Values);
+        Assert.Equal([3500m, 0m, 20000m, 0m, 0m, 0m], chart.Series.Single(s => s.Role == "expense").Values);
+        Assert.Contains("mostrada al usuario", text);
+    }
+
+    [Fact]
+    public async Task La_grafica_elige_la_agrupacion_segun_el_rango_y_rechaza_demasiadas_columnas()
+    {
+        var tools = new ChatTools(Sample, _ => throw new NotSupportedException(), new DateOnly(2026, 12, 19));
+
+        await tools.RunAsync(new AiToolCall("1", "grafica", """{"serie":"gastos","desde":"2026-01-01","hasta":"2026-12-31"}"""), default);
+        var tooMany = await tools.RunAsync(new AiToolCall("2", "grafica", """{"serie":"gastos","desde":"2020-01-01","hasta":"2026-12-31","agrupar_por":"dia"}"""), default);
+
+        Assert.Equal("mes", Assert.Single(tools.Charts).Grain);
+        Assert.StartsWith("Error:", tooMany);
+    }
+
+    [Fact]
+    public async Task Una_grafica_de_categorias_ordena_de_mayor_a_menor()
+    {
+        var tools = new ChatTools(Sample, _ => throw new NotSupportedException(), new DateOnly(2026, 12, 19));
+
+        await tools.RunAsync(new AiToolCall("1", "grafica", """{"serie":"categorias","desde":"2026-12-01","hasta":"2026-12-31","moneda":"DOP"}"""), default);
+
+        var chart = Assert.Single(tools.Charts);
+        Assert.Equal(["Vivienda", "Comida", "Ocio"], chart.Names);
+        Assert.Equal(ChatChartKind.Bars, chart.Kind);
     }
 
     [Fact]

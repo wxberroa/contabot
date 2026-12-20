@@ -34,11 +34,21 @@
 
     private string Money(decimal v) => Fmt.Money(v, Chart.Currency);
     private IReadOnlyList<string> Labels => Chart.Dates.Select(d => Chart.Daily ? ChartMath.DayLabel(d) : ChartMath.MonthLabel(d)).ToList();
-    private IReadOnlyList<string> Longs => Chart.Dates.Select(d => Chart.Daily ? ChartMath.DayLong(d) : ChartMath.MonthLong(d)).ToList();
+    private IReadOnlyList<string> Longs => Chart.Dates.Select(d => Chart.Grain == "semana" ? T.F("Semana del {0}", ChartMath.DayLong(d)) : Chart.Daily ? ChartMath.DayLong(d) : ChartMath.MonthLong(d)).ToList();
     private static string RoleCss(string role) => role == "expense" ? "s-exp" : "s-inc";
     private string RoleName(string role) => role == "expense" ? T["Gastos"] : T["Ingresos"];
 
-    private string Title => Chart.Id switch
+    private string Title => Chart.From is { } from && Chart.To is { } to ? $"{Base} · {ChartMath.DayLong(from)} – {ChartMath.DayLong(to)}" : Fixed;
+
+    private string Base => Chart.Id switch
+    {
+        "rango-ingresos" => T["Ingresos"],
+        "rango-ingresos-gastos" => T["Ingresos y gastos"],
+        "rango-categorias" => T["Gasto por categoría"],
+        _ => T["Gastos"],
+    };
+
+    private string Fixed => Chart.Id switch
     {
         ChatCharts.IncomeExpenses => T["Ingresos y gastos por mes"],
         ChatCharts.NetWorth => T["Patrimonio neto al cierre de cada mes"],
