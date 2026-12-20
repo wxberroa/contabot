@@ -103,11 +103,14 @@ public sealed class ApiHost : WebApplicationFactory<Program>, IAsyncLifetime
     }
 }
 
-public class ApiHostTests(ApiHost host) : IClassFixture<ApiHost>
+public partial class ApiHostTests(ApiHost host) : IClassFixture<ApiHost>
 {
+    [GeneratedRegex("id=([0-9a-f-]{36})")]
+    private static partial Regex DocumentId();
+
     private HttpClient Full() => host.Client(host.FullToken);
 
-    private static async Task<JsonElement> Json(HttpResponseMessage r) => JsonDocument.Parse(await r.Content.ReadAsStringAsync()).RootElement.Clone();
+    private static async Task<JsonElement> Json(HttpResponseMessage r) => JsonElement.Parse(await r.Content.ReadAsStringAsync());
 
     private static StringContent Body(string json) => new(json, Encoding.UTF8, "application/json");
 
@@ -250,7 +253,7 @@ public class ApiHostTests(ApiHost host) : IClassFixture<ApiHost>
         // el agente (de mentira) lee el estado y concilia contra la tarjeta
         host.Ai.Agent = async (request, _, run) =>
         {
-            var docId = Regex.Match(request.User, @"id=([0-9a-f-]{36})").Groups[1].Value;
+            var docId = DocumentId().Match(request.User).Groups[1].Value;
             var read = await run(new AiToolCall("1", "leer_estado_cuenta", $$"""{"documento":"{{docId}}"}"""), default);
             Assert.Contains("NETFLIX", read, StringComparison.OrdinalIgnoreCase);
             await run(new AiToolCall("2", "conciliar_estado", """
@@ -282,5 +285,22 @@ public class ApiHostTests(ApiHost host) : IClassFixture<ApiHost>
 
         var junk = await Json(await c.PostAsync("/api/v1/statements", new ByteArrayContent(Encoding.UTF8.GetBytes("no soy un pdf"))));
         Assert.Equal("failed", junk.GetProperty("state").GetString());
+    }
+
+    /// <summary>Un cuerpo sin Content-Length (chunked): el servidor lo corta al pasar del límite aunque no lo anuncie.</summary>
+    private sealed class Unsized(byte[] data) : HttpContent
+    {
+        protected override Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context) => stream.WriteAsync(data).AsTask();
+        protected override bool TryComputeLength(out long length) { length = 0; return false; }
+    }
+
+    [RequiresDatabaseFact]
+    public async Task Un_estado_sin_longitud_anunciada_tambien_se_corta_al_pasar_del_limite()
+    {
+        var r = await Full().PostAsync("/api/v1/statements?name=grande.pdf", new Unsized(new byte[FinanceChatLimits.MaxStatementBytes + 10]));
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, r.StatusCode);
+
+        var small = await Full().PostAsync("/api/v1/statements?name=estado.pdf", new Unsized(StatementTests.Plain));
+        Assert.Equal("ready", (await Json(small)).GetProperty("state").GetString());
     }
 }

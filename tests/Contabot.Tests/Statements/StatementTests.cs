@@ -264,11 +264,12 @@ public class StatementTests
     {
         public List<AccountDto> Accounts { get; } = [];
         public List<TransactionDto> Rows { get; } = [];
+        public List<CategoryDto> Categories { get; } = [];
         public Task<IReadOnlyList<TransactionDto>> GetTransactionsAsync(TransactionFilter f, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<TransactionDto>>(Rows.Where(t => (f.From is null || t.Date >= f.From) && (f.To is null || t.Date <= f.To)
                 && (f.AccountId is null || t.SourceAccountId == f.AccountId || t.DestinationAccountId == f.AccountId) && f.Skip == 0).ToList());
         public Task<IReadOnlyList<AccountDto>> GetOwnAccountsAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<AccountDto>>(Accounts);
-        public Task<IReadOnlyList<CategoryDto>> GetCategoriesAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<CategoryDto>>([]);
+        public Task<IReadOnlyList<CategoryDto>> GetCategoriesAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<CategoryDto>>(Categories);
         public Task<IReadOnlyList<CardStatementDto>> GetCardStatementsAsync(DateOnly today, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<CardStatementDto>>([]);
         public Task<DashboardSummary> GetDashboardAsync(DateOnly month, string? currency = null, CancellationToken ct = default) =>
             Task.FromResult(new DashboardSummary("DOP", 0, 0, 0, 0, 0, [], [], ["DOP"]));
@@ -277,8 +278,8 @@ public class StatementTests
     private static AccountDto CardAccount(string name, AccountId? id = null) =>
         new(id ?? Card, name, AccountKind.CreditCard, AccountGroup.Liability, "DOP", 0m, true, null, null, null, null, null, null, null);
 
-    private static ChatTools Tools(FakeFinance finance, IStatementStore? store) =>
-        new(finance, _ => throw new NotSupportedException(), new DateOnly(2026, 12, 20), store);
+    private static ChatTools Tools(FakeFinance finance, IStatementStore? store, Func<string, CancellationToken, Task<Contabot.Domain.Categories.CategoryId?>>? categorize = null) =>
+        new(finance, _ => throw new NotSupportedException(), new DateOnly(2026, 12, 20), store, categorize);
 
     private static Task<string> Call(ChatTools tools, string name, string args) => tools.RunAsync(new AiToolCall("1", name, args), default);
 
@@ -378,4 +379,64 @@ public class StatementTests
     }
 
     private static string JsonSerializerEscape(string s) => System.Text.Json.JsonSerializer.Serialize(s);
+
+    private static string Lines(int count) =>
+        "{\"movimientos\":[" + string.Join(",", Enumerable.Range(1, count).Select(i => $$"""{"fecha":"2026-12-03","descripcion":"L{{i}}","monto":{{i}},"tipo":"cargo"}""")) + "]}";
+
+    [Fact]
+    public async Task Conciliar_entiende_los_tipos_y_sus_sinonimos_y_deduce_el_tipo_por_el_signo()
+    {
+        var finance = new FakeFinance();
+        finance.Accounts.Add(CardAccount("Visa"));
+        var tools = Tools(finance, Build().Store);
+        string[] types = ["cargo", "compra", "charge", "interes", "intereses", "interest", "comision", "comisión", "fee", "cargo_bancario",
+            "credito", "devolución", "reembolso", "credit", "pago", "payment"];
+        var typed = types.Select((t, i) => $$"""{"fecha":"3/12/2026","descripcion":"{{t}}","monto":{{i + 1}},"tipo":"{{t}}"}""");
+        var untyped = new[]
+        {
+            """{"fecha":"2026-12-03","descripcion":"sin tipo","monto":100}""",
+            """{"fecha":"2026-12-03","descripcion":"abono tienda","monto":-101}""",
+            """{"fecha":"2026-12-03","descripcion":"Pago tarjeta","monto":-102}""",
+        };
+
+        await Call(tools, "conciliar_estado", "{\"movimientos\":[" + string.Join(",", typed.Concat(untyped)) + "]}");
+
+        var r = tools.Reconciliation!;
+        Assert.Equal(19, r.StatementLines);
+        Assert.Equal(11, r.Missing.Count(m => m.Type == "expense"));  // cargos, compras, intereses, comisiones y el positivo sin tipo
+        Assert.Equal(5, r.Missing.Count(m => m.Type == "income"));    // créditos, devoluciones y el negativo sin tipo
+        Assert.Equal(3, r.Payments.Count);                            // pagos: dos con tipo y uno deducido de la descripción
+    }
+
+    [Fact]
+    public async Task Conciliar_propone_la_categoria_que_dan_las_reglas_y_limita_las_lineas()
+    {
+        var food = Contabot.Domain.Categories.CategoryId.New();
+        var finance = new FakeFinance();
+        finance.Accounts.Add(CardAccount("Visa"));
+        finance.Categories.Add(new CategoryDto(food, "Suscripciones", null));
+        var tools = Tools(finance, Build().Store, (text, _) => Task.FromResult<Contabot.Domain.Categories.CategoryId?>(text.StartsWith("L1", StringComparison.Ordinal) ? food : null));
+
+        var text = await Call(tools, "conciliar_estado", Lines(200));
+
+        var r = tools.Reconciliation!;
+        Assert.Equal(80, r.Missing.Count);                             // tope de propuestas por conciliación
+        Assert.Equal("Suscripciones", r.Missing.First(m => m.Payee == "L1").CategoryName);
+        Assert.Null(r.Missing.First(m => m.Payee == "L2").CategoryName);
+        Assert.Contains("→ Suscripciones", text);
+        Assert.Contains("Faltan 200", text);
+    }
+
+    [Fact]
+    public async Task Conciliar_rechaza_demasiadas_lineas_listas_ilegibles_y_tarjetas_ambiguas()
+    {
+        var finance = new FakeFinance();
+        finance.Accounts.AddRange([CardAccount("Visa Oro"), CardAccount("Visa Plata", AccountId.New())]);
+        var tools = () => Tools(finance, Build().Store);
+
+        Assert.Contains("demasiadas líneas", await Call(tools(), "conciliar_estado", $$"""{"cuenta":"Visa Oro",{{Lines(201)[1..]}}"""));
+        Assert.Contains("debe ser una lista", await Call(tools(), "conciliar_estado", """{"cuenta":"Visa Oro","movimientos":"esto no es json"}"""));
+        Assert.Contains("coincide con varias", await Call(tools(), "conciliar_estado", $$"""{"cuenta":"visa",{{Lines(1)[1..]}}"""));
+        Assert.DoesNotContain("Error", await Call(tools(), "conciliar_estado", $$"""{"cuenta":"oro",{{Lines(1)[1..]}}"""));   // nombre parcial
+    }
 }
