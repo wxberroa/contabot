@@ -125,7 +125,7 @@ fun ChatScreen(vm: AppViewModel, onBack: () -> Unit) {
                     Ico("arrow", if (on) c.accInk else c.t3, 20.dp)
                 }
             }
-            T("Se envía un resumen de tus datos a la IA de tu servidor, sin números de cuenta.", Type.meta, c.t3, Modifier.fillMaxWidth(), align = androidx.compose.ui.text.style.TextAlign.Center)
+            T("Se envían a la IA de tu servidor los datos que hacen falta para responder, sin números de cuenta.", Type.meta, c.t3, Modifier.fillMaxWidth(), align = androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
 

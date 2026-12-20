@@ -89,7 +89,7 @@ class Api(private val server: String, private val token: String) {
             put("history", JSONArray().also { a -> history.forEach { a.put(JSONObject().put("fromUser", it.fromUser).put("text", it.transcript ?: it.text)) } })
             model?.let { put("model", it) }
         }
-        return send("POST", "/api/v1/chat", body, null, readTimeoutMs = 90_000) { text ->
+        return send("POST", "/api/v1/chat", body, null, readTimeoutMs = 180_000) { text ->
             val o = JSONObject(text)
             ChatAnswer(o.optBoolean("succeeded"), o.strOrNull("text"), o.strOrNull("error"),
                 o.optJSONArray("charts")?.objects()?.map(ChatChart::from) ?: emptyList(), o.strOrNull("transcript"))

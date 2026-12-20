@@ -16,7 +16,7 @@ internal sealed class AiClient(IAiSettingsStore store, ISecretProtector protecto
 {
     private static readonly HttpClient Shared = new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
     {
-        Timeout = TimeSpan.FromSeconds(45),
+        Timeout = TimeSpan.FromSeconds(120), // un modelo local puede tardar en cargarse la primera vez
     };
 
     private readonly HttpClient _http = http ?? Shared;
@@ -46,6 +46,84 @@ internal sealed class AiClient(IAiSettingsStore store, ISecretProtector protecto
         catch (OperationCanceledException) { return AiReply.Fail("Se agotó el tiempo de espera."); }
         catch (HttpRequestException ex) { return AiReply.Fail(Unreachable(ex.HttpRequestError, await SafeBaseUrlAsync())); }
         catch (JsonException) { return AiReply.Fail("La respuesta del proveedor no tiene el formato esperado."); }
+    }
+
+    private const int MaxToolSteps = 6;
+    private const int MaxToolResult = 8000;
+
+    public async Task<AiReply> CompleteWithToolsAsync(
+        AiRequest request, IReadOnlyList<AiTool> tools, Func<AiToolCall, CancellationToken, Task<string>> run, CancellationToken ct = default)
+    {
+        try
+        {
+            var stored = await store.LoadAsync(ct);
+            var config = stored.Config;
+            if (!config.Enabled) return AiReply.Fail("La IA está desactivada.");
+            // Por ahora solo el formato de OpenAI (OpenAI, Ollama y compatibles); con Claude y Gemini se responde con el resumen de siempre.
+            if (config.Provider is AiProvider.Anthropic or AiProvider.Gemini) return AiReply.NoTools("Este proveedor aún no se usa con herramientas.");
+
+            string? key = null;
+            if (stored.ProtectedKey is not null)
+            {
+                key = protector.Unprotect(stored.ProtectedKey);
+                if (key is null) return AiReply.Fail("No se puede leer la clave guardada (cambiaron las claves del servidor). Vuelve a escribirla.");
+            }
+            if (key is null && AiProviders.NeedsKey(config.Provider)) return AiReply.Fail("Falta la clave de API.");
+
+            var model = request.Model ?? config.Model;
+            var baseUrl = (config.BaseUrl ?? AiProviders.DefaultBaseUrl(config.Provider)).TrimEnd('/');
+            var messages = Messages(request, "user", "assistant", true);
+            var defs = new JsonArray(tools.Select(t => (JsonNode)new JsonObject
+            {
+                ["type"] = "function",
+                ["function"] = new JsonObject { ["name"] = t.Name, ["description"] = t.Description, ["parameters"] = JsonNode.Parse(t.ParametersSchema) },
+            }).ToArray());
+            var used = new List<string>();
+
+            for (var step = 0; step < MaxToolSteps; step++)
+            {
+                using var message = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/chat/completions")
+                {
+                    Content = JsonContent.Create(new JsonObject { ["model"] = model, ["messages"] = JsonNode.Parse(messages.ToJsonString()), ["tools"] = JsonNode.Parse(defs.ToJsonString()) }),
+                };
+                if (key is not null) message.Headers.Authorization = new("Bearer", key);
+                using var response = await _http.SendAsync(message, ct);
+                var body = await response.Content.ReadAsStringAsync(ct);
+                if (!response.IsSuccessStatusCode)
+                {
+                    // Ollama: «registry.ollama.ai/library/gemma3 does not support tools» (400).
+                    if ((int)response.StatusCode == 400 && body.Contains("tool", StringComparison.OrdinalIgnoreCase)) return AiReply.NoTools(Describe(response.StatusCode, body));
+                    return AiReply.Fail(Describe(response.StatusCode, body));
+                }
+
+                using var doc = JsonDocument.Parse(body);
+                var msg = doc.RootElement.GetProperty("choices")[0].GetProperty("message");
+                var calls = msg.TryGetProperty("tool_calls", out var tc) && tc.ValueKind == JsonValueKind.Array ? tc.EnumerateArray().ToList() : [];
+                if (calls.Count == 0)
+                {
+                    var text = msg.TryGetProperty("content", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
+                    return string.IsNullOrWhiteSpace(text) ? AiReply.Fail("El proveedor respondió sin texto.") : AiReply.Ok(text) with { ToolsUsed = used };
+                }
+
+                messages.Add(JsonNode.Parse(msg.GetRawText()));
+                foreach (var call in calls)
+                {
+                    var fn = call.GetProperty("function");
+                    var id = call.TryGetProperty("id", out var idEl) ? idEl.GetString() ?? string.Empty : string.Empty;
+                    var name = fn.GetProperty("name").GetString() ?? string.Empty;
+                    var args = fn.TryGetProperty("arguments", out var a) ? (a.ValueKind == JsonValueKind.String ? a.GetString() : a.GetRawText()) ?? "{}" : "{}";
+                    used.Add(name);
+                    var result = await run(new AiToolCall(id, name, args), ct);
+                    if (result.Length > MaxToolResult) result = result[..MaxToolResult] + "\n[resultado recortado]";
+                    messages.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = id, ["name"] = name, ["content"] = result });
+                }
+            }
+            return AiReply.Fail("La consulta necesitó demasiados pasos. Prueba con una pregunta más concreta.");
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (OperationCanceledException) { return AiReply.Fail("Se agotó el tiempo de espera."); }
+        catch (HttpRequestException ex) { return AiReply.Fail(Unreachable(ex.HttpRequestError, await SafeBaseUrlAsync())); }
+        catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException) { return AiReply.Fail("La respuesta del proveedor no tiene el formato esperado."); }
     }
 
     public async Task<AiModels> ListModelsAsync(CancellationToken ct = default)

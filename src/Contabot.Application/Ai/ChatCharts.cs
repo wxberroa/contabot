@@ -51,6 +51,9 @@ public static partial class ChatCharts
         return (clean, charts);
     }
 
+    /// <summary>¿La pregunta pide una gráfica (o sigue la anterior)? Sirve para cargar los datos de las gráficas solo cuando hacen falta.</summary>
+    public static bool Wants(string question, IReadOnlyList<AiTurn>? history) => Asked().IsMatch(question) || IsFollowUp(question, history);
+
     /// <summary>Marcadores de las gráficas que acompañaron una respuesta, para que el modelo vea en el historial que ya dio una.</summary>
     public static string WithMarkers(string text, IEnumerable<ChatChart> charts) =>
         string.Join('\n', new[] { text }.Concat(charts.Select(c => $"[[grafica:{c.Id}:{c.Currency}]]")));

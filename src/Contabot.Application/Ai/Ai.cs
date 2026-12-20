@@ -66,8 +66,11 @@ public sealed record AiTurn(bool FromUser, string Text);
 /// <param name="Model">Solo para esta consulta; sin valor se usa el modelo guardado en los ajustes.</param>
 public sealed record AiRequest(string System, string User, int MaxTokens = 400, IReadOnlyList<AiTurn>? History = null, string? Model = null);
 
-public sealed record AiReply(bool Succeeded, string? Text, string? Error, IReadOnlyList<ChatChart>? Charts = null)
+public sealed record AiReply(bool Succeeded, string? Text, string? Error, IReadOnlyList<ChatChart>? Charts = null, bool ToolsUnsupported = false, IReadOnlyList<string>? ToolsUsed = null)
 {
+    /// <summary>El modelo o el proveedor no admite herramientas: quien llama puede volver al modo sin ellas.</summary>
+    public static AiReply NoTools(string error) => new(false, null, error, null, true);
+
     public static AiReply Ok(string text) => new(true, text, null);
     public static AiReply Fail(string error) => new(false, null, error);
 }
@@ -79,10 +82,22 @@ public sealed record AiModels(bool Succeeded, IReadOnlyList<string> Models, stri
     public static AiModels Fail(string error, string? current = null) => new(false, [], current, error);
 }
 
+/// <summary>Una herramienta que el modelo puede pedir. <see cref="ParametersSchema"/> es un JSON Schema (objeto).</summary>
+public sealed record AiTool(string Name, string Description, string ParametersSchema);
+
+public sealed record AiToolCall(string Id, string Name, string Arguments);
+
 /// <summary>Una consulta al modelo elegido. Nunca lanza: un fallo vuelve como <see cref="AiReply"/> con un motivo legible (sin la clave).</summary>
 public interface IAiClient
 {
     Task<AiReply> CompleteAsync(AiRequest request, CancellationToken ct = default);
+
+    /// <summary>
+    /// Como <see cref="CompleteAsync"/>, pero el modelo puede pedir herramientas: cada petición se ejecuta con <paramref name="run"/>
+    /// (su resultado vuelve al modelo) hasta que responde con texto, con un máximo de pasos. Si el modelo o el proveedor no admiten
+    /// herramientas, devuelve <see cref="AiReply.ToolsUnsupported"/>. Nunca lanza.
+    /// </summary>
+    Task<AiReply> CompleteWithToolsAsync(AiRequest request, IReadOnlyList<AiTool> tools, Func<AiToolCall, CancellationToken, Task<string>> run, CancellationToken ct = default);
 
     /// <summary>Pregunta al proveedor qué modelos ofrece (solo los que sirven para conversar). Nunca lanza.</summary>
     Task<AiModels> ListModelsAsync(CancellationToken ct = default);

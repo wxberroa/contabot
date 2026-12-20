@@ -1126,7 +1126,7 @@
   "Datos de hoy, {0}": "Data as of today, {0}",
   "Copiado": "Copied",
   "Enviar": "Send",
-  "Se envía un resumen de tus datos a {0}, sin números de cuenta.": "A summary of your data is sent to {0}, without account numbers.",
+  "Se envían a {0} los datos que hacen falta para responder, sin números de cuenta.": "The data needed to answer is sent to {0}, without account numbers.",
   "tu servidor local": "your local server",
   "Modelo de esta conversación": "Model for this conversation",
   "Usar siempre este": "Always use this one",

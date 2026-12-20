@@ -295,7 +295,7 @@ internal object En {
         "¿Cómo voy con mis presupuestos?" to "How am I doing with my budgets?",
         "Mirando tus datos…" to "Looking at your data…",
         "Pregunta algo sobre tus finanzas…" to "Ask something about your finances…",
-        "Se envía un resumen de tus datos a la IA de tu servidor, sin números de cuenta." to "A summary of your data is sent to your server’s AI, without account numbers.",
+        "Se envían a la IA de tu servidor los datos que hacen falta para responder, sin números de cuenta." to "The data needed to answer is sent to your server’s AI, without account numbers.",
         "Modelo de esta conversación" to "Model for this conversation",
         "Solo cambia esta conversación; el predeterminado se elige en la web." to "This only changes this conversation; the default is chosen on the web.",
         "Predeterminado" to "Default",
