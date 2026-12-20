@@ -330,4 +330,85 @@ public class AiTests
         Assert.DoesNotContain("host.docker.internal", remote.Error);
         Assert.Contains("servidor", remote.Error);
     }
+
+    // ---- Lista de modelos ----------------------------------------------------------------------------------
+
+    private static async Task<(AiModels Models, (string Path, string Body, HttpListenerRequest Request) Seen)> List(AiProvider provider, string json, string? key = "k")
+    {
+        var (url, served) = Serve(200, json);
+        var store = new MemoryStore { Value = new AiStored(new AiConfig(true, provider, "actual", url, key is not null), key is null ? null : "enc:" + key) };
+        using var sp = Build(store);
+        var models = await sp.GetRequiredService<IAiClient>().ListModelsAsync();
+        return (models, await served);
+    }
+
+    [Fact]
+    public async Task Claude_lista_sus_modelos_con_la_clave_en_cabecera()
+    {
+        var (models, seen) = await List(AiProvider.Anthropic, """{"data":[{"id":"claude-b"},{"id":"claude-a"}]}""");
+
+        Assert.True(models.Succeeded, models.Error);
+        Assert.Equal(["claude-a", "claude-b"], models.Models);
+        Assert.Equal("/v1/models", seen.Path);
+        Assert.Equal("k", seen.Request.Headers["x-api-key"]);
+    }
+
+    [Fact]
+    public async Task OpenAI_oculta_los_modelos_que_no_sirven_para_conversar()
+    {
+        var (models, _) = await List(AiProvider.OpenAi,
+            """{"data":[{"id":"gpt-4o-mini"},{"id":"text-embedding-3-small"},{"id":"whisper-1"},{"id":"dall-e-3"},{"id":"gpt-4o"}]}""");
+
+        Assert.Equal(["gpt-4o", "gpt-4o-mini"], models.Models);
+    }
+
+    [Fact]
+    public async Task Gemini_solo_lista_los_que_generan_contenido_y_quita_el_prefijo()
+    {
+        var (models, seen) = await List(AiProvider.Gemini, """
+            {"models":[{"name":"models/gemini-2.0-flash","supportedGenerationMethods":["generateContent"]},
+                       {"name":"models/embedding-001","supportedGenerationMethods":["embedContent"]}]}
+            """);
+
+        Assert.Equal(["gemini-2.0-flash"], models.Models);
+        Assert.Equal("/v1beta/models", seen.Path);
+        Assert.Equal("k", seen.Request.Headers["x-goog-api-key"]);
+    }
+
+    [Fact]
+    public async Task Un_servidor_local_lista_lo_que_tiene_instalado_sin_clave()
+    {
+        var (models, seen) = await List(AiProvider.Compatible, """{"data":[{"id":"gemma3:4b"},{"id":"llama3.2"}]}""", key: null);
+
+        Assert.Equal(["gemma3:4b", "llama3.2"], models.Models);
+        Assert.Equal("/models", seen.Path);
+        Assert.Null(seen.Request.Headers["Authorization"]);
+        Assert.Equal("actual", models.Default);
+    }
+
+    [Fact]
+    public async Task Si_el_proveedor_rechaza_la_lista_se_explica_y_no_se_lanza()
+    {
+        var (url, _) = Serve(401, """{"error":{"message":"clave incorrecta"}}""");
+        var store = new MemoryStore { Value = new AiStored(new AiConfig(true, AiProvider.OpenAi, "m", url, true), "enc:k") };
+        using var sp = Build(store);
+
+        var models = await sp.GetRequiredService<IAiClient>().ListModelsAsync();
+
+        Assert.False(models.Succeeded);
+        Assert.Empty(models.Models);
+        Assert.Contains("rechaz", models.Error);
+    }
+
+    [Fact]
+    public async Task El_modelo_elegido_en_la_consulta_sustituye_al_de_los_ajustes()
+    {
+        var (url, served) = Serve(200, """{"choices":[{"message":{"content":"ok"}}]}""");
+        var store = new MemoryStore { Value = new AiStored(new AiConfig(true, AiProvider.Compatible, "de-ajustes", url, false), null) };
+        using var sp = Build(store);
+
+        await sp.GetRequiredService<IAiClient>().CompleteAsync(new AiRequest("s", "u", Model: "elegido"));
+
+        Assert.Contains("\"model\":\"elegido\"", (await served).Body);
+    }
 }

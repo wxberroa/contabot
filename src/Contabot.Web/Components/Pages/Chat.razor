@@ -2,6 +2,8 @@
 @using Contabot.Application.Ai
 @inject IAiQueries Queries
 @inject IFinanceChat Assistant
+@inject ICommandHandler<SaveAiConfigCommand, bool> SaveConfig
+@inject ISnackbar Snackbar
 @inject IJSRuntime JS
 @inject TimeProvider Clock
 @inject UserSession Session
@@ -84,7 +86,7 @@ else
                         <div class="stmt">
                             <div class="prose">@((MarkupString)ChatMarkup.ToHtml(current.Answer))</div>
                             <div class="stmt-foot">
-                                <span class="stamp"><i aria-hidden="true"></i>@T.F("Datos de hoy, {0}", current.Stamp) · @_config.Model</span>
+                                <span class="stamp"><i aria-hidden="true"></i>@T.F("Datos de hoy, {0}", current.Stamp) · @current.Model</span>
                                 <button class="btn btn-sm text" type="button" @onclick="() => CopyAsync(current)">
                                     @(_copied == current ? T["Copiado"] : T["Copiar"])
                                 </button>
@@ -103,15 +105,33 @@ else
                     <Ico Name="arrow" Size="18" />
                 </button>
             </form>
-            <p class="privacy"><Ico Name="lock" Size="12" /> @T.F("Se envía un resumen de tus datos a {0}, sin números de cuenta.", Destination)</p>
+            <div class="composer-meta">
+                <span class="model-line">
+                    <label class="model-pick" title="@(_models is { Succeeded: false } ? _models.Error : T["Modelo de esta conversación"])">
+                        <i aria-hidden="true"></i>
+                        <select aria-label="@T["Modelo de esta conversación"]" autocomplete="off" disabled="@_busy" @onchange="e => _model = e.Value?.ToString() ?? _model">
+                            @foreach (var m in ModelOptions)
+                            {
+                                <option @key="m" value="@m" selected="@(m == _model)">@m</option>
+                            }
+                        </select>
+                    </label>
+                    @if (Session.IsAdmin && _model != _config.Model)
+                    {
+                        <button class="btn btn-sm text" type="button" disabled="@_busy" @onclick="MakeDefault">@T["Usar siempre este"]</button>
+                    }
+                </span>
+                <p class="privacy"><Ico Name="lock" Size="12" /> @T.F("Se envía un resumen de tus datos a {0}, sin números de cuenta.", Destination)</p>
+            </div>
         </div>
     </div>
 }
 
 @code {
-    private sealed class Entry(string question, string stamp)
+    private sealed class Entry(string question, string stamp, string model)
     {
         public string Question { get; } = question;
+        public string Model { get; } = model;
         public string Stamp { get; } = stamp;
         public string? Answer { get; set; }
         public bool Failed { get; set; }
@@ -122,6 +142,8 @@ else
     private string _input = string.Empty;
     private bool _busy, _scroll;
     private Entry? _copied;
+    private AiModels? _models;
+    private string _model = string.Empty;
 
     private (string Label, string Question)[] Suggestions => [
         (T["Este mes"], T["¿En qué gasté más este mes?"]),
@@ -135,10 +157,21 @@ else
     {
         await Session.LoadAsync();
         _config = await Queries.GetAsync();
+        _model = _config.Model;
     }
+
+    /// <summary>El modelo de los ajustes siempre aparece, aunque el proveedor no lo liste o no se pueda leer la lista.</summary>
+    private IEnumerable<string> ModelOptions =>
+        (_models?.Models ?? []).Prepend(_config!.Model).Prepend(_model).Distinct();
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (firstRender && _config?.CanChat == true)
+        {
+            _models = await Assistant.ListModelsAsync();
+            StateHasChanged();
+            return;
+        }
         if (!_scroll || _entries.Count == 0) return;
         _scroll = false;
         await JS.InvokeVoidAsync("contabot.scrollToEnd", "composer");
@@ -154,7 +187,7 @@ else
         // Lo que ya se contestó con éxito es el contexto; los fallos no cuentan.
         var history = _entries.Where(e => e.Answer is not null && !e.Failed)
             .SelectMany(e => new[] { new AiTurn(true, e.Question), new AiTurn(false, e.Answer!) }).ToList();
-        var entry = new Entry(question, Clock.GetLocalNow().ToString("d MMM"));
+        var entry = new Entry(question, Clock.GetLocalNow().ToString("d MMM"), _model);
         _entries.Add(entry);
         _input = string.Empty;
         await Run(entry, history);
@@ -176,7 +209,7 @@ else
         _scroll = true;
         StateHasChanged();
 
-        var reply = await Assistant.AskAsync(entry.Question, history);
+        var reply = await Assistant.AskAsync(entry.Question, history, entry.Model);
 
         _busy = false;
         _scroll = true;
@@ -188,6 +221,16 @@ else
     {
         await JS.InvokeVoidAsync("navigator.clipboard.writeText", entry.Answer);
         _copied = entry;
+    }
+
+    private async Task MakeDefault()
+    {
+        if (_config is null) return;
+        var result = await SaveConfig.HandleAsync(new SaveAiConfigCommand(
+            _config.Enabled, _config.Provider, _model, _config.BaseUrl, null, false, _config.ChatEnabled));
+        if (result.IsFailure) { Snackbar.Add(T.Err(result.Error!), Severity.Error); return; }
+        _config = await Queries.GetAsync();
+        Snackbar.Add(T.F("«{0}» es ahora el modelo predeterminado.", _model), Severity.Success);
     }
 
     private void Clear() { _entries.Clear(); _copied = null; }

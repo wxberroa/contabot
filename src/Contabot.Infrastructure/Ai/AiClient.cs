@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Contabot.Application.Ai;
 using Contabot.Application.Notifications;
+using System.Net.Http.Headers;
 
 namespace Contabot.Infrastructure.Ai;
 
@@ -36,7 +37,7 @@ internal sealed class AiClient(IAiSettingsStore store, ISecretProtector protecto
             }
             if (key is null && AiProviders.NeedsKey(config.Provider)) return AiReply.Fail("Falta la clave de API.");
 
-            using var message = Build(config, key, request);
+            using var message = Build(config with { Model = request.Model ?? config.Model }, key, request);
             using var response = await _http.SendAsync(message, ct);
             var body = await response.Content.ReadAsStringAsync(ct);
             return response.IsSuccessStatusCode ? Parse(config.Provider, body) : AiReply.Fail(Describe(response.StatusCode, body));
@@ -45,6 +46,85 @@ internal sealed class AiClient(IAiSettingsStore store, ISecretProtector protecto
         catch (OperationCanceledException) { return AiReply.Fail("Se agotó el tiempo de espera."); }
         catch (HttpRequestException ex) { return AiReply.Fail(Unreachable(ex.HttpRequestError, await SafeBaseUrlAsync())); }
         catch (JsonException) { return AiReply.Fail("La respuesta del proveedor no tiene el formato esperado."); }
+    }
+
+    public async Task<AiModels> ListModelsAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            var stored = await store.LoadAsync(ct);
+            var config = stored.Config;
+            if (!config.Enabled) return AiModels.Fail("La IA está desactivada.", config.Model);
+
+            string? key = null;
+            if (stored.ProtectedKey is not null)
+            {
+                key = protector.Unprotect(stored.ProtectedKey);
+                if (key is null) return AiModels.Fail("No se puede leer la clave guardada (cambiaron las claves del servidor). Vuelve a escribirla.", config.Model);
+            }
+            if (key is null && AiProviders.NeedsKey(config.Provider)) return AiModels.Fail("Falta la clave de API.", config.Model);
+
+            using var message = BuildList(config, key);
+            using var response = await _http.SendAsync(message, ct);
+            var body = await response.Content.ReadAsStringAsync(ct);
+            if (!response.IsSuccessStatusCode) return AiModels.Fail(Describe(response.StatusCode, body), config.Model);
+
+            return AiModels.Ok(ParseModels(config.Provider, body), config.Model);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (OperationCanceledException) { return AiModels.Fail("Se agotó el tiempo de espera."); }
+        catch (HttpRequestException ex) { return AiModels.Fail(Unreachable(ex.HttpRequestError, await SafeBaseUrlAsync())); }
+        catch (JsonException) { return AiModels.Fail("La respuesta del proveedor no tiene el formato esperado."); }
+    }
+
+    private static HttpRequestMessage BuildList(AiConfig config, string? key)
+    {
+        var baseUrl = (config.BaseUrl ?? AiProviders.DefaultBaseUrl(config.Provider)).TrimEnd('/');
+        HttpRequestMessage message;
+        switch (config.Provider)
+        {
+            case AiProvider.Anthropic:
+                message = new(HttpMethod.Get, $"{baseUrl}/v1/models?limit=1000");
+                message.Headers.Add("x-api-key", key);
+                message.Headers.Add("anthropic-version", "2023-06-01");
+                break;
+            case AiProvider.Gemini:
+                message = new(HttpMethod.Get, $"{baseUrl}/v1beta/models?pageSize=1000");
+                message.Headers.Add("x-goog-api-key", key);
+                break;
+            default:
+                message = new(HttpMethod.Get, $"{baseUrl}/models");
+                if (key is not null) message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+                break;
+        }
+        return message;
+    }
+
+    // OpenAI mezcla en su lista modelos de voz, imagen o vectores que no sirven para conversar.
+    private static readonly string[] NotChat =
+        ["embedding", "whisper", "tts", "dall-e", "moderation", "audio", "realtime", "image", "transcribe", "davinci", "babbage"];
+
+    private static List<string> ParseModels(AiProvider provider, string body)
+    {
+        using var doc = JsonDocument.Parse(body);
+        var root = doc.RootElement;
+        IEnumerable<string?> ids = provider switch
+        {
+            AiProvider.Gemini => root.TryGetProperty("models", out var models)
+                ? models.EnumerateArray()
+                    .Where(m => m.TryGetProperty("supportedGenerationMethods", out var methods)
+                        && methods.EnumerateArray().Any(x => x.GetString() == "generateContent"))
+                    .Select(m => m.GetProperty("name").GetString()?.Replace("models/", ""))
+                : [],
+            _ => root.TryGetProperty("data", out var data)
+                ? data.EnumerateArray().Select(m => m.TryGetProperty("id", out var id) ? id.GetString() : null)
+                : [],
+        };
+
+        return ids.Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id!)
+            .Where(id => provider != AiProvider.OpenAi || !NotChat.Any(x => id.Contains(x, StringComparison.OrdinalIgnoreCase)))
+            .Distinct().Order(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     private async Task<string?> SafeBaseUrlAsync()

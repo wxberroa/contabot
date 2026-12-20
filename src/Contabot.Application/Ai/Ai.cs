@@ -63,7 +63,8 @@ public interface IAiSettingsStore
 /// <summary>Un turno anterior de la conversación.</summary>
 public sealed record AiTurn(bool FromUser, string Text);
 
-public sealed record AiRequest(string System, string User, int MaxTokens = 400, IReadOnlyList<AiTurn>? History = null);
+/// <param name="Model">Solo para esta consulta; sin valor se usa el modelo guardado en los ajustes.</param>
+public sealed record AiRequest(string System, string User, int MaxTokens = 400, IReadOnlyList<AiTurn>? History = null, string? Model = null);
 
 public sealed record AiReply(bool Succeeded, string? Text, string? Error)
 {
@@ -71,10 +72,20 @@ public sealed record AiReply(bool Succeeded, string? Text, string? Error)
     public static AiReply Fail(string error) => new(false, null, error);
 }
 
+/// <summary>Los modelos que ofrece el proveedor, ya ordenados. <see cref="Default"/> es el de los ajustes.</summary>
+public sealed record AiModels(bool Succeeded, IReadOnlyList<string> Models, string? Default, string? Error)
+{
+    public static AiModels Ok(IReadOnlyList<string> models, string? current) => new(true, models, current, null);
+    public static AiModels Fail(string error, string? current = null) => new(false, [], current, error);
+}
+
 /// <summary>Una consulta al modelo elegido. Nunca lanza: un fallo vuelve como <see cref="AiReply"/> con un motivo legible (sin la clave).</summary>
 public interface IAiClient
 {
     Task<AiReply> CompleteAsync(AiRequest request, CancellationToken ct = default);
+
+    /// <summary>Pregunta al proveedor qué modelos ofrece (solo los que sirven para conversar). Nunca lanza.</summary>
+    Task<AiModels> ListModelsAsync(CancellationToken ct = default);
 }
 
 /// <summary>Con <c>ApiKey</c> vacía se conserva la guardada; <c>ClearKey</c> la borra.</summary>
@@ -142,5 +153,9 @@ internal sealed class TestAiConnectionHandler(IAiSettingsStore store, IAiClient 
 public interface IFinanceChat
 {
     /// <param name="history">Turnos anteriores (los más recientes); los datos se vuelven a leer en cada pregunta.</param>
-    Task<AiReply> AskAsync(string question, IReadOnlyList<AiTurn> history, CancellationToken ct = default);
+    /// <param name="model">Modelo para esta conversación; sin valor, el predeterminado de los ajustes.</param>
+    Task<AiReply> AskAsync(string question, IReadOnlyList<AiTurn> history, string? model = null, CancellationToken ct = default);
+
+    /// <summary>Modelos entre los que se puede elegir en el chat. Solo si el chat está activado.</summary>
+    Task<AiModels> ListModelsAsync(CancellationToken ct = default);
 }

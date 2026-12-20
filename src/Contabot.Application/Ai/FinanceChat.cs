@@ -139,7 +139,7 @@ internal sealed class FinanceChat(
         {data}
         """;
 
-    public async Task<AiReply> AskAsync(string question, IReadOnlyList<AiTurn> history, CancellationToken ct = default)
+    public async Task<AiReply> AskAsync(string question, IReadOnlyList<AiTurn> history, string? model = null, CancellationToken ct = default)
     {
         question = question?.Trim() ?? string.Empty;
         if (question.Length == 0) return AiReply.Fail("Escribe una pregunta.");
@@ -148,10 +148,20 @@ internal sealed class FinanceChat(
         var config = (await store.LoadAsync(ct)).Config;
         if (!config.CanChat) return AiReply.Fail("El chat está desactivado. Un administrador puede activarlo en Configuración → Inteligencia artificial.");
 
+        model = string.IsNullOrWhiteSpace(model) ? null : model.Trim();
+        if (model is { Length: > 100 }) return AiReply.Fail("El nombre del modelo es demasiado largo.");
+
         var data = await LoadAsync(ct);
         var recent = history.TakeLast(MaxHistory)
             .Select(t => t with { Text = t.Text.Length > MaxHistoryText ? t.Text[..MaxHistoryText] : t.Text }).ToList();
-        return await client.CompleteAsync(new AiRequest(SystemPrompt(ChatSnapshot.Render(data)), question, 800, recent), ct);
+        return await client.CompleteAsync(new AiRequest(SystemPrompt(ChatSnapshot.Render(data)), question, 800, recent, model), ct);
+    }
+
+    public async Task<AiModels> ListModelsAsync(CancellationToken ct = default)
+    {
+        var config = (await store.LoadAsync(ct)).Config;
+        if (!config.CanChat) return AiModels.Fail("El chat está desactivado.", config.Model);
+        return await client.ListModelsAsync(ct);
     }
 
     private async Task<ChatData> LoadAsync(CancellationToken ct)

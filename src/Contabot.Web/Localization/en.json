@@ -1123,5 +1123,8 @@
   "Copiado": "Copied",
   "Enviar": "Send",
   "Se envía un resumen de tus datos a {0}, sin números de cuenta.": "A summary of your data is sent to {0}, without account numbers.",
-  "tu servidor local": "your local server"
+  "tu servidor local": "your local server",
+  "Modelo de esta conversación": "Model for this conversation",
+  "Usar siempre este": "Always use this one",
+  "«{0}» es ahora el modelo predeterminado.": "“{0}” is now the default model."
 }
