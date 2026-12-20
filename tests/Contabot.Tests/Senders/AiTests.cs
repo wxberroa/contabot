@@ -145,9 +145,59 @@ public class AiTests
     }
 
     [Fact]
-    public async Task Claude_y_Gemini_aun_no_usan_herramientas()
+    public async Task Claude_pide_una_herramienta_con_tool_use_y_recibe_un_tool_result()
     {
-        var store = new MemoryStore { Value = new AiStored(new AiConfig(true, AiProvider.Anthropic, "m", "http://127.0.0.1:1", true), "enc:k") };
+        var (url, bodies) = ServeSequence(
+            (200, """{"content":[{"type":"text","text":"Miro."},{"type":"tool_use","id":"tu_1","name":"gastos","input":{"desde":"2026-12-14"}}],"stop_reason":"tool_use"}"""),
+            (200, """{"content":[{"type":"text","text":"Gastaste 8400 DOP."}]}"""));
+        var store = new MemoryStore { Value = new AiStored(new AiConfig(true, AiProvider.Anthropic, "claude-haiku-5-5", url, true), "enc:k") };
+        using var sp = Build(store);
+        var calls = new List<AiToolCall>();
+
+        var reply = await sp.GetRequiredService<IAiClient>().CompleteWithToolsAsync(new AiRequest("sistema", "¿cuánto gasté?"), OneTool,
+            (call, _) => { calls.Add(call); return Task.FromResult("TOTAL 8400"); });
+
+        Assert.True(reply.Succeeded, reply.Error);
+        Assert.Equal("Gastaste 8400 DOP.", reply.Text);
+        Assert.Equal(["gastos"], reply.ToolsUsed);
+        Assert.Equal("tu_1", calls[0].Id);
+        Assert.Contains("2026-12-14", calls[0].Arguments);
+        var seen = await bodies;
+        Assert.Contains("\"input_schema\"", seen[0]);
+        Assert.Contains("\"type\":\"tool_result\"", seen[1]);
+        Assert.Contains("\"tool_use_id\":\"tu_1\"", seen[1]);
+        Assert.Contains("TOTAL 8400", seen[1]);
+        Assert.Contains("\"type\":\"tool_use\"", seen[1]); // el turno del asistente vuelve completo
+    }
+
+    [Fact]
+    public async Task Gemini_pide_una_herramienta_con_functionCall_y_recibe_un_functionResponse()
+    {
+        var (url, bodies) = ServeSequence(
+            (200, """{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"gastos","args":{"desde":"2026-12-14"}}}]}}]}"""),
+            (200, """{"candidates":[{"content":{"role":"model","parts":[{"text":"Gastaste 8400 DOP."}]}}]}"""));
+        var store = new MemoryStore { Value = new AiStored(new AiConfig(true, AiProvider.Gemini, "gemini-2.0-flash", url, true), "enc:g") };
+        using var sp = Build(store);
+        var tools = new AiTool[] { new("gastos", "suma", """{"type":"object","properties":{"desde":{"type":"string"}}}"""), new("resumen_hogar", "foto", """{"type":"object","properties":{}}""") };
+
+        var reply = await sp.GetRequiredService<IAiClient>().CompleteWithToolsAsync(new AiRequest("sistema", "¿cuánto gasté?"), tools,
+            (call, _) => Task.FromResult("TOTAL 8400"));
+
+        Assert.True(reply.Succeeded, reply.Error);
+        Assert.Equal("Gastaste 8400 DOP.", reply.Text);
+        Assert.Equal(["gastos"], reply.ToolsUsed);
+        var seen = await bodies;
+        Assert.Contains("\"functionDeclarations\"", seen[0]);
+        Assert.DoesNotContain("\"properties\":{}", seen[0]); // una herramienta sin parámetros no lleva objeto vacío
+        Assert.Contains("\"functionResponse\"", seen[1]);
+        Assert.Contains("TOTAL 8400", seen[1]);
+    }
+
+    [Fact]
+    public async Task Un_error_400_de_herramientas_en_Claude_o_Gemini_tambien_permite_volver_al_modo_de_siempre()
+    {
+        var (url, _) = ServeSequence((400, """{"error":{"message":"Function calling is not enabled for this model"}}"""));
+        var store = new MemoryStore { Value = new AiStored(new AiConfig(true, AiProvider.Gemini, "gemma-3", url, true), "enc:g") };
         using var sp = Build(store);
 
         var reply = await sp.GetRequiredService<IAiClient>().CompleteWithToolsAsync(new AiRequest("s", "u"), OneTool, (_, _) => Task.FromResult(""));

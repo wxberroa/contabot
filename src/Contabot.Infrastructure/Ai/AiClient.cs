@@ -59,8 +59,6 @@ internal sealed class AiClient(IAiSettingsStore store, ISecretProtector protecto
             var stored = await store.LoadAsync(ct);
             var config = stored.Config;
             if (!config.Enabled) return AiReply.Fail("La IA está desactivada.");
-            // Por ahora solo el formato de OpenAI (OpenAI, Ollama y compatibles); con Claude y Gemini se responde con el resumen de siempre.
-            if (config.Provider is AiProvider.Anthropic or AiProvider.Gemini) return AiReply.NoTools("Este proveedor aún no se usa con herramientas.");
 
             string? key = null;
             if (stored.ProtectedKey is not null)
@@ -72,58 +70,189 @@ internal sealed class AiClient(IAiSettingsStore store, ISecretProtector protecto
 
             var model = request.Model ?? config.Model;
             var baseUrl = (config.BaseUrl ?? AiProviders.DefaultBaseUrl(config.Provider)).TrimEnd('/');
-            var messages = Messages(request, "user", "assistant", true);
-            var defs = new JsonArray(tools.Select(t => (JsonNode)new JsonObject
+            var loop = new ToolLoop(request, tools, run, new List<string>());
+            return config.Provider switch
             {
-                ["type"] = "function",
-                ["function"] = new JsonObject { ["name"] = t.Name, ["description"] = t.Description, ["parameters"] = JsonNode.Parse(t.ParametersSchema) },
-            }).ToArray());
-            var used = new List<string>();
-
-            for (var step = 0; step < MaxToolSteps; step++)
-            {
-                using var message = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/chat/completions")
-                {
-                    Content = JsonContent.Create(new JsonObject { ["model"] = model, ["messages"] = JsonNode.Parse(messages.ToJsonString()), ["tools"] = JsonNode.Parse(defs.ToJsonString()) }),
-                };
-                if (key is not null) message.Headers.Authorization = new("Bearer", key);
-                using var response = await _http.SendAsync(message, ct);
-                var body = await response.Content.ReadAsStringAsync(ct);
-                if (!response.IsSuccessStatusCode)
-                {
-                    // Ollama: «registry.ollama.ai/library/gemma3 does not support tools» (400).
-                    if ((int)response.StatusCode == 400 && body.Contains("tool", StringComparison.OrdinalIgnoreCase)) return AiReply.NoTools(Describe(response.StatusCode, body));
-                    return AiReply.Fail(Describe(response.StatusCode, body));
-                }
-
-                using var doc = JsonDocument.Parse(body);
-                var msg = doc.RootElement.GetProperty("choices")[0].GetProperty("message");
-                var calls = msg.TryGetProperty("tool_calls", out var tc) && tc.ValueKind == JsonValueKind.Array ? tc.EnumerateArray().ToList() : [];
-                if (calls.Count == 0)
-                {
-                    var text = msg.TryGetProperty("content", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
-                    return string.IsNullOrWhiteSpace(text) ? AiReply.Fail("El proveedor respondió sin texto.") : AiReply.Ok(text) with { ToolsUsed = used };
-                }
-
-                messages.Add(JsonNode.Parse(msg.GetRawText()));
-                foreach (var call in calls)
-                {
-                    var fn = call.GetProperty("function");
-                    var id = call.TryGetProperty("id", out var idEl) ? idEl.GetString() ?? string.Empty : string.Empty;
-                    var name = fn.GetProperty("name").GetString() ?? string.Empty;
-                    var args = fn.TryGetProperty("arguments", out var a) ? (a.ValueKind == JsonValueKind.String ? a.GetString() : a.GetRawText()) ?? "{}" : "{}";
-                    used.Add(name);
-                    var result = await run(new AiToolCall(id, name, args), ct);
-                    if (result.Length > MaxToolResult) result = result[..MaxToolResult] + "\n[resultado recortado]";
-                    messages.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = id, ["name"] = name, ["content"] = result });
-                }
-            }
-            return AiReply.Fail("La consulta necesitó demasiados pasos. Prueba con una pregunta más concreta.");
+                AiProvider.Anthropic => await AnthropicToolsAsync(loop, baseUrl, model, key!, ct),
+                AiProvider.Gemini => await GeminiToolsAsync(loop, baseUrl, model, key!, ct),
+                _ => await OpenAiToolsAsync(loop, baseUrl, model, key, ct),
+            };
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (OperationCanceledException) { return AiReply.Fail("Se agotó el tiempo de espera."); }
         catch (HttpRequestException ex) { return AiReply.Fail(Unreachable(ex.HttpRequestError, await SafeBaseUrlAsync())); }
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException) { return AiReply.Fail("La respuesta del proveedor no tiene el formato esperado."); }
+    }
+
+    private sealed record ToolLoop(AiRequest Request, IReadOnlyList<AiTool> Tools, Func<AiToolCall, CancellationToken, Task<string>> Run, List<string> Used)
+    {
+        /// <summary>Ejecuta una petición del modelo y devuelve su resultado, recortado.</summary>
+        public async Task<string> ExecuteAsync(AiToolCall call, CancellationToken ct)
+        {
+            Used.Add(call.Name);
+            var result = await Run(call, ct);
+            return result.Length > MaxToolResult ? result[..MaxToolResult] + "\n[resultado recortado]" : result;
+        }
+
+        public static AiReply TooManySteps() => AiReply.Fail("La consulta necesitó demasiados pasos. Prueba con una pregunta más concreta.");
+    }
+
+    /// <summary>El proveedor rechazó las herramientas (modelo que no las admite) y no un fallo cualquiera.</summary>
+    private static bool RefusesTools(HttpStatusCode status, string body) =>
+        (int)status == 400 && (body.Contains("tool", StringComparison.OrdinalIgnoreCase) || body.Contains("function", StringComparison.OrdinalIgnoreCase));
+
+    // OpenAI, Ollama y compatibles: tool_calls en el mensaje del asistente y mensajes de rol «tool».
+    private async Task<AiReply> OpenAiToolsAsync(ToolLoop loop, string baseUrl, string model, string? key, CancellationToken ct)
+    {
+        var messages = Messages(loop.Request, "user", "assistant", true);
+        var defs = new JsonArray(loop.Tools.Select(t => (JsonNode)new JsonObject
+        {
+            ["type"] = "function",
+            ["function"] = new JsonObject { ["name"] = t.Name, ["description"] = t.Description, ["parameters"] = JsonNode.Parse(t.ParametersSchema) },
+        }).ToArray());
+
+        for (var step = 0; step < MaxToolSteps; step++)
+        {
+            using var message = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/chat/completions")
+            {
+                Content = JsonContent.Create(new JsonObject { ["model"] = model, ["messages"] = JsonNode.Parse(messages.ToJsonString()), ["tools"] = JsonNode.Parse(defs.ToJsonString()) }),
+            };
+            if (key is not null) message.Headers.Authorization = new("Bearer", key);
+            using var response = await _http.SendAsync(message, ct);
+            var body = await response.Content.ReadAsStringAsync(ct);
+            if (!response.IsSuccessStatusCode)
+                return RefusesTools(response.StatusCode, body) ? AiReply.NoTools(Describe(response.StatusCode, body)) : AiReply.Fail(Describe(response.StatusCode, body));
+
+            using var doc = JsonDocument.Parse(body);
+            var msg = doc.RootElement.GetProperty("choices")[0].GetProperty("message");
+            var calls = msg.TryGetProperty("tool_calls", out var tc) && tc.ValueKind == JsonValueKind.Array ? tc.EnumerateArray().ToList() : [];
+            if (calls.Count == 0)
+            {
+                var text = msg.TryGetProperty("content", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
+                return string.IsNullOrWhiteSpace(text) ? AiReply.Fail("El proveedor respondió sin texto.") : AiReply.Ok(text) with { ToolsUsed = loop.Used };
+            }
+
+            messages.Add(JsonNode.Parse(msg.GetRawText()));
+            foreach (var call in calls)
+            {
+                var fn = call.GetProperty("function");
+                var id = call.TryGetProperty("id", out var idEl) ? idEl.GetString() ?? string.Empty : string.Empty;
+                var name = fn.GetProperty("name").GetString() ?? string.Empty;
+                var args = fn.TryGetProperty("arguments", out var a) ? (a.ValueKind == JsonValueKind.String ? a.GetString() : a.GetRawText()) ?? "{}" : "{}";
+                var result = await loop.ExecuteAsync(new AiToolCall(id, name, args), ct);
+                messages.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = id, ["name"] = name, ["content"] = result });
+            }
+        }
+        return ToolLoop.TooManySteps();
+    }
+
+    // Claude: bloques tool_use en la respuesta; la respuesta del usuario lleva bloques tool_result.
+    private async Task<AiReply> AnthropicToolsAsync(ToolLoop loop, string baseUrl, string model, string key, CancellationToken ct)
+    {
+        var messages = Messages(loop.Request, "user", "assistant", false);
+        var defs = new JsonArray(loop.Tools.Select(t => (JsonNode)new JsonObject
+        {
+            ["name"] = t.Name, ["description"] = t.Description, ["input_schema"] = JsonNode.Parse(t.ParametersSchema),
+        }).ToArray());
+
+        for (var step = 0; step < MaxToolSteps; step++)
+        {
+            using var message = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/v1/messages")
+            {
+                Content = JsonContent.Create(new JsonObject
+                {
+                    ["model"] = model, ["max_tokens"] = Math.Max(loop.Request.MaxTokens, 1024), ["system"] = loop.Request.System,
+                    ["messages"] = JsonNode.Parse(messages.ToJsonString()), ["tools"] = JsonNode.Parse(defs.ToJsonString()),
+                }),
+            };
+            message.Headers.Add("x-api-key", key);
+            message.Headers.Add("anthropic-version", "2023-06-01");
+            using var response = await _http.SendAsync(message, ct);
+            var body = await response.Content.ReadAsStringAsync(ct);
+            if (!response.IsSuccessStatusCode)
+                return RefusesTools(response.StatusCode, body) ? AiReply.NoTools(Describe(response.StatusCode, body)) : AiReply.Fail(Describe(response.StatusCode, body));
+
+            using var doc = JsonDocument.Parse(body);
+            var content = doc.RootElement.GetProperty("content");
+            var uses = content.EnumerateArray().Where(b => b.GetProperty("type").GetString() == "tool_use").ToList();
+            if (uses.Count == 0)
+            {
+                var text = string.Concat(content.EnumerateArray().Where(b => b.GetProperty("type").GetString() == "text").Select(b => b.GetProperty("text").GetString()));
+                return string.IsNullOrWhiteSpace(text) ? AiReply.Fail("El proveedor respondió sin texto.") : AiReply.Ok(text.Trim()) with { ToolsUsed = loop.Used };
+            }
+
+            messages.Add(new JsonObject { ["role"] = "assistant", ["content"] = JsonNode.Parse(content.GetRawText()) });
+            var results = new JsonArray();
+            foreach (var use in uses)
+            {
+                var id = use.GetProperty("id").GetString() ?? string.Empty;
+                var name = use.GetProperty("name").GetString() ?? string.Empty;
+                var args = use.TryGetProperty("input", out var input) ? input.GetRawText() : "{}";
+                results.Add(new JsonObject { ["type"] = "tool_result", ["tool_use_id"] = id, ["content"] = await loop.ExecuteAsync(new AiToolCall(id, name, args), ct) });
+            }
+            messages.Add(new JsonObject { ["role"] = "user", ["content"] = results });
+        }
+        return ToolLoop.TooManySteps();
+    }
+
+    // Gemini: partes functionCall en la respuesta; la respuesta del usuario lleva partes functionResponse (sin identificador de llamada).
+    private async Task<AiReply> GeminiToolsAsync(ToolLoop loop, string baseUrl, string model, string key, CancellationToken ct)
+    {
+        var contents = new JsonArray(Turns(loop.Request).Select(t => (JsonNode)new JsonObject
+        {
+            ["role"] = t.FromUser ? "user" : "model",
+            ["parts"] = new JsonArray(new JsonObject { ["text"] = t.Text }),
+        }).ToArray());
+        var declarations = new JsonArray(loop.Tools.Select(t =>
+        {
+            var decl = new JsonObject { ["name"] = t.Name, ["description"] = t.Description };
+            var schema = JsonNode.Parse(t.ParametersSchema)!.AsObject();
+            // Sin parámetros, Gemini no admite un objeto vacío: se omite.
+            if (schema["properties"] is JsonObject { Count: > 0 }) decl["parameters"] = schema;
+            return (JsonNode)decl;
+        }).ToArray());
+
+        for (var step = 0; step < MaxToolSteps; step++)
+        {
+            using var message = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/v1beta/models/{Uri.EscapeDataString(model)}:generateContent")
+            {
+                Content = JsonContent.Create(new JsonObject
+                {
+                    ["systemInstruction"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = loop.Request.System }) },
+                    ["contents"] = JsonNode.Parse(contents.ToJsonString()),
+                    ["tools"] = new JsonArray(new JsonObject { ["functionDeclarations"] = JsonNode.Parse(declarations.ToJsonString()) }),
+                    ["generationConfig"] = new JsonObject { ["maxOutputTokens"] = Math.Max(loop.Request.MaxTokens, 1024) },
+                }),
+            };
+            message.Headers.Add("x-goog-api-key", key);
+            using var response = await _http.SendAsync(message, ct);
+            var body = await response.Content.ReadAsStringAsync(ct);
+            if (!response.IsSuccessStatusCode)
+                return RefusesTools(response.StatusCode, body) ? AiReply.NoTools(Describe(response.StatusCode, body)) : AiReply.Fail(Describe(response.StatusCode, body));
+
+            using var doc = JsonDocument.Parse(body);
+            var parts = doc.RootElement.GetProperty("candidates")[0].GetProperty("content").GetProperty("parts");
+            var calls = parts.EnumerateArray().Where(p => p.TryGetProperty("functionCall", out _)).ToList();
+            if (calls.Count == 0)
+            {
+                var text = string.Concat(parts.EnumerateArray().Where(p => p.TryGetProperty("text", out _)).Select(p => p.GetProperty("text").GetString()));
+                return string.IsNullOrWhiteSpace(text) ? AiReply.Fail("El proveedor respondió sin texto.") : AiReply.Ok(text.Trim()) with { ToolsUsed = loop.Used };
+            }
+
+            // Se devuelven las partes tal cual (algunos modelos añaden firmas de razonamiento que deben volver).
+            contents.Add(new JsonObject { ["role"] = "model", ["parts"] = JsonNode.Parse(parts.GetRawText()) });
+            var responses = new JsonArray();
+            foreach (var part in calls)
+            {
+                var call = part.GetProperty("functionCall");
+                var name = call.GetProperty("name").GetString() ?? string.Empty;
+                var args = call.TryGetProperty("args", out var a) ? a.GetRawText() : "{}";
+                var result = await loop.ExecuteAsync(new AiToolCall($"g{step}-{responses.Count}", name, args), ct);
+                responses.Add(new JsonObject { ["functionResponse"] = new JsonObject { ["name"] = name, ["response"] = new JsonObject { ["result"] = result } } });
+            }
+            contents.Add(new JsonObject { ["role"] = "user", ["parts"] = responses });
+        }
+        return ToolLoop.TooManySteps();
     }
 
     public async Task<AiModels> ListModelsAsync(CancellationToken ct = default)

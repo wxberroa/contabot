@@ -186,8 +186,8 @@ internal sealed class FinanceChat(
 
         // Con un modelo que sabe usar herramientas, consulta lo que necesita (cualquier rango, todo el historial). Si no sabe,
         // se recuerda y se responde como siempre: con un resumen fijo de los datos.
-        var toolModel = model ?? config.Model;
-        if (config.Provider is AiProvider.OpenAi or AiProvider.Compatible && !NoTools.ContainsKey(toolModel))
+        var toolModel = $"{config.Provider}:{model ?? config.Model}";
+        if (!NoTools.ContainsKey(toolModel))
         {
             var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
             ChatData? overview = null;

@@ -38,7 +38,7 @@ else
 
         <label class="chk">
             <input type="checkbox" @bind="_chat" disabled="@(!_enabled)" />
-            <span><b>@T["Permitir preguntas sobre mis datos (chat)"]</b> <span class="muted">@T["Para responder, se envía al proveedor un resumen de tus cuentas, movimientos recientes, presupuestos y metas. Con un servidor local no sale de tu red."]</span></span>
+            <span><b>@T["Permitir preguntas sobre mis datos (chat)"]</b> <span class="muted">@T["Para responder, el modelo consulta tus cuentas, movimientos, presupuestos y metas, y solo se envía al proveedor lo que hace falta para cada pregunta. Con un servidor local no sale de tu red."]</span></span>
         </label>
 
         <div class="field">
@@ -93,7 +93,7 @@ else
         <h2 id="h-ia-priv">@T["Qué sale del servidor"]</h2>
         <ul class="plain">
             <li>@T["Solo el texto de los avisos de pago que Contabot no consigue interpretar, y solo si la IA está activada."]</li>
-            <li>@T["Si activas el chat, además, un resumen de tus cuentas, movimientos recientes, presupuestos y metas cada vez que preguntas. Nunca números de cuenta ni datos de usuarios."]</li>
+            <li>@T["Si activas el chat, además, los datos que el modelo consulta para cada pregunta (totales, movimientos, saldos, presupuestos, metas). Nunca números de cuenta ni datos de usuarios."]</li>
             <li>@T["Si no activas el chat, tus saldos, cuentas y movimientos no se envían nunca."]</li>
             <li>@T["Con un servidor local, ni siquiera ese texto sale de tu red."]</li>
             <li>@T["Pagas al proveedor según su tarifa; para este uso el consumo es mínimo."]</li>
