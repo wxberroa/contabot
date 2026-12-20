@@ -82,7 +82,9 @@ internal static class ApiManagementEndpoints
                 var result = await create.HandleAsync(new Contabot.Application.Categories.CreateCategoryCommand(body.Name ?? string.Empty, body.Color), ct);
                 if (result.IsFailure) return ApiEndpoints.Problem(result.Error!);
 
-                audit.LogInformation("API escritura: token {TokenId} categoría creada {CategoryId}", TokenId(http), result.Value.Value);
+                var tokenId = TokenId(http);
+                var categoryId = result.Value.Value;
+                audit.LogInformation("API escritura: token {TokenId} categoría creada {CategoryId}", tokenId, categoryId);
                 var created = (await queries.GetCategoriesAsync(ct)).First(c => c.Id == result.Value);
                 return Results.Json(ApiCategory.From(created), statusCode: StatusCodes.Status201Created);
             })
@@ -99,7 +101,8 @@ internal static class ApiManagementEndpoints
                 var result = await update.HandleAsync(new Contabot.Application.Categories.UpdateCategoryCommand(current.Id, body.Name ?? current.Name, body.Color ?? current.Color), ct);
                 if (result.IsFailure) return ApiEndpoints.Problem(result.Error!);
 
-                audit.LogInformation("API escritura: token {TokenId} categoría editada {CategoryId}", TokenId(http), id);
+                var tokenId = TokenId(http);
+                audit.LogInformation("API escritura: token {TokenId} categoría editada {CategoryId}", tokenId, id);
                 return Results.Ok(ApiCategory.From((await queries.GetCategoriesAsync(ct)).First(c => c.Id.Value == id)));
             })
             .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.CategoriesWrite))
@@ -112,7 +115,8 @@ internal static class ApiManagementEndpoints
                 var result = await delete.HandleAsync(new Contabot.Application.Categories.DeleteCategoryCommand(new CategoryId(id)), ct);
                 if (result.IsFailure) return ApiEndpoints.Problem(result.Error!);
 
-                audit.LogInformation("API escritura: token {TokenId} categoría eliminada {CategoryId}", TokenId(http), id);
+                var tokenId = TokenId(http);
+                audit.LogInformation("API escritura: token {TokenId} categoría eliminada {CategoryId}", tokenId, id);
                 return Results.NoContent();
             })
             .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.CategoriesWrite))
