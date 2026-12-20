@@ -16,7 +16,7 @@ else
 @code {
     [Parameter] public bool Mobile { get; set; }
 
-    private static readonly string[] Pages = ["perfil", "seguridad", "usuarios", "notificaciones", "importar"];
+    private static readonly string[] Pages = ["perfil", "seguridad", "usuarios", "notificaciones", "ia", "importar"];
 
     private RenderFragment? Dot => Session.IsAdmin && Updates.Current.ServerUpdateAvailable
         ? @<span class="dot" title="@T["Hay una versión nueva de Contabot"]" aria-label="@T["Hay una versión nueva"]"></span> : null;

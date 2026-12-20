@@ -933,3 +933,17 @@ h1[tabindex="-1"]:focus { outline: none; }
 .sub.ok { color: var(--acc); }
 ul.plain { margin: 0; padding-left: 18px; color: var(--t2); display: grid; gap: 6px; }
 @media (max-width: 640px) { .ai-form .row2 { grid-template-columns: 1fr; } }
+
+/* Chat con los datos */
+.chat { margin: 0 24px 24px; display: grid; gap: 12px; max-width: 820px; }
+.chat-note { display: flex; gap: 8px; align-items: flex-start; color: var(--t3); font-size: 12.5px; }
+.chat-note svg { flex: none; margin-top: 2px; }
+.chat-log { display: grid; gap: 10px; min-height: 240px; align-content: start; }
+.chat-ideas { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.msg { padding: 10px 14px; border-radius: 12px; max-width: 88%; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; box-shadow: inset 0 0 0 1px var(--line); background: var(--bg1); }
+.msg.me { justify-self: end; background: var(--acc); color: var(--on-acc, #06231d); box-shadow: none; }
+.msg.err { color: var(--neg); }
+.msg.dim { color: var(--t3); }
+.chat-form { display: flex; gap: 8px; position: sticky; bottom: 12px; }
+.chat-form .in { flex: 1; height: 42px; }
+@media (max-width: 640px) { .chat { margin: 0 12px 88px; } .msg { max-width: 96%; } }

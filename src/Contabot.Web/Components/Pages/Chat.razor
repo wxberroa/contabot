@@ -1,0 +1,112 @@
+@page "/chat"
+@using Contabot.Application.Ai
+@inject IAiQueries Queries
+@inject IFinanceChat Assistant
+@inject UserSession Session
+
+<PageTitle>@T["Preguntas · Contabot"]</PageTitle>
+
+<div class="ph">
+    <h1>@T["Preguntas"] <span class="sub inline">@T["sobre los datos de Contabot"]</span></h1>
+    @if (_messages.Count > 0)
+    {
+        <div class="tools"><button class="btn ghost" type="button" disabled="@_busy" @onclick="Clear">@T["Nueva conversación"]</button></div>
+    }
+</div>
+
+@if (_config is null)
+{
+    <Skeleton />
+}
+else if (!_config.CanChat)
+{
+    <div class="empty edge">
+        <Ico Name="chat" Size="28" />
+        <p>@T["El chat está desactivado."]</p>
+        <p class="sub">
+            @(Session.IsAdmin
+                ? T["Actívalo en Configuración → Inteligencia artificial: hace falta un proveedor, y marcar que se pueden enviar tus datos para responder."]
+                : T["Un administrador puede activarlo en Configuración → Inteligencia artificial."])
+        </p>
+        @if (Session.IsAdmin)
+        {
+            <div><a class="btn" href="ia">@T["Ir a la configuración"]</a></div>
+        }
+    </div>
+}
+else
+{
+    <div class="chat">
+        <p class="chat-note">
+            <Ico Name="lock" Size="14" />
+            @T["Responde solo con los datos de Contabot. Para contestar, se envía a tu proveedor de IA un resumen de tus cuentas, movimientos recientes, presupuestos y metas (sin números de cuenta)."]
+        </p>
+
+        <div class="chat-log" role="log" aria-live="polite">
+            @if (_messages.Count == 0)
+            {
+                <div class="chat-ideas">
+                    <span class="chips-lbl">@T["Prueba con"]</span>
+                    @foreach (var idea in Ideas)
+                    {
+                        var text = idea;
+                        <button type="button" class="chip" @onclick="() => AskAsync(text)">@text</button>
+                    }
+                </div>
+            }
+            @foreach (var m in _messages)
+            {
+                <div class="msg @(m.User ? "me" : m.Error ? "err" : "bot")">@m.Text</div>
+            }
+            @if (_busy)
+            {
+                <div class="msg bot dim">@T["Pensando…"]</div>
+            }
+        </div>
+
+        <form class="chat-form" @onsubmit="Send">
+            <input class="in" type="text" maxlength="@FinanceChatLimits.MaxQuestion" autocomplete="off" disabled="@_busy"
+                   placeholder="@T["Pregunta algo sobre tus finanzas…"]" aria-label="@T["Tu pregunta"]" @bind="_input" @bind:event="oninput" />
+            <button class="btn" type="submit" disabled="@(_busy || string.IsNullOrWhiteSpace(_input))">@T["Preguntar"]</button>
+        </form>
+    </div>
+}
+
+@code {
+    private sealed record Msg(bool User, string Text, bool Error = false);
+
+    private AiConfig? _config;
+    private readonly List<Msg> _messages = [];
+    private string _input = string.Empty;
+    private bool _busy;
+
+    private string[] Ideas => [
+        T["¿En qué gasté más este mes?"], T["¿Cuánto he gastado en los últimos 30 días?"],
+        T["¿Qué pagos tengo en los próximos días?"], T["¿Cómo voy con mis presupuestos?"]];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.LoadAsync();
+        _config = await Queries.GetAsync();
+    }
+
+    private Task Send() => AskAsync(_input);
+
+    private async Task AskAsync(string question)
+    {
+        question = question.Trim();
+        if (_busy || question.Length == 0) return;
+
+        var history = _messages.Where(m => !m.Error).Select(m => new AiTurn(m.User, m.Text)).ToList();
+        _messages.Add(new Msg(true, question));
+        _input = string.Empty;
+        _busy = true;
+
+        var reply = await Assistant.AskAsync(question, history);
+
+        _busy = false;
+        _messages.Add(reply.Succeeded ? new Msg(false, reply.Text!.Trim()) : new Msg(false, reply.Error ?? T["No se pudo obtener respuesta."], true));
+    }
+
+    private void Clear() => _messages.Clear();
+}

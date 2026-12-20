@@ -61,7 +61,7 @@ internal sealed class AiClient(IAiSettingsStore store, ISecretProtector protecto
                         ["model"] = config.Model,
                         ["max_tokens"] = r.MaxTokens,
                         ["system"] = r.System,
-                        ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = r.User }),
+                        ["messages"] = Messages(r, "user", "assistant", false),
                     }),
                 };
                 message.Headers.Add("x-api-key", key);
@@ -74,11 +74,11 @@ internal sealed class AiClient(IAiSettingsStore store, ISecretProtector protecto
                     Content = JsonContent.Create(new JsonObject
                     {
                         ["systemInstruction"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = r.System }) },
-                        ["contents"] = new JsonArray(new JsonObject
+                        ["contents"] = new JsonArray(Turns(r).Select(t => (JsonNode)new JsonObject
                         {
-                            ["role"] = "user",
-                            ["parts"] = new JsonArray(new JsonObject { ["text"] = r.User }),
-                        }),
+                            ["role"] = t.FromUser ? "user" : "model",
+                            ["parts"] = new JsonArray(new JsonObject { ["text"] = t.Text }),
+                        }).ToArray()),
                         ["generationConfig"] = new JsonObject { ["maxOutputTokens"] = r.MaxTokens },
                     }),
                 };
@@ -91,15 +91,32 @@ internal sealed class AiClient(IAiSettingsStore store, ISecretProtector protecto
                     Content = JsonContent.Create(new JsonObject
                     {
                         ["model"] = config.Model,
-                        ["messages"] = new JsonArray(
-                            new JsonObject { ["role"] = "system", ["content"] = r.System },
-                            new JsonObject { ["role"] = "user", ["content"] = r.User }),
+                        ["messages"] = Messages(r, "user", "assistant", true),
                     }),
                 };
                 if (key is not null) message.Headers.Authorization = new("Bearer", key);
                 break;
         }
         return message;
+    }
+
+    /// <summary>Turnos previos más la pregunta actual. Se descartan los que romperían la alternancia usuario/asistente que exigen los proveedores.</summary>
+    private static List<AiTurn> Turns(AiRequest r)
+    {
+        var turns = new List<AiTurn>();
+        foreach (var t in r.History ?? [])
+            if (!string.IsNullOrWhiteSpace(t.Text) && (turns.Count == 0 ? t.FromUser : turns[^1].FromUser != t.FromUser)) turns.Add(t);
+        if (turns.Count > 0 && turns[^1].FromUser) turns.RemoveAt(turns.Count - 1); // una pregunta sin respuesta no se repite
+        turns.Add(new AiTurn(true, r.User));
+        return turns;
+    }
+
+    private static JsonArray Messages(AiRequest r, string user, string assistant, bool withSystem)
+    {
+        var array = new JsonArray();
+        if (withSystem) array.Add(new JsonObject { ["role"] = "system", ["content"] = r.System });
+        foreach (var t in Turns(r)) array.Add(new JsonObject { ["role"] = t.FromUser ? user : assistant, ["content"] = t.Text });
+        return array;
     }
 
     private static AiReply Parse(AiProvider provider, string body)

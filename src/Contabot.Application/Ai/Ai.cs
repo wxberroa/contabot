@@ -38,10 +38,12 @@ public static class AiProviders
 }
 
 /// <summary>Ajustes de IA tal como se muestran: la clave nunca sale de aquí, solo si existe.</summary>
-public sealed record AiConfig(bool Enabled, AiProvider Provider, string Model, string? BaseUrl, bool HasKey)
+public sealed record AiConfig(bool Enabled, AiProvider Provider, string Model, string? BaseUrl, bool HasKey, bool ChatEnabled = false)
 {
     public static AiConfig Off { get; } = new(false, AiProvider.Anthropic, AiProviders.DefaultModel(AiProvider.Anthropic), null, false);
     public bool IsReady => Enabled && (HasKey || !AiProviders.NeedsKey(Provider));
+    /// <summary>El chat envía un resumen de las finanzas del hogar al modelo: por eso es un permiso aparte de la IA en general.</summary>
+    public bool CanChat => IsReady && ChatEnabled;
 }
 
 /// <summary>Lo guardado, con la clave aún cifrada. Solo lo ven la infraestructura y el cliente de IA.</summary>
@@ -58,7 +60,10 @@ public interface IAiSettingsStore
     Task SaveAsync(AiStored value, CancellationToken ct = default);
 }
 
-public sealed record AiRequest(string System, string User, int MaxTokens = 400);
+/// <summary>Un turno anterior de la conversación.</summary>
+public sealed record AiTurn(bool FromUser, string Text);
+
+public sealed record AiRequest(string System, string User, int MaxTokens = 400, IReadOnlyList<AiTurn>? History = null);
 
 public sealed record AiReply(bool Succeeded, string? Text, string? Error)
 {
@@ -75,7 +80,7 @@ public interface IAiClient
 /// <summary>Con <c>ApiKey</c> vacía se conserva la guardada; <c>ClearKey</c> la borra.</summary>
 [RequiresRole(AppRole.Admin)]
 public sealed record SaveAiConfigCommand(
-    bool Enabled, AiProvider Provider, string Model, string? BaseUrl, string? ApiKey, bool ClearKey);
+    bool Enabled, AiProvider Provider, string Model, string? BaseUrl, string? ApiKey, bool ClearKey, bool ChatEnabled = false);
 
 [RequiresRole(AppRole.Admin)]
 public sealed record TestAiConnectionCommand;
@@ -110,7 +115,7 @@ internal sealed class SaveAiConfigHandler(IAiSettingsStore store, ISecretProtect
         if (c.Enabled && protectedKey is null && AiProviders.NeedsKey(c.Provider))
             return Error.Validation("Para activar la IA con este proveedor hace falta su clave de API.");
 
-        await store.SaveAsync(new AiStored(new AiConfig(c.Enabled, c.Provider, model, baseUrl, protectedKey is not null), protectedKey), ct);
+        await store.SaveAsync(new AiStored(new AiConfig(c.Enabled, c.Provider, model, baseUrl, protectedKey is not null, c.ChatEnabled), protectedKey), ct);
         return true;
     }
 
@@ -131,4 +136,11 @@ internal sealed class TestAiConnectionHandler(IAiSettingsStore store, IAiClient 
         if (!reply.Succeeded) return Error.Validation("No se pudo probar la IA: {0}", reply.Error ?? "sin respuesta.");
         return (reply.Text ?? string.Empty).Trim();
     }
+}
+
+/// <summary>Preguntas en lenguaje natural sobre los datos de Contabot. Solo lectura: no cambia nada.</summary>
+public interface IFinanceChat
+{
+    /// <param name="history">Turnos anteriores (los más recientes); los datos se vuelven a leer en cada pregunta.</param>
+    Task<AiReply> AskAsync(string question, IReadOnlyList<AiTurn> history, CancellationToken ct = default);
 }

@@ -36,6 +36,11 @@ else
             <span><b>@T["Activar la IA"]</b> <span class="muted">@T["Si está desactivada, no sale nada del servidor."]</span></span>
         </label>
 
+        <label class="chk">
+            <input type="checkbox" @bind="_chat" disabled="@(!_enabled)" />
+            <span><b>@T["Permitir preguntas sobre mis datos (chat)"]</b> <span class="muted">@T["Para responder, se envía al proveedor un resumen de tus cuentas, movimientos recientes, presupuestos y metas. Con un servidor local no sale de tu red."]</span></span>
+        </label>
+
         <div class="field">
             <label for="ai-provider">@T["Proveedor"]</label>
             <select id="ai-provider" class="in" @bind="_provider" @bind:after="OnProviderChanged">
@@ -88,7 +93,8 @@ else
         <h2 id="h-ia-priv">@T["Qué sale del servidor"]</h2>
         <ul class="plain">
             <li>@T["Solo el texto de los avisos de pago que Contabot no consigue interpretar, y solo si la IA está activada."]</li>
-            <li>@T["Nunca se envían tus saldos, tus cuentas ni tus movimientos."]</li>
+            <li>@T["Si activas el chat, además, un resumen de tus cuentas, movimientos recientes, presupuestos y metas cada vez que preguntas. Nunca números de cuenta ni datos de usuarios."]</li>
+            <li>@T["Si no activas el chat, tus saldos, cuentas y movimientos no se envían nunca."]</li>
             <li>@T["Con un servidor local, ni siquiera ese texto sale de tu red."]</li>
             <li>@T["Pagas al proveedor según su tarifa; para este uso el consumo es mínimo."]</li>
         </ul>
@@ -97,7 +103,7 @@ else
 
 @code {
     private AiConfig? _config;
-    private bool _enabled, _clearKey, _busy, _testing, _resultOk;
+    private bool _enabled, _chat, _clearKey, _busy, _testing, _resultOk;
     private AiProvider _provider;
     private string _model = string.Empty, _baseUrl = string.Empty, _apiKey = string.Empty;
     private string? _result;
@@ -113,6 +119,7 @@ else
         var config = await Queries.GetAsync();
         _config = config;
         _enabled = config.Enabled;
+        _chat = config.ChatEnabled;
         _provider = config.Provider;
         _model = config.Model;
         _baseUrl = config.BaseUrl ?? string.Empty;
@@ -130,7 +137,7 @@ else
     private async Task SaveAsync()
     {
         _busy = true; _result = null;
-        var result = await Save.HandleAsync(new SaveAiConfigCommand(_enabled, _provider, _model, _baseUrl, _apiKey, _clearKey));
+        var result = await Save.HandleAsync(new SaveAiConfigCommand(_enabled, _provider, _model, _baseUrl, _apiKey, _clearKey, _chat));
         _busy = false;
         if (result.IsFailure) { Snackbar.Add(T.Err(result.Error!), Severity.Error); return; }
         Snackbar.Add(T["Ajustes de IA guardados."], Severity.Success);

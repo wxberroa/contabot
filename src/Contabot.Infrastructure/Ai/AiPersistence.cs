@@ -9,7 +9,7 @@ internal sealed class AiSettingsStore(ContabotDbContext db) : IAiSettingsStore, 
 {
     private const string Prefix = "ai.";
     private const string EnabledKey = Prefix + "enabled", ProviderKey = Prefix + "provider", ModelKey = Prefix + "model",
-        BaseUrlKey = Prefix + "baseurl", ApiKeyKey = Prefix + "key";
+        BaseUrlKey = Prefix + "baseurl", ApiKeyKey = Prefix + "key", ChatKey = Prefix + "chat";
 
     public async Task<AiStored> LoadAsync(CancellationToken ct = default)
     {
@@ -18,7 +18,8 @@ internal sealed class AiSettingsStore(ContabotDbContext db) : IAiSettingsStore, 
             ? parsed : AiConfig.Off.Provider;
         var model = rows.GetValueOrDefault(ModelKey) is { Length: > 0 } m ? m : AiProviders.DefaultModel(provider);
         var key = rows.GetValueOrDefault(ApiKeyKey) is { Length: > 0 } k ? k : null;
-        var config = new AiConfig(rows.GetValueOrDefault(EnabledKey) == "1", provider, model, rows.GetValueOrDefault(BaseUrlKey) is { Length: > 0 } u ? u : null, key is not null);
+        var config = new AiConfig(rows.GetValueOrDefault(EnabledKey) == "1", provider, model, rows.GetValueOrDefault(BaseUrlKey) is { Length: > 0 } u ? u : null, key is not null,
+            rows.GetValueOrDefault(ChatKey) == "1");
         return new AiStored(config, key);
     }
 
@@ -32,6 +33,7 @@ internal sealed class AiSettingsStore(ContabotDbContext db) : IAiSettingsStore, 
         Set(rows, ModelKey, value.Config.Model);
         Set(rows, BaseUrlKey, value.Config.BaseUrl);
         Set(rows, ApiKeyKey, value.ProtectedKey);
+        Set(rows, ChatKey, value.Config.ChatEnabled ? "1" : null);
         await db.SaveChangesAsync(ct);
     }
 

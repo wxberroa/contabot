@@ -107,7 +107,7 @@ A native app (Jetpack Compose, no WebView) that follows the same visual language
 ### Integrations
 
 - A **token-based REST API** with fine-grained scopes, idempotency, rate limits and paging — made to feed **n8n**, Home Assistant, iOS Shortcuts or your own scripts.
-- **Artificial intelligence** (admins, optional, off by default): choose Claude, OpenAI, Gemini or any OpenAI-compatible server (Ollama, LM Studio… for a fully local model) and paste your own API key. The key is stored encrypted and the call is made from the server, never from the browser or the phone. A *Test connection* button sends a fixed sentence and no data of yours. This release only adds the configuration; reading unparsed notices with it comes next.
+- **Artificial intelligence** (admins, optional, off by default): choose Claude, OpenAI, Gemini or any OpenAI-compatible server (Ollama, LM Studio… for a fully local model) and paste your own API key. The key is stored encrypted and the call is made from the server, never from the browser or the phone. A *Test connection* button sends a fixed sentence and no data of yours. An optional **chat** (*Questions* in the sidebar) answers natural-language questions using only your Contabot data: on each question the server builds a compact summary (accounts and balances, last months and 30 days, budgets, goals, upcoming payments, recent transactions — never account numbers) and sends it to the provider. It is a separate permission from AI itself, off by default, and with a local model nothing leaves your network. Reading unparsed notices with AI comes next.
 - A **native Android app** that reads your payment notifications and logs them for you (see below).
 
 ## Android app
