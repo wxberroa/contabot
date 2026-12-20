@@ -316,3 +316,21 @@ data class ChatProposal(
         )
     }
 }
+
+/** Una categoría que la IA propone para varios movimientos sin categoría del mismo comercio. NO se aplica hasta que la persona la acepta. */
+data class CategorySuggestion(
+    val text: String, val count: Int, val total: BigDecimal, val currency: String,
+    val categoryId: String, val categoryName: String, val transactionIds: List<String>,
+) {
+    /** Clave estable dentro de la lista: dos grupos nunca comparten texto y moneda. */
+    val key get() = "$text|$currency"
+
+    companion object {
+        fun from(o: JSONObject) = CategorySuggestion(
+            o.optString("text"), o.optInt("count"), BigDecimal(o.get("total").toString()), o.optString("currency"),
+            o.getString("categoryId"), o.optString("categoryName"), o.optJSONArray("transactionIds").strings(),
+        )
+    }
+}
+
+data class CategorySuggestions(val succeeded: Boolean, val error: String?, val items: List<CategorySuggestion>)

@@ -49,6 +49,7 @@ import app.contabot.android.Route
 import app.contabot.android.data.Tx
 import app.contabot.android.ui.screens.AccountDetailScreen
 import app.contabot.android.ui.screens.AccountsScreen
+import app.contabot.android.ui.screens.CategorizeScreen
 import app.contabot.android.ui.screens.ChatScreen
 import app.contabot.android.ui.screens.ConnectScreen
 import app.contabot.android.ui.screens.HomeScreen
@@ -66,6 +67,7 @@ private enum class Tab(val label: String, val icon: String) {
 private sealed interface Overlay {
     data object Settings : Overlay
     data object Chat : Overlay
+    data object Categorize : Overlay
     data class Account(val id: String) : Overlay
 }
 
@@ -135,18 +137,19 @@ private fun Shell(vm: AppViewModel) {
                 when (val o = overlay) {
                     Overlay.Settings -> SettingsScreen(vm, payments, onBack = { overlay = null })
                     Overlay.Chat -> ChatScreen(vm, onBack = { overlay = null })
+                    Overlay.Categorize -> CategorizeScreen(vm, onBack = { overlay = null })
                     is Overlay.Account -> AccountDetailScreen(vm, o.id, onBack = { overlay = null }, onEdit = { editor = Editor.Edit(it) })
                     null -> when (tab) {
                         Tab.Home -> HomeScreen(vm, attention, { overlay = Overlay.Settings }, { overlay = Overlay.Chat }, { overlay = Overlay.Account(it) }, { tab = Tab.Transactions }, { tab = Tab.Stats }, { editor = Editor.Edit(it) })
                         Tab.Accounts -> AccountsScreen(vm) { overlay = Overlay.Account(it) }
-                        Tab.Transactions -> TransactionsScreen(vm) { editor = Editor.Edit(it) }
+                        Tab.Transactions -> TransactionsScreen(vm, onCategorize = { overlay = Overlay.Categorize }) { editor = Editor.Edit(it) }
                         Tab.Stats -> StatsScreen(vm)
                     }
                 }
             }
         }
 
-        if (overlay != Overlay.Settings && overlay != Overlay.Chat) TabBar(tab, onTab = { tab = it; overlay = null }, onAdd = { if (vm.canWrite) editor = Editor.New else vm.message = "Este dispositivo no puede crear movimientos. Vincula la app otra vez con ese permiso." }, Modifier.align(Alignment.BottomCenter))
+        if (overlay != Overlay.Settings && overlay != Overlay.Chat && overlay != Overlay.Categorize) TabBar(tab, onTab = { tab = it; overlay = null }, onAdd = { if (vm.canWrite) editor = Editor.New else vm.message = "Este dispositivo no puede crear movimientos. Vincula la app otra vez con ese permiso." }, Modifier.align(Alignment.BottomCenter))
 
         // Aviso breve (Snackbar de la web): sube desde abajo y se va solo.
         val msg = vm.message

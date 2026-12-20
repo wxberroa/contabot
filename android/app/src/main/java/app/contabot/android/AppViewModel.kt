@@ -349,6 +349,72 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // -- categorías sugeridas por la IA --------------------------------------------------------------------------------
+
+    val categorySuggestions = androidx.compose.runtime.mutableStateListOf<app.contabot.android.data.CategorySuggestion>()
+    /** null = aún no se ha pedido; después, la lista (puede estar vacía) o el motivo del fallo en [suggestError]. */
+    var suggestLoaded by mutableStateOf(false); private set
+    var suggestBusy by mutableStateOf(false); private set
+    var suggestError by mutableStateOf<String?>(null); private set
+    /** Qué grupos se están guardando (por clave), para que un doble toque no los envíe dos veces. */
+    val suggestApplying = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+    /** Grupos para los que NO se quiere dejar regla (por defecto se deja). */
+    val suggestNoRule = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+
+    val canCategorize get() = canChat && can(Scope.TransactionsUpdate)
+
+    fun suggestCategories() {
+        val api = api() ?: return
+        if (suggestBusy) return
+        suggestBusy = true; suggestError = null; suggestNoRule.clear()
+        viewModelScope.launch {
+            when (val call = io { api.suggestCategories() }) {
+                is Call.Ok -> {
+                    categorySuggestions.clear()
+                    if (call.value.succeeded) { categorySuggestions.addAll(call.value.items); suggestLoaded = true }
+                    else suggestError = call.value.error ?: "La IA no respondió."
+                }
+                is Call.Denied -> suggestError = call.message
+                is Call.Unauthorized -> tokenInvalid = true
+                is Call.Failed -> suggestError = call.message
+            }
+            suggestBusy = false
+        }
+    }
+
+    fun toggleSuggestRule(s: app.contabot.android.data.CategorySuggestion) { suggestNoRule[s.key] = !(suggestNoRule[s.key] ?: false) }
+
+    fun dismissSuggestion(s: app.contabot.android.data.CategorySuggestion) { categorySuggestions.remove(s) }
+
+    /** Solo aquí se guarda algo, tras el toque en «Aceptar». */
+    fun acceptSuggestion(s: app.contabot.android.data.CategorySuggestion) {
+        val api = api() ?: return
+        if (suggestApplying[s.key] == true) return
+        suggestApplying[s.key] = true
+        viewModelScope.launch { applySuggestion(api, s); loadTransactions(api) }
+    }
+
+    fun acceptAllSuggestions() {
+        val api = api() ?: return
+        viewModelScope.launch {
+            for (s in categorySuggestions.toList()) { if (suggestApplying[s.key] == true) continue; suggestApplying[s.key] = true; if (!applySuggestion(api, s)) break }
+            loadTransactions(api)
+        }
+    }
+
+    private suspend fun applySuggestion(api: Api, s: app.contabot.android.data.CategorySuggestion): Boolean {
+        val rule = if (suggestNoRule[s.key] == true) null else s.text
+        val r = io { api.categorize(s.transactionIds, s.categoryId, rule) }
+        handle(r)
+        suggestApplying.remove(s.key)
+        return when (r) {
+            is Call.Ok -> { categorySuggestions.remove(s); message = "Categorizado"; true }
+            is Call.Denied -> { message = r.message; false }
+            is Call.Failed -> { message = r.message; false }
+            is Call.Unauthorized -> { message = r.message; false }
+        }
+    }
+
     fun newChat() { if (!chatBusy) chatTurns.clear() }
 
     fun ask(question: String) {

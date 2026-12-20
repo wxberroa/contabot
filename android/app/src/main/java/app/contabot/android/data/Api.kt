@@ -97,6 +97,19 @@ class Api(private val server: String, private val token: String) {
         }
     }
 
+    /** Pide a la IA categorías para los movimientos sin ella. Tarda (el modelo piensa) y no guarda nada. */
+    fun suggestCategories(): Call<CategorySuggestions> = send("POST", "/api/v1/categories/suggest", JSONObject(), null, readTimeoutMs = 180_000) { text ->
+        val o = JSONObject(text)
+        CategorySuggestions(o.optBoolean("succeeded"), o.strOrNull("error"), o.optJSONArray("items")?.objects()?.map(CategorySuggestion::from) ?: emptyList())
+    }
+
+    /** Aplica una sugerencia aceptada. Solo toca movimientos que siguen sin categoría. Devuelve cuántos categorizó. */
+    fun categorize(ids: List<String>, categoryId: String, rulePattern: String?): Call<Int> {
+        val body = JSONObject().put("transactionIds", JSONArray(ids)).put("categoryId", categoryId)
+        rulePattern?.let { body.put("rulePattern", it) }
+        return send("POST", "/api/v1/transactions/categorize", body, null) { JSONObject(it).optInt("categorized") }
+    }
+
     /** Crea o corrige. La clave de idempotencia evita duplicar si el envío se repite por una mala conexión. */
     fun save(d: TxDraft, idempotencyKey: String = UUID.randomUUID().toString()): Call<Unit> {
         val body = JSONObject().apply {
