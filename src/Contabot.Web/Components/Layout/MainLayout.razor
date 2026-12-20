@@ -47,6 +47,7 @@
             {
                 <span class="pill ro" title="@T["Tu usuario solo puede consultar"]">@T["Solo lectura"]</span>
             }
+            <NavLink class="icon-btn mobile-only" href="chat" aria-label="@T["Preguntas"]"><Ico Name="chat" /></NavLink>
             <button class="icon-btn mobile-only" type="button" @onclick="ToggleTheme" aria-label="@T["Cambiar tema"]"><Ico Name="@(_dark ? "sun" : "moon")" /></button>
             @if (Session.CanWrite)
             {
