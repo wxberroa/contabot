@@ -13,6 +13,8 @@ import app.contabot.android.data.Call
 import app.contabot.android.data.Budgets
 import app.contabot.android.data.Category
 import app.contabot.android.data.ChatModels
+import app.contabot.android.data.ChatProposal
+import app.contabot.android.data.TxType
 import app.contabot.android.data.ChatTurn
 import app.contabot.android.data.Fmt
 import app.contabot.android.data.Scope
@@ -263,7 +265,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun resetData() {
-        chatTurns.clear(); chatBusy = false; chatModels = null; chatModel = null; update = null; accounts = Res(); categories = Res(); summary = Res(); budgets = Res(); upcoming = Res(); transactions = Res(); txMore = false; txSearch = ""; stats = Res(); accountTx = Res(); accountMore = false; currency = null; offline = false
+        chatTurns.clear(); proposalStatus.clear(); proposalError.clear(); chatBusy = false; chatModels = null; chatModel = null; update = null; accounts = Res(); categories = Res(); summary = Res(); budgets = Res(); upcoming = Res(); transactions = Res(); txMore = false; txSearch = ""; stats = Res(); accountTx = Res(); accountMore = false; currency = null; offline = false
     }
 
     fun setTheme(mode: String) { store.themeMode = mode; themeMode = mode }
@@ -323,6 +325,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Estado de cada propuesta (por su clave): "busy", "saved" o "dismissed". Vive aquí para que desplazar la lista no permita confirmar dos veces. */
+    val proposalStatus = androidx.compose.runtime.mutableStateMapOf<String, String>()
+    val proposalError = androidx.compose.runtime.mutableStateMapOf<String, String>()
+
+    fun dismissProposal(p: ChatProposal) { if (proposalStatus[p.key] == null) proposalStatus[p.key] = "dismissed" }
+
+    /** Solo aquí se crea el movimiento, y solo tras el toque en «Confirmar». La clave de idempotencia es la de la propuesta. */
+    fun confirmProposal(p: ChatProposal) {
+        val api = api() ?: return
+        if (proposalStatus[p.key] != null) return
+        proposalStatus[p.key] = "busy"
+        proposalError.remove(p.key)
+        viewModelScope.launch {
+            val draft = app.contabot.android.data.TxDraft(null, p.type, p.date, p.amount, p.accountId, null, p.payee, p.description.orEmpty(), p.categoryId)
+            val r = io { api.save(draft, p.key) }
+            handle(r)
+            if (r is Call.Ok) { proposalStatus[p.key] = "saved"; message = "Movimiento guardado"; reloadAfterChange(api) }
+            else {
+                proposalStatus.remove(p.key)
+                proposalError[p.key] = when (r) { is Call.Denied -> r.message; is Call.Failed -> r.message; is Call.Unauthorized -> r.message; else -> "No se pudo guardar." }
+            }
+        }
+    }
+
     fun newChat() { if (!chatBusy) chatTurns.clear() }
 
     fun ask(question: String) {
@@ -337,7 +363,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val turn = when (val call = io { api.chat(q, history, model) }) {
                 is Call.Ok ->
-                    if (call.value.succeeded && !call.value.text.isNullOrBlank()) ChatTurn(false, call.value.text!!, model ?: chatModels?.default, charts = call.value.charts, transcript = call.value.transcript)
+                    if (call.value.succeeded && !call.value.text.isNullOrBlank()) ChatTurn(false, call.value.text!!, model ?: chatModels?.default, charts = call.value.charts, transcript = call.value.transcript, proposals = call.value.proposals)
                     else ChatTurn(false, call.value.error ?: "La IA no respondió.", failed = true)
                 is Call.Denied -> ChatTurn(false, call.message, failed = true)
                 is Call.Unauthorized -> { tokenInvalid = true; ChatTurn(false, call.message, failed = true) }

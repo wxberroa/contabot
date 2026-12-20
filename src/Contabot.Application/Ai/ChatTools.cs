@@ -23,6 +23,9 @@ public sealed class ChatTools(IFinanceQueries finance, Func<CancellationToken, T
     /// <summary>Las gráficas que el modelo ha pedido en esta respuesta, con sus datos reales.</summary>
     public List<ChatChart> Charts { get; } = [];
 
+    /// <summary>Movimientos que el modelo propone registrar: nada se guarda hasta que la persona los confirma.</summary>
+    public List<ChatProposal> Proposals { get; } = [];
+
     public IReadOnlyList<AiTool> Definitions { get; } =
     [
         new("resumen_hogar",
@@ -51,6 +54,19 @@ public sealed class ChatTools(IFinanceQueries finance, Func<CancellationToken, T
               "moneda":{"type":"string","description":"Código de moneda. Sin valor, la más usada en ese rango"}
             },"required":["serie","desde","hasta"]}
             """),
+        new("proponer_movimiento",
+            "Prepara un gasto o ingreso que la persona cuenta que quiere registrar («gasté 450 en el súper con la Visa»). NO lo guarda: le aparece una tarjeta para que lo confirme. Si falta el importe, el comercio o la cuenta, pregúntaselo antes.",
+            """
+            {"type":"object","properties":{
+              "tipo":{"type":"string","enum":["gasto","ingreso"],"description":"Por defecto gasto"},
+              "monto":{"type":"number","description":"Importe en positivo"},
+              "comercio":{"type":"string","description":"A quién se pagó (o quién pagó, en un ingreso)"},
+              "cuenta":{"type":"string","description":"Nombre de la cuenta o tarjeta usada; opcional si solo hay una"},
+              "categoria":{"type":"string","description":"Categoría, si la dijo"},
+              "descripcion":{"type":"string","description":"Nota opcional"},
+              "fecha":{"type":"string","description":"AAAA-MM-DD; sin valor, hoy"}
+            },"required":["monto","comercio"]}
+            """),
         new("buscar_movimientos",
             "Busca movimientos concretos en TODO el historial por texto (comercio, descripción o categoría) y/o fechas. Devuelve los más recientes, con el total y el número de coincidencias.",
             """
@@ -76,7 +92,8 @@ public sealed class ChatTools(IFinanceQueries finance, Func<CancellationToken, T
                 "gastos" => await SumAsync(a, ct),
                 "buscar_movimientos" => await SearchAsync(a, ct),
                 "grafica" => await ChartAsync(a, ct),
-                _ => $"Error: no existe la herramienta «{Clean(call.Name)}». Usa solo: resumen_hogar, gastos, grafica, buscar_movimientos.",
+                "proponer_movimiento" => await ProposeAsync(a, ct),
+                _ => $"Error: no existe la herramienta «{Clean(call.Name)}». Usa solo: resumen_hogar, gastos, grafica, buscar_movimientos, proponer_movimiento.",
             };
         }
         catch (JsonException) { return "Error: los argumentos no son un JSON válido."; }
@@ -121,6 +138,62 @@ public sealed class ChatTools(IFinanceQueries finance, Func<CancellationToken, T
             if (rows.Count > MaxGroups) sb.AppendLine($"(y {rows.Count - MaxGroups} grupos más)");
         }
         return sb.ToString().TrimEnd();
+    }
+
+    // -- proponer_movimiento ----------------------------------------------------------------------------------------
+
+    private const int MaxProposals = 3;
+
+    private async Task<string> ProposeAsync(JsonElement a, CancellationToken ct)
+    {
+        if (Proposals.Count >= MaxProposals) return "Error: ya hay tres propuestas pendientes; que las confirme o las descarte primero.";
+        var income = Str(a, "tipo")?.ToLowerInvariant() is "ingreso" or "ingresos" or "income";
+        var amount = Decimal(a, "monto");
+        if (amount is not > 0m) return "Error: falta el importe (monto), que debe ser mayor que cero. Pregúntaselo a la persona.";
+        var payee = Str(a, "comercio");
+        if (payee is null) return "Error: falta el comercio (a quién se pagó). Pregúntaselo a la persona.";
+        var date = today;
+        if (Str(a, "fecha") is { } f && !Date(f, out date)) return "Error: «fecha» debe ser AAAA-MM-DD.";
+
+        var accounts = (await finance.GetOwnAccountsAsync(ct))
+            .Where(x => x.IsActive && x.Kind is not (Contabot.Domain.Accounts.AccountKind.Loan or Contabot.Domain.Accounts.AccountKind.Mortgage)).ToList();
+        var names = string.Join(", ", accounts.Select(x => $"«{Clean(x.Name)}»"));
+        AccountDto? account;
+        if (Str(a, "cuenta") is { } wanted)
+        {
+            var key = Fold(wanted);
+            var hits = accounts.Where(x => Fold(x.Name) == key).ToList();
+            if (hits.Count == 0) hits = accounts.Where(x => Fold(x.Name).Contains(key) || key.Contains(Fold(x.Name))).ToList();
+            if (hits.Count == 0) return $"Error: no hay ninguna cuenta como «{Clean(wanted)}». Cuentas: {names}. Pregúntale con cuál.";
+            if (hits.Count > 1) return $"Error: «{Clean(wanted)}» coincide con varias cuentas: {string.Join(", ", hits.Select(x => $"«{Clean(x.Name)}»"))}. Pregúntale con cuál.";
+            account = hits[0];
+        }
+        else if (accounts.Count == 1) account = accounts[0];
+        else return $"Error: falta la cuenta. Cuentas: {names}. Pregúntale con cuál.";
+
+        CategoryDto? category = null;
+        if (Str(a, "categoria") is { } cat)
+        {
+            var key = Fold(cat);
+            var all = await finance.GetCategoriesAsync(ct);
+            category = all.FirstOrDefault(x => Fold(x.Name) == key) ?? all.FirstOrDefault(x => Fold(x.Name).Contains(key) || key.Contains(Fold(x.Name)));
+        }
+
+        Proposals.Add(new ChatProposal(income ? "income" : "expense", date, amount.Value, account.Currency, account.Id.Value, account.Name,
+            Clean(payee), Str(a, "descripcion") is { } d ? Clean(d) : null, category?.Id.Value, category?.Name));
+        return $"Propuesta preparada y mostrada a la persona, PENDIENTE de que la confirme (todavía NO está guardada): {(income ? "ingreso" : "gasto")} de {Money(amount.Value)} {account.Currency} " +
+               $"con «{Clean(payee)}» en la cuenta «{Clean(account.Name)}», {date:yyyy-MM-dd}, categoría {(category is null ? "sin categoría" : Clean(category.Name))}. " +
+               "Díselo en una frase y que la confirme en la tarjeta; nunca digas que ya se registró.";
+    }
+
+    private static string Fold(string text) =>
+        new string(text.Normalize(NormalizationForm.FormD).Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark).ToArray()).ToLowerInvariant().Trim();
+
+    private static decimal? Decimal(JsonElement a, string name)
+    {
+        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var v)) return null;
+        if (v.ValueKind == JsonValueKind.Number && v.TryGetDecimal(out var n)) return n;
+        return v.ValueKind == JsonValueKind.String && decimal.TryParse(v.GetString()?.Replace(',', '.'), NumberStyles.Number, Inv, out var m) ? m : null;
     }
 
     // -- grafica ----------------------------------------------------------------------------------------------------

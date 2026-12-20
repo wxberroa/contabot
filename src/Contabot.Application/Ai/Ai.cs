@@ -66,7 +66,7 @@ public sealed record AiTurn(bool FromUser, string Text);
 /// <param name="Model">Solo para esta consulta; sin valor se usa el modelo guardado en los ajustes.</param>
 public sealed record AiRequest(string System, string User, int MaxTokens = 400, IReadOnlyList<AiTurn>? History = null, string? Model = null);
 
-public sealed record AiReply(bool Succeeded, string? Text, string? Error, IReadOnlyList<ChatChart>? Charts = null, bool ToolsUnsupported = false, IReadOnlyList<string>? ToolsUsed = null)
+public sealed record AiReply(bool Succeeded, string? Text, string? Error, IReadOnlyList<ChatChart>? Charts = null, bool ToolsUnsupported = false, IReadOnlyList<string>? ToolsUsed = null, IReadOnlyList<ChatProposal>? Proposals = null)
 {
     /// <summary>El modelo o el proveedor no admite herramientas: quien llama puede volver al modo sin ellas.</summary>
     public static AiReply NoTools(string error) => new(false, null, error, null, true);
@@ -81,6 +81,14 @@ public sealed record AiModels(bool Succeeded, IReadOnlyList<string> Models, stri
     public static AiModels Ok(IReadOnlyList<string> models, string? current) => new(true, models, current, null);
     public static AiModels Fail(string error, string? current = null) => new(false, [], current, error);
 }
+
+/// <summary>
+/// Un movimiento que el modelo propone registrar a partir de lo que contó la persona. NO está guardado: solo se crea si la
+/// persona lo confirma en pantalla. <see cref="Type"/> es «expense» o «income».
+/// </summary>
+public sealed record ChatProposal(
+    string Type, DateOnly Date, decimal Amount, string Currency, Guid AccountId, string AccountName,
+    string Payee, string? Description, Guid? CategoryId, string? CategoryName);
 
 /// <summary>Una herramienta que el modelo puede pedir. <see cref="ParametersSchema"/> es un JSON Schema (objeto).</summary>
 public sealed record AiTool(string Name, string Description, string ParametersSchema);

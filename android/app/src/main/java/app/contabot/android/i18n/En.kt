@@ -309,6 +309,10 @@ internal object En {
         "Gasto por categoría, últimos 30 días" to "Spending by category, last 30 days",
         "Ingresos y gastos" to "Income and expenses",
         "Gasto por categoría" to "Spending by category",
+        "Movimiento propuesto" to "Proposed transaction",
+        "Confirmar" to "Confirm",
+        "Registrado" to "Recorded",
+        "No se registró" to "Not recorded",
         "Aceptar" to "OK",
         "Cancelar" to "Cancel",
     )

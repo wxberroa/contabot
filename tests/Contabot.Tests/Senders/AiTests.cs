@@ -409,11 +409,13 @@ public class AiTests
 
     private sealed class FakeFinance(params TransactionDto[] rows) : IFinanceQueries
     {
+        public List<AccountDto> Accounts { get; } = [];
+        public List<CategoryDto> Categories { get; } = [];
         public Task<IReadOnlyList<TransactionDto>> GetTransactionsAsync(TransactionFilter f, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<TransactionDto>>(rows.Where(t => (f.From is null || t.Date >= f.From) && (f.To is null || t.Date <= f.To)
                 && (f.Search is null || t.Description.Contains(f.Search, StringComparison.OrdinalIgnoreCase)) && f.Skip == 0).ToList());
-        public Task<IReadOnlyList<AccountDto>> GetOwnAccountsAsync(CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<IReadOnlyList<CategoryDto>> GetCategoriesAsync(CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<AccountDto>> GetOwnAccountsAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<AccountDto>>(Accounts);
+        public Task<IReadOnlyList<CategoryDto>> GetCategoriesAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<CategoryDto>>(Categories);
         public Task<IReadOnlyList<CardStatementDto>> GetCardStatementsAsync(DateOnly today, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<DashboardSummary> GetDashboardAsync(DateOnly month, string? currency = null, CancellationToken ct = default) => throw new NotSupportedException();
     }
@@ -447,6 +449,63 @@ public class AiTests
 
         Assert.True(text.IndexOf("Vivienda", StringComparison.Ordinal) < text.IndexOf("Comida", StringComparison.Ordinal)); // de mayor a menor
         Assert.Contains("- Vivienda: 20000 (1)", text);
+    }
+
+    private static AccountDto Acc(string name, AccountKind kind = AccountKind.Checking, string currency = "DOP") =>
+        new(AccountId.New(), name, kind, kind == AccountKind.CreditCard ? AccountGroup.Liability : AccountGroup.Asset, currency, 0m, true, null, null, null, null, null, null, null);
+
+    private static ChatTools Tools(FakeFinance f) => new(f, _ => throw new NotSupportedException(), new DateOnly(2026, 12, 19));
+
+    [Fact]
+    public async Task Proponer_un_movimiento_resuelve_cuenta_y_categoria_por_nombre_y_no_guarda_nada()
+    {
+        var f = new FakeFinance();
+        f.Accounts.AddRange([Acc("Cuenta Popular"), Acc("Tarjeta Visa", AccountKind.CreditCard), Acc("Préstamo", AccountKind.Loan)]);
+        f.Categories.Add(new CategoryDto(Contabot.Domain.Categories.CategoryId.New(), "Alimentación", null));
+        var tools = Tools(f);
+
+        var text = await tools.RunAsync(new AiToolCall("1", "proponer_movimiento", """{"monto":"450,50","comercio":"Súper Nacional","cuenta":"visa","categoria":"alimentacion"}"""), default);
+
+        var p = Assert.Single(tools.Proposals);
+        Assert.Equal("expense", p.Type);
+        Assert.Equal(450.5m, p.Amount);
+        Assert.Equal("Tarjeta Visa", p.AccountName);
+        Assert.Equal("Alimentación", p.CategoryName);
+        Assert.Equal(new DateOnly(2026, 12, 19), p.Date);
+        Assert.Contains("PENDIENTE", text);
+    }
+
+    [Fact]
+    public async Task Si_falta_algo_o_la_cuenta_es_ambigua_el_modelo_recibe_un_error_con_las_opciones()
+    {
+        var f = new FakeFinance();
+        f.Accounts.AddRange([Acc("Cuenta Popular"), Acc("Cuenta Reservas")]);
+        var tools = Tools(f);
+
+        var noAmount = await tools.RunAsync(new AiToolCall("1", "proponer_movimiento", """{"comercio":"Café"}"""), default);
+        var noAccount = await tools.RunAsync(new AiToolCall("2", "proponer_movimiento", """{"monto":100,"comercio":"Café"}"""), default);
+        var ambiguous = await tools.RunAsync(new AiToolCall("3", "proponer_movimiento", """{"monto":100,"comercio":"Café","cuenta":"cuenta"}"""), default);
+        var unknown = await tools.RunAsync(new AiToolCall("4", "proponer_movimiento", """{"monto":100,"comercio":"Café","cuenta":"Banreservas X"}"""), default);
+
+        Assert.StartsWith("Error:", noAmount);
+        Assert.Contains("«Cuenta Popular»", noAccount);
+        Assert.Contains("varias cuentas", ambiguous);
+        Assert.Contains("no hay ninguna cuenta", unknown);
+        Assert.Empty(tools.Proposals);
+    }
+
+    [Fact]
+    public async Task Con_una_sola_cuenta_no_hace_falta_decir_cual_y_un_ingreso_se_propone_como_ingreso()
+    {
+        var f = new FakeFinance();
+        f.Accounts.Add(Acc("Cuenta Popular"));
+        var tools = Tools(f);
+
+        await tools.RunAsync(new AiToolCall("1", "proponer_movimiento", """{"tipo":"ingreso","monto":50000,"comercio":"Empresa","fecha":"2026-12-15"}"""), default);
+
+        var p = Assert.Single(tools.Proposals);
+        Assert.Equal("income", p.Type);
+        Assert.Equal(new DateOnly(2026, 12, 15), p.Date);
     }
 
     [Fact]

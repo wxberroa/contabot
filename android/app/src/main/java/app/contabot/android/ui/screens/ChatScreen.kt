@@ -90,7 +90,7 @@ fun ChatScreen(vm: AppViewModel, onBack: () -> Unit) {
                     }
                 }
                 else -> LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    itemsIndexed(turns) { _, t -> Turn(t) }
+                    itemsIndexed(turns) { _, t -> Turn(t, vm) }
                     item { if (vm.chatBusy) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Dot(c.acc, 8.dp); T("Mirando tus datos…", Type.body, c.t3) } }
                 }
             }
@@ -150,7 +150,7 @@ fun ChatScreen(vm: AppViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-private fun Turn(t: ChatTurn) {
+private fun Turn(t: ChatTurn, vm: AppViewModel) {
     val c = CTheme.c
     when {
         t.fromUser -> T(t.text, Type.bodyStrong.copy(fontSize = 16.sp), c.t1, Modifier.padding(top = 6.dp))
@@ -159,6 +159,7 @@ private fun Turn(t: ChatTurn) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 androidx.compose.material3.Text(markup(t.text, c.t1), style = Type.body.copy(fontSize = 15.sp, lineHeight = 22.sp), color = c.t1)
                 t.charts.forEach { ChartCard(it) }
+                t.proposals.forEach { ProposalCard(it, vm) }
                 Hairline()
                 val clip = androidx.compose.ui.platform.LocalClipboardManager.current
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -264,6 +265,44 @@ private fun DailyBars(chart: app.contabot.android.data.ChatChart) {
         if (series.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { Dot(c.acc); T("Ingresos", Type.meta, c.t2) }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { Dot(c.neg); T("Gastos", Type.meta, c.t2) }
+        }
+    }
+}
+
+/** Tarjeta de un movimiento propuesto por la IA: se crea solo al confirmar. */
+@Composable
+private fun ProposalCard(p: app.contabot.android.data.ChatProposal, vm: AppViewModel) {
+    val c = CTheme.c
+    val status = vm.proposalStatus[p.key]
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(c.bg).border(1.dp, if (status == "saved") c.acc else c.accLine, shape).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Lbl("Movimiento propuesto", modifier = Modifier.weight(1f))
+            Pill(if (p.type == app.contabot.android.data.TxType.Income) "Ingreso" else "Gasto", if (p.type == app.contabot.android.data.TxType.Income) Tone.Ok else Tone.Neutral)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Money(app.contabot.android.data.Fmt.money(p.amount, p.currency), Type.value, c.t1)
+            T(p.payee, Type.body, c.t2)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf("Cuenta" to p.accountName, "Categoría" to (p.categoryName ?: "—"), "Fecha" to app.contabot.android.data.Fmt.dayShort(p.date)).forEach { (k, v) ->
+                Row(Modifier.fillMaxWidth()) { T(k, Type.meta, c.t3, Modifier.weight(1f)); T(v, Type.meta, c.t1, maxLines = 1) }
+            }
+        }
+        when (status) {
+            "saved" -> T("Registrado", Type.bodyStrong, c.acc)
+            "dismissed" -> T("No se registró", Type.body, c.t3)
+            else -> {
+                vm.proposalError[p.key]?.let { Notice(it) }
+                if (!vm.canWrite) Notice("Este dispositivo no puede crear movimientos. Vincula la app otra vez con ese permiso.", Tone.Neutral)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PrimaryButton("Confirmar", { vm.confirmProposal(p) }, Modifier.weight(1f), enabled = vm.canWrite && status == null, busy = status == "busy")
+                    GhostButton("Descartar", { vm.dismissProposal(p) }, Modifier.weight(1f), enabled = status == null)
+                }
+            }
         }
     }
 }

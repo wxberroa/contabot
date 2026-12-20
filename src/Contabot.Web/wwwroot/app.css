@@ -961,6 +961,20 @@ ul.plain { margin: 0; padding-left: 18px; color: var(--t2); display: grid; gap: 
 .prose h4 { margin: 16px 0 6px; font-size: 11px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--t3); }
 .prose strong { font-weight: 600; }
 .prose .num { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.proposal { margin: 14px 0 6px; padding: 14px 16px; border-radius: 12px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--acc-line); display: grid; gap: 10px; }
+.proposal header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.proposal .p-main { display: grid; gap: 2px; }
+.proposal .p-main strong { font-size: 22px; font-weight: 600; letter-spacing: -.02em; color: var(--t1); }
+.proposal .p-main span { color: var(--t2); }
+.proposal dl { margin: 0; display: grid; gap: 4px; font-size: 13px; }
+.proposal dl div { display: flex; justify-content: space-between; gap: 12px; }
+.proposal dt { color: var(--t3); }
+.proposal dd { margin: 0; color: var(--t1); text-align: right; }
+.proposal .p-actions { display: flex; gap: 8px; margin-top: 2px; }
+.proposal .p-note { margin: 0; font-size: 13px; color: var(--t2); }
+.proposal .p-note.err { color: var(--neg); }
+.proposal.saved { box-shadow: inset 0 0 0 1px var(--acc); }
+.proposal.dismissed { opacity: .6; }
 .chat-chart { margin: 14px 0 6px; padding: 14px 14px 10px; border-radius: 12px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
 .chat-chart-title { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--t1); }
 .chat-chart-cur { margin-left: 6px; font-size: 11px; font-weight: 500; letter-spacing: .06em; color: var(--t3); }

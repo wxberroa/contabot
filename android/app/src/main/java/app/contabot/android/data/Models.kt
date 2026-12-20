@@ -268,7 +268,8 @@ internal fun <T> JSONArray?.values(map: (Any) -> T): List<T> =
 /** Modelos de IA entre los que se puede elegir; [succeeded] = false trae el motivo en [error] (chat desactivado, proveedor caído…). */
 data class ChatModels(val succeeded: Boolean, val models: List<String>, val default: String?, val error: String?)
 
-data class ChatAnswer(val succeeded: Boolean, val text: String?, val error: String?, val charts: List<ChatChart> = emptyList(), val transcript: String? = null)
+data class ChatAnswer(val succeeded: Boolean, val text: String?, val error: String?, val charts: List<ChatChart> = emptyList(), val transcript: String? = null,
+    val proposals: List<ChatProposal> = emptyList())
 
 /** Gráfica pedida por la respuesta, con datos reales del servidor. [kind]: columns, line o bars; [role] de cada serie: income, expense o accent. */
 data class ChatChart(
@@ -296,4 +297,22 @@ data class ChatChart(
 data class ChatSeries(val role: String, val values: List<BigDecimal>)
 
 /** Un turno ya mostrado en la conversación. [model] es el que respondió (solo en respuestas); [failed] = es un aviso de error, no una respuesta. */
-data class ChatTurn(val fromUser: Boolean, val text: String, val model: String? = null, val failed: Boolean = false, val charts: List<ChatChart> = emptyList(), val transcript: String? = null)
+data class ChatTurn(val fromUser: Boolean, val text: String, val model: String? = null, val failed: Boolean = false, val charts: List<ChatChart> = emptyList(), val transcript: String? = null,
+    val proposals: List<ChatProposal> = emptyList())
+
+/**
+ * Un movimiento que la IA propone a partir de lo que contó la persona. NO está guardado: solo se crea al confirmar.
+ * [key] identifica la propuesta (y sirve de clave de idempotencia, así un doble toque nunca duplica).
+ */
+data class ChatProposal(
+    val key: String, val type: TxType, val date: LocalDate, val amount: BigDecimal, val currency: String,
+    val accountId: String, val accountName: String, val payee: String, val description: String?, val categoryId: String?, val categoryName: String?,
+) {
+    companion object {
+        fun from(o: JSONObject) = ChatProposal(
+            java.util.UUID.randomUUID().toString(), TxType.from(o.optString("type")), LocalDate.parse(o.getString("date")), BigDecimal(o.get("amount").toString()),
+            o.optString("currency"), o.getString("accountId"), o.optString("accountName"), o.optString("payee"),
+            o.strOrNull("description"), o.strOrNull("categoryId"), o.strOrNull("categoryName"),
+        )
+    }
+}

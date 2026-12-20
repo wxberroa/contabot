@@ -1,10 +1,12 @@
 @page "/chat"
+@using Contabot.Application.Transactions
 @using Contabot.Application.Ai
 @inject IAiQueries Queries
 @inject IFinanceChat Assistant
 @inject ICommandHandler<SaveAiConfigCommand, bool> SaveConfig
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
+@inject ICommandHandler<RecordTransactionCommand, RecordedTransaction> Record
 @inject TimeProvider Clock
 @inject UserSession Session
 
@@ -89,6 +91,37 @@ else
                             {
                                 <ChatChartView Chart="chart" />
                             }
+                            @foreach (var proposal in current.Proposals)
+                            {
+                                var item = proposal;
+                                <section class="proposal @item.Status.ToString().ToLowerInvariant()" aria-label="@T["Movimiento propuesto"]">
+                                    <header>
+                                        <span class="lbl">@T["Movimiento propuesto"]</span>
+                                        <span class="pill @(item.Data.Type == "income" ? "pos" : "")">@(item.Data.Type == "income" ? T["Ingreso"] : T["Gasto"])</span>
+                                    </header>
+                                    <div class="p-main">
+                                        <strong class="num">@Fmt.Money(item.Data.Amount, item.Data.Currency)</strong>
+                                        <span>@item.Data.Payee</span>
+                                    </div>
+                                    <dl>
+                                        <div><dt>@T["Cuenta"]</dt><dd>@item.Data.AccountName</dd></div>
+                                        <div><dt>@T["Categoría"]</dt><dd>@(item.Data.CategoryName ?? "—")</dd></div>
+                                        <div><dt>@T["Fecha"]</dt><dd>@item.Data.Date.ToString("d MMM yyyy")</dd></div>
+                                    </dl>
+                                    @if (item.Status == ProposalStatus.Pending)
+                                    {
+                                        <div class="p-actions">
+                                            <button class="btn btn-sm primary" type="button" disabled="@item.Busy" @onclick="() => ConfirmAsync(item)">@T["Confirmar"]</button>
+                                            <button class="btn btn-sm ghost" type="button" disabled="@item.Busy" @onclick="() => item.Status = ProposalStatus.Dismissed">@T["Descartar"]</button>
+                                        </div>
+                                        @if (item.Error is not null) { <p class="p-note err" role="alert">@item.Error</p> }
+                                    }
+                                    else
+                                    {
+                                        <p class="p-note">@(item.Status == ProposalStatus.Saved ? T["Registrado"] : T["No se registró"])</p>
+                                    }
+                                </section>
+                            }
                             <div class="stmt-foot">
                                 <span class="stamp"><i aria-hidden="true"></i>@T.F("Datos de hoy, {0}", current.Stamp) · @current.Model@(current.Tools.Count > 0 ? " · " + string.Join(", ", current.Tools) : string.Empty)</span>
                                 <button class="btn btn-sm text" type="button" @onclick="() => CopyAsync(current)">
@@ -132,6 +165,16 @@ else
 }
 
 @code {
+    private enum ProposalStatus { Pending, Saved, Dismissed }
+
+    private sealed class ProposalState(ChatProposal data)
+    {
+        public ChatProposal Data { get; } = data;
+        public ProposalStatus Status { get; set; }
+        public bool Busy { get; set; }
+        public string? Error { get; set; }
+    }
+
     private sealed class Entry(string question, string stamp, string model)
     {
         public string Question { get; } = question;
@@ -139,6 +182,7 @@ else
         public string Stamp { get; } = stamp;
         public IReadOnlyList<ChatChart> Charts { get; set; } = [];
         public IReadOnlyList<string> Tools { get; set; } = [];
+        public IReadOnlyList<ProposalState> Proposals { get; set; } = [];
         public string? Answer { get; set; }
         public bool Failed { get; set; }
     }
@@ -222,7 +266,24 @@ else
         entry.Failed = !reply.Succeeded;
         entry.Charts = reply.Charts ?? [];
         entry.Tools = reply.ToolsUsed?.Distinct().ToList() ?? [];
+        entry.Proposals = (reply.Proposals ?? []).Select(p => new ProposalState(p)).ToList();
         entry.Answer = reply.Succeeded ? reply.Text!.Trim() : reply.Error ?? T["No se pudo obtener respuesta."];
+    }
+
+    /// <summary>Solo aquí se crea el movimiento, y solo si la persona pulsó «Confirmar».</summary>
+    private async Task ConfirmAsync(ProposalState item)
+    {
+        if (item.Busy || item.Status != ProposalStatus.Pending) return;
+        item.Busy = true;
+        item.Error = null;
+        var p = item.Data;
+        var result = await Record.HandleAsync(new RecordTransactionCommand(
+            p.Type == "income" ? TransactionType.Income : TransactionType.Expense, p.Date, p.Amount, new AccountId(p.AccountId),
+            p.Description, p.Payee, null, p.CategoryId is { } c ? new CategoryId(c) : null));
+        item.Busy = false;
+        if (result.IsFailure) { item.Error = T.Err(result.Error!); return; }
+        item.Status = ProposalStatus.Saved;
+        Snackbar.Add(T["Movimiento registrado"], Severity.Success);
     }
 
     private async Task CopyAsync(Entry entry)
