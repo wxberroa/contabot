@@ -36,8 +36,10 @@ public sealed class Category : AggregateRoot<CategoryId>
         Color = clean;
     }
 
+    private static readonly System.Buffers.SearchValues<char> HexDigits = System.Buffers.SearchValues.Create("0123456789abcdefABCDEF");
+
     private static bool IsHexColor(string value) =>
-        value.Length == 7 && value[0] == '#' && value.AsSpan(1).IndexOfAnyExcept("0123456789abcdefABCDEF") < 0;
+        value.Length == 7 && value[0] == '#' && value.AsSpan(1).IndexOfAnyExcept(HexDigits) < 0;
 
     public void Rename(string name)
     {
