@@ -45,7 +45,7 @@ msg "Creando el contenedor $CTID ($CT_NAME)…"
 pct create "$CTID" "$TPL_STORAGE:vztmpl/$TEMPLATE" \
   --hostname "$CT_NAME" --cores "$CORES" --memory "$RAM" --swap 512 \
   --rootfs "$STORAGE:$DISK" --net0 "name=eth0,bridge=$BRIDGE,ip=dhcp" \
-  --unprivileged 1 --features nesting=0 --onboot 1 --ostype debian \
+  --unprivileged 1 --features nesting=1 --onboot 1 --ostype debian \
   --description "Contabot — finanzas del hogar (https://github.com/$REPO)" >/dev/null
 pct start "$CTID"
 

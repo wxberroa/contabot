@@ -1,0 +1,44 @@
+# Publica la página de presentación (carpeta site/) en GitHub Pages.
+# Solo se ejecuta al cambiar site/ en main (o a mano desde Actions). Requiere: Settings → Pages → Source: «GitHub Actions».
+# La insignia de versión se sustituye en el despliegue por la última etiqueta (vX.Y.Z); en el repositorio queda un valor de ejemplo.
+name: pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Poner la última versión en la insignia
+        run: |
+          VERSION=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          if [ -n "$VERSION" ]; then
+            sed -i "s|<b data-version>[^<]*</b>|<b data-version>${VERSION}</b>|" site/index.html
+          fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
