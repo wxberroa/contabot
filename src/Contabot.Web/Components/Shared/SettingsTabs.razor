@@ -1,4 +1,4 @@
-@* Pestañas de Configuración: seguridad, usuarios, notificaciones y datos. Usuarios y notificaciones solo para administradores. *@
+@* Pestañas de Configuración: seguridad, usuarios, notificaciones, categorías, monedas, entidades y datos. Usuarios y notificaciones solo para administradores. *@
 @inject UserSession Session
 
 <UpdateNotice />
@@ -11,6 +11,9 @@
         <NavLink class="chip" ActiveClass="on" href="notificaciones">@T["Notificaciones"]</NavLink>
         <NavLink class="chip" ActiveClass="on" href="ia">@T["Inteligencia artificial"]</NavLink>
     }
+    <NavLink class="chip" ActiveClass="on" href="categorias">@T["Categorías"]</NavLink>
     <NavLink class="chip" ActiveClass="on" href="reglas">@T["Reglas de categoría"]</NavLink>
+    <NavLink class="chip" ActiveClass="on" href="monedas">@T["Monedas"]</NavLink>
+    <NavLink class="chip" ActiveClass="on" href="entidades">@T["Entidades"]</NavLink>
     <NavLink class="chip" ActiveClass="on" href="importar">@T["Importar y exportar"]</NavLink>
 </nav>

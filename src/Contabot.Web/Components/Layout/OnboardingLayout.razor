@@ -2,6 +2,8 @@
 @inject NavigationManager Navigation
 @inject IOnboarding Onboarding
 @inject OnboardingGate Gate
+@inject ICommandHandler<SeedDefaultCategoriesCommand, int> SeedCategories
+@using Contabot.Application.Categories
 
 @* Marco de la bienvenida: sin menú lateral, para que nada distraiga de los dos pasos. Lleva los proveedores de MudBlazor porque el asistente abre el diálogo de nueva cuenta. *@
 <MudThemeProvider IsDarkMode="_dark" Theme="AppTheme.Instance" />
@@ -12,6 +14,7 @@
 <div class="ob-shell">
     <header class="ob-top">
         <span class="brand"><span class="brand-mark"><Ico Name="logo" Size="18" /></span> Contabot</span>
+        <LanguageSwitch />
         <button class="btn text" type="button" @onclick="Skip">@T["Omitir configuración"]</button>
     </header>
     <main class="ob-body">@Body</main>
@@ -31,6 +34,7 @@
     // Omitir también cuenta como terminada: no se vuelve a pedir. Todo se puede hacer luego desde Monedas y Cuentas.
     private async Task Skip()
     {
+        await DefaultCategories.SeedAsync(SeedCategories, T);
         await Onboarding.CompleteAsync();
         Gate.MarkCompleted();
         Navigation.NavigateTo("/");

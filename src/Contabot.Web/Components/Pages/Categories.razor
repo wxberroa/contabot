@@ -1,0 +1,113 @@
+@page "/categorias"
+@using Contabot.Application.Categories
+@using Contabot.Domain.Categories
+@implements IDisposable
+@inject ICategoryQueries Queries
+@inject ICommandHandler<DeleteCategoryCommand, CategoryId> Delete
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject AppEvents Events
+@inject UserSession Session
+
+<PageTitle>@T["Categorías · Contabot"]</PageTitle>
+
+<div class="ph">
+    <h1>@T["Categorías"]</h1>
+    <div class="tools">
+        @if (Session.CanWrite)
+        {
+            <button class="btn" type="button" @onclick="() => OpenDialog(null)"><Ico Name="plus" Size="16" /> @T["Nueva categoría"]</button>
+        }
+    </div>
+</div>
+<SettingsTabs />
+
+<p class="intro">
+    @T["Con ellas clasificas lo que gastas y fijas presupuestos. Crea las que necesites; las reglas y la IA las usan para categorizar solas."]
+</p>
+
+@if (_items is null)
+{
+    <Skeleton />
+}
+else if (_items.Count == 0)
+{
+    <div class="empty edge">
+        @T["Todavía no hay categorías."]
+        @if (Session.CanWrite)
+        {
+            <div><button class="btn" type="button" @onclick="() => OpenDialog(null)"><Ico Name="plus" Size="16" /> @T["Crear la primera"]</button></div>
+        }
+    </div>
+}
+else
+{
+    <div class="tbl">
+        <div class="th ct" role="presentation"><span>@T["Categoría"]</span><span class="c-x">@T["Uso"]</span><span></span></div>
+        @foreach (var i in _items)
+        {
+            var item = i;
+            <div class="td ct">
+                <span class="ct-name">
+                    <span class="swatch" style="background:@(item.Color ?? "var(--t3)")" aria-hidden="true"></span>
+                    <span>@item.Name<span class="sub m-only">@Usage(item)</span></span>
+                </span>
+                <span class="c-x muted">@Usage(item)</span>
+                <span class="acts">
+                    @if (Session.CanWrite)
+                    {
+                        <button class="btn btn-sm text" type="button" @onclick="() => OpenDialog(item)">@T["Editar"]</button>
+                        <button class="btn btn-sm text danger" type="button" @onclick="() => Remove(item)">@T["Eliminar"]</button>
+                    }
+                </span>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private IReadOnlyList<CategoryUsageDto>? _items;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Events.DataChanged += OnDataChanged;
+        await Load();
+    }
+
+    private async Task Load() => _items = await Queries.ListWithUsageAsync();
+
+    private void OnDataChanged() => _ = InvokeAsync(async () => { await Load(); StateHasChanged(); });
+
+    private string Usage(CategoryUsageDto c)
+    {
+        var parts = new List<string>();
+        if (c.Transactions > 0) parts.Add(c.Transactions == 1 ? T["1 movimiento"] : T.F("{0} movimientos", c.Transactions));
+        if (c.Budgets > 0) parts.Add(T["presupuesto"]);
+        if (c.Rules > 0) parts.Add(c.Rules == 1 ? T["1 regla"] : T.F("{0} reglas", c.Rules));
+        return parts.Count == 0 ? T["Sin uso"] : string.Join(" · ", parts);
+    }
+
+    private async Task OpenDialog(CategoryUsageDto? category)
+    {
+        var parameters = new DialogParameters<CategoryDialog> { { x => x.Category, category } };
+        var dialog = await DialogService.ShowAsync<CategoryDialog>(
+            category is null ? T["Nueva categoría"] : T["Editar categoría"], parameters,
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
+        if (await dialog.Result is { Canceled: false }) Events.NotifyDataChanged();
+    }
+
+    private async Task Remove(CategoryUsageDto c)
+    {
+        var impact = c.Transactions + c.Budgets + c.Rules == 0
+            ? T.F("¿Eliminar «{0}»?", c.Name)
+            : T.F("¿Eliminar «{0}»? Sus movimientos se quedarán sin categoría y se borrarán su presupuesto y sus reglas.", c.Name);
+        var confirmed = await DialogService.ShowMessageBoxAsync(T["Eliminar categoría"], impact, yesText: T["Eliminar"], cancelText: T["Cancelar"]);
+        if (confirmed != true) return;
+
+        var result = await Delete.HandleAsync(new DeleteCategoryCommand(c.Id));
+        if (result.IsFailure) Snackbar.Add(T.Err(result.Error!), Severity.Error);
+        else Events.NotifyDataChanged();
+    }
+
+    public void Dispose() => Events.DataChanged -= OnDataChanged;
+}

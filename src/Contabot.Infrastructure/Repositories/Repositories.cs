@@ -62,7 +62,11 @@ internal sealed class CategoryRepository(ContabotDbContext db) : ICategoryReposi
             ?? await db.Categories.FirstOrDefaultAsync(c => c.Name.ToLower() == lower, ct);
     }
 
+    public Task<bool> AnyAsync(CancellationToken ct = default) => db.Categories.AnyAsync(ct);
+
     public void Add(Category category) => db.Categories.Add(category);
+
+    public void Remove(Category category) => db.Categories.Remove(category);
 }
 
 internal sealed class TransactionRepository(ContabotDbContext db) : ITransactionRepository

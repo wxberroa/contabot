@@ -14,6 +14,8 @@
     <h1>@T["Monedas"]</h1>
     <div class="tools">@if (Session.IsAdmin) { <button class="btn" type="button" @onclick="OpenNew"><Ico Name="plus" Size="16" /> @T["Nueva moneda"]</button> }</div>
 </div>
+<SettingsTabs />
+
 <p class="intro">
     @T["Catálogo de divisas (ISO 4217). Solo las activas se ofrecen al abrir una cuenta. La predeterminada es la del patrimonio del Resumen y la que aparece preseleccionada."]
 </p>

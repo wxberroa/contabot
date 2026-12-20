@@ -7,6 +7,7 @@ using Contabot.Application.Notifications;
 using Contabot.Application.Queries;
 using Contabot.Application.Transactions;
 using Contabot.Domain.Accounts;
+using Contabot.Domain.Budgets;
 using Contabot.Domain.Categories;
 using Contabot.Domain.Transactions;
 using Contabot.Infrastructure;
@@ -62,7 +63,13 @@ public sealed class CategorizeIntegrationTests : IAsyncLifetime
         var db = scope.ServiceProvider.GetRequiredService<ContabotDbContext>();
         await db.Database.MigrateAsync();
         await DbSeeder.SeedAsync(db);
+        // Las categorías iniciales ya no las siembra el arranque: nacen al terminar la bienvenida, en el idioma elegido.
+        await scope.ServiceProvider.GetRequiredService<ICommandHandler<SeedDefaultCategoriesCommand, int>>()
+            .HandleAsync(new SeedDefaultCategoriesCommand(Defaults));
     }
+
+    private static readonly DefaultCategory[] Defaults =
+        [new("Alimentación", "#43A047"), new("Transporte", "#1E88E5"), new("Ocio", "#E53935"), new("Salud", "#00ACC1"), new("Otros", "#9E9E9E")];
 
     public async Task DisposeAsync()
     {
@@ -220,6 +227,60 @@ public sealed class CategorizeIntegrationTests : IAsyncLifetime
         Assert.True((await delete.HandleAsync(new DeleteCategoryRuleCommand(id))).IsSuccess);
         Assert.Empty(await Get<ICategoryRuleQueries>(sp).ListAsync());
         Assert.True((await delete.HandleAsync(new DeleteCategoryRuleCommand(id))).IsFailure);
+    }
+
+    [RequiresDatabaseFact]
+    public async Task Las_categorias_iniciales_se_crean_una_sola_vez_y_nunca_pisan_las_existentes()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var queries = Get<IFinanceQueries>(sp);
+        Assert.Equal(Defaults.Length, (await queries.GetCategoriesAsync()).Count);
+
+        var again = await Get<ICommandHandler<SeedDefaultCategoriesCommand, int>>(sp).HandleAsync(new SeedDefaultCategoriesCommand([new("Food", "#43A047")]));
+        Assert.Equal(0, again.Value);                                                   // ya había categorías: no añade las de otro idioma
+        Assert.DoesNotContain(await queries.GetCategoriesAsync(), c => c.Name == "Food");
+    }
+
+    [RequiresDatabaseFact]
+    public async Task Editar_una_categoria_cambia_nombre_y_color_y_rechaza_duplicados_y_colores_invalidos()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var update = Get<ICommandHandler<UpdateCategoryCommand, CategoryId>>(sp);
+        var fun = await Category(sp, "Ocio");
+
+        Assert.True((await update.HandleAsync(new UpdateCategoryCommand(fun, "Diversión", "#112233"))).IsSuccess);
+        var edited = (await Get<ICategoryQueries>(sp).ListWithUsageAsync()).Single(c => c.Id == fun);
+        Assert.Equal(("Diversión", "#112233"), (edited.Name, edited.Color));
+
+        Assert.True((await update.HandleAsync(new UpdateCategoryCommand(fun, "diversión", null))).IsSuccess);   // mismo nombre propio: no es duplicado
+        Assert.True((await update.HandleAsync(new UpdateCategoryCommand(fun, "salud", null))).IsFailure);
+        Assert.True((await update.HandleAsync(new UpdateCategoryCommand(fun, "Diversión", "rojo"))).IsFailure);
+        Assert.True((await update.HandleAsync(new UpdateCategoryCommand(fun, "   ", null))).IsFailure);
+        Assert.True((await update.HandleAsync(new UpdateCategoryCommand(new CategoryId(Guid.NewGuid()), "X", null))).IsFailure);
+    }
+
+    [RequiresDatabaseFact]
+    public async Task Borrar_una_categoria_deja_sus_movimientos_sin_categoria_y_se_lleva_presupuesto_y_reglas()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var bank = await Bank(sp);
+        var health = await Category(sp, "Salud");
+        var spent = await Spend(sp, bank, "2026-12-01", 350, "Farmacia Carol", health);
+        await Get<ICommandHandler<CreateCategoryRuleCommand, CategoryRuleId>>(sp).HandleAsync(new CreateCategoryRuleCommand("farmacia", health));
+        await Get<ICommandHandler<Contabot.Application.Budgets.SetBudgetCommand, BudgetId>>(sp).HandleAsync(new Contabot.Application.Budgets.SetBudgetCommand(health, 500m, "DOP"));
+
+        var usage = (await Get<ICategoryQueries>(sp).ListWithUsageAsync()).Single(c => c.Id == health);
+        Assert.Equal((1, 1, 1), (usage.Transactions, usage.Budgets, usage.Rules));
+
+        var delete = Get<ICommandHandler<DeleteCategoryCommand, CategoryId>>(sp);
+        Assert.True((await delete.HandleAsync(new DeleteCategoryCommand(health))).IsSuccess);
+        Assert.Null(await CategoryOf(sp, spent));                                          // el gasto sigue, sin categoría
+        Assert.Empty(await Get<ICategoryRuleQueries>(sp).ListAsync());
+        Assert.DoesNotContain(await Get<ICategoryQueries>(sp).ListWithUsageAsync(), c => c.Id == health);
+        Assert.True((await delete.HandleAsync(new DeleteCategoryCommand(health))).IsFailure);
     }
 }
 

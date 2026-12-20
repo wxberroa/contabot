@@ -47,6 +47,7 @@ public static class DependencyInjection
         services.AddScoped<IGoalRepository, GoalRepository>();
         services.AddScoped<ICategoryRuleRepository, CategoryRuleRepository>();
         services.AddScoped<ICategoryRuleQueries, CategoryRuleQueries>();
+        services.AddScoped<ICategoryQueries, CategoryQueries>();
         services.AddScoped<IRecurringQueries, RecurringQueries>();
         services.AddScoped<IBudgetQueries, BudgetQueries>();
         services.AddScoped<IGoalQueries, GoalQueries>();

@@ -1,0 +1,70 @@
+@using Contabot.Application.Categories
+@using Contabot.Domain.Categories
+@inject ICommandHandler<CreateCategoryCommand, CategoryId> Create
+@inject ICommandHandler<UpdateCategoryCommand, CategoryId> Update
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <div class="field">
+            <label for="c-name">@T["Nombre"]</label>
+            <input id="c-name" class="in" type="text" maxlength="@Contabot.Domain.Categories.Category.MaxNameLength" autofocus
+                   placeholder="@T["Mascotas, Regalos, Viajes…"]" @bind="_name" @bind:event="oninput" @onkeydown="OnKey" />
+        </div>
+        <div class="field">
+            <span class="flbl" id="c-color-l">@T["Color"]</span>
+            <div class="swatches" role="radiogroup" aria-labelledby="c-color-l">
+                @foreach (var color in Palette)
+                {
+                    var c = color;
+                    <button type="button" role="radio" aria-checked="@(c == _color)" aria-label="@c" class="swatch pick @(c == _color ? "on" : null)"
+                            style="background:@c" @onclick="() => _color = c"></button>
+                }
+            </div>
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <div class="dlg-actions">
+            <button class="btn ghost" type="button" @onclick="() => Dialog.Cancel()">@T["Cancelar"]</button>
+            <button class="btn" type="button" @onclick="Save" disabled="@_saving">@(Category is null ? T["Crear"] : T["Guardar"])</button>
+        </div>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    /// <summary>Sin valor = alta nueva; con valor = edición.</summary>
+    [Parameter] public CategoryUsageDto? Category { get; set; }
+
+    private static readonly string[] Palette =
+        ["#43A047", "#00ACC1", "#1E88E5", "#5E35B1", "#D81B60", "#E53935", "#FB8C00", "#FDD835", "#6D4C41", "#757575"];
+
+    private string _name = string.Empty;
+    private string _color = Palette[0];
+    private bool _saving;
+
+    protected override void OnInitialized()
+    {
+        _name = Category?.Name ?? string.Empty;
+        _color = Category?.Color ?? Palette[0];
+    }
+
+    private async Task OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await Save();
+    }
+
+    private async Task Save()
+    {
+        if (_saving) return;
+        _saving = true;
+        var result = Category is null
+            ? await Create.HandleAsync(new CreateCategoryCommand(_name, _color))
+            : (await Update.HandleAsync(new UpdateCategoryCommand(Category.Id, _name, _color)));
+        _saving = false;
+
+        if (result.IsFailure) { Snackbar.Add(T.Err(result.Error!), Severity.Error); return; }
+        Snackbar.Add(Category is null ? T.F("Categoría «{0}» creada.", _name.Trim()) : T["Categoría actualizada."], Severity.Success);
+        Dialog.Close(DialogResult.Ok(true));
+    }
+}

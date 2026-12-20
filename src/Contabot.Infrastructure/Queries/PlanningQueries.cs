@@ -65,6 +65,17 @@ internal sealed class BudgetQueries(ContabotDbContext db) : IBudgetQueries
         .Select(c => c.Code).Order().ToList();
 }
 
+internal sealed class CategoryQueries(ContabotDbContext db) : ICategoryQueries
+{
+    public async Task<IReadOnlyList<CategoryUsageDto>> ListWithUsageAsync(CancellationToken ct = default) =>
+        await db.Categories.AsNoTracking().OrderBy(c => c.Name)
+            .Select(c => new CategoryUsageDto(c.Id, c.Name, c.Color,
+                db.Transactions.Count(t => t.CategoryId == c.Id),
+                db.Budgets.Count(b => b.CategoryId == c.Id),
+                db.CategoryRules.Count(r => r.CategoryId == c.Id)))
+            .ToListAsync(ct);
+}
+
 internal sealed class CategoryRuleQueries(ContabotDbContext db) : ICategoryRuleQueries
 {
     public async Task<IReadOnlyList<RuleDto>> ListAsync(CancellationToken ct = default) =>

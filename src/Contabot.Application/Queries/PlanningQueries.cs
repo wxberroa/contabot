@@ -59,6 +59,14 @@ public interface ICategoryRuleQueries
     Task<IReadOnlyList<RuleDto>> ListAsync(CancellationToken ct = default);
 }
 
+/// <summary>Una categoría con lo que depende de ella: así la pantalla avisa de qué se quedaría sin categoría al borrarla.</summary>
+public sealed record CategoryUsageDto(CategoryId Id, string Name, string? Color, int Transactions, int Budgets, int Rules);
+
+public interface ICategoryQueries
+{
+    Task<IReadOnlyList<CategoryUsageDto>> ListWithUsageAsync(CancellationToken ct = default);
+}
+
 public enum UpcomingKind { Recurring, Card }
 
 /// <summary>Un pago próximo: un movimiento recurrente que toca, o la fecha límite de una tarjeta con lo que queda por pagar.</summary>

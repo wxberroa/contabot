@@ -9,7 +9,7 @@
 
 <div class="ph">
     <h1>@T["Cuentas"]</h1>
-    <div class="tools"><a class="btn text" href="entidades">@T["Entidades"]</a><a class="btn text" href="monedas">@T["Monedas"]</a>@if (Session.CanWrite) { <button class="btn" type="button" @onclick="OpenNew"><Ico Name="plus" Size="16" /> @T["Nueva cuenta"]</button> }</div>
+    <div class="tools">@if (Session.CanWrite) { <button class="btn" type="button" @onclick="OpenNew"><Ico Name="plus" Size="16" /> @T["Nueva cuenta"]</button> }</div>
 </div>
 
 @if (_accounts is null)
