@@ -66,60 +66,78 @@ public sealed partial class ChatTools
     {
         if (Reconciliation is not null) return "Error: ya hay una conciliación en esta respuesta; comenta su resultado.";
 
-        // --- la tarjeta ---
         var cards = (await finance.GetOwnAccountsAsync(ct)).Where(x => x.IsActive && x.Kind == AccountKind.CreditCard).ToList();
-        if (cards.Count == 0) return "Error: no hay ninguna tarjeta de crédito en Contabot. Díselo a la persona: primero hay que crear la cuenta de la tarjeta.";
-        var names = string.Join(", ", cards.Select(x => $"«{ChatSnapshot.Clean(x.Name)}»"));
-        AccountDto card;
-        if (Str(a, "cuenta") is { } wanted)
-        {
-            var key = Fold(wanted);
-            var hits = cards.Where(x => Fold(x.Name) == key).ToList();
-            if (hits.Count == 0) hits = cards.Where(x => Fold(x.Name).Contains(key) || key.Contains(Fold(x.Name))).ToList();
-            if (hits.Count == 0) return $"Error: no hay ninguna tarjeta como «{ChatSnapshot.Clean(wanted)}». Tarjetas: {names}. Pregúntale cuál es.";
-            if (hits.Count > 1) return $"Error: «{ChatSnapshot.Clean(wanted)}» coincide con varias tarjetas: {string.Join(", ", hits.Select(x => $"«{ChatSnapshot.Clean(x.Name)}»"))}. Pregúntale cuál es.";
-            card = hits[0];
-        }
-        else if (cards.Count == 1) card = cards[0];
-        else return $"Error: falta la tarjeta. Tarjetas: {names}. Pregúntale a cuál corresponde el estado.";
+        var (card, cardError) = PickCard(cards, Str(a, "cuenta"));
+        if (card is null) return cardError!;
 
-        // --- las líneas que leyó el modelo ---
         if (!ParseLines(a, out var lines, out var problem)) return problem;
 
-        // --- la comparación, con el código ---
+        // La comparación la hace el código, no el modelo.
         var from = lines.Min(l => l.Date).AddDays(-StatementReconciler.DateToleranceDays);
         var to = lines.Max(l => l.Date).AddDays(StatementReconciler.DateToleranceDays);
         var existing = (await FetchAsync(new TransactionFilter(from, to, card.Id), ct)).Where(t => t.Currency == card.Currency || t.DestinationCurrency == card.Currency).ToList();
         var result = StatementReconciler.Reconcile(lines, existing, card.Id);
 
-        var categories = categorize is null ? [] : await finance.GetCategoriesAsync(ct);
-        var missing = new List<ChatProposal>();
-        foreach (var line in result.Missing.Take(MaxMissing))
-        {
-            var text = ChatSnapshot.Clean(line.Description);
-            var categoryId = categorize is null ? null : await categorize(text, ct);
-            var category = categoryId is null ? null : categories.FirstOrDefault(c => c.Id == categoryId);
-            missing.Add(new ChatProposal(line.Kind == StatementLineKind.Credit ? "income" : "expense", line.Date, line.Amount, card.Currency,
-                card.Id.Value, card.Name, text, text, category?.Id.Value, category?.Name));
-        }
-
-        string Describe(StatementLine l) => $"{l.Date:yyyy-MM-dd} {ChatSnapshot.Clean(l.Description)} {Money(l.Amount)}";
+        var missing = await ProposeMissingAsync(result.Missing, card, ct);
         var payments = result.UnregisteredPayments.Select(Describe).ToList();
         var extra = result.NotOnStatement.Select(t => $"{t.Date:yyyy-MM-dd} {ChatSnapshot.Clean(t.Description)} {Money(t.Amount)}").ToList();
         Reconciliation = new ChatReconciliation(card.Name, card.Currency, lines.Count, result.Matched.Count, missing, payments, extra);
 
+        return Summarize(card, lines.Count, result, missing, payments, extra);
+    }
+
+    private static string Describe(StatementLine l) => $"{l.Date:yyyy-MM-dd} {ChatSnapshot.Clean(l.Description)} {Money(l.Amount)}";
+
+    /// <summary>La tarjeta del estado: la que se nombra, o la única que hay. Si no se puede saber cuál, el error dice qué preguntar.</summary>
+    private static (AccountDto? Card, string? Error) PickCard(List<AccountDto> cards, string? wanted)
+    {
+        if (cards.Count == 0) return (null, "Error: no hay ninguna tarjeta de crédito en Contabot. Díselo a la persona: primero hay que crear la cuenta de la tarjeta.");
+        var names = string.Join(", ", cards.Select(x => $"«{ChatSnapshot.Clean(x.Name)}»"));
+        if (wanted is null) return cards.Count == 1 ? (cards[0], null) : (null, $"Error: falta la tarjeta. Tarjetas: {names}. Pregúntale a cuál corresponde el estado.");
+
+        var key = Fold(wanted);
+        var hits = cards.Where(x => Fold(x.Name) == key).ToList();
+        if (hits.Count == 0) hits = cards.Where(x => Fold(x.Name).Contains(key) || key.Contains(Fold(x.Name))).ToList();
+        if (hits.Count == 1) return (hits[0], null);
+        if (hits.Count == 0) return (null, $"Error: no hay ninguna tarjeta como «{ChatSnapshot.Clean(wanted)}». Tarjetas: {names}. Pregúntale cuál es.");
+        return (null, $"Error: «{ChatSnapshot.Clean(wanted)}» coincide con varias tarjetas: {string.Join(", ", hits.Select(x => $"«{ChatSnapshot.Clean(x.Name)}»"))}. Pregúntale cuál es.");
+    }
+
+    private async Task<List<ChatProposal>> ProposeMissingAsync(IReadOnlyList<StatementLine> lines, AccountDto card, CancellationToken ct)
+    {
+        var categories = categorize is null ? [] : await finance.GetCategoriesAsync(ct);
+        var proposals = new List<ChatProposal>();
+        foreach (var line in lines.Take(MaxMissing))
+        {
+            var text = ChatSnapshot.Clean(line.Description);
+            var categoryId = categorize is null ? null : await categorize(text, ct);
+            var category = categoryId is null ? null : categories.FirstOrDefault(c => c.Id == categoryId);
+            var type = line.Kind == StatementLineKind.Credit ? "income" : "expense";
+            proposals.Add(new ChatProposal(type, line.Date, line.Amount, card.Currency, card.Id.Value, card.Name, text, text, category?.Id.Value, category?.Name));
+        }
+        return proposals;
+    }
+
+    private static string Summarize(AccountDto card, int lineCount, Reconciliation result, List<ChatProposal> missing, List<string> payments, List<string> extra)
+    {
         var sb = new StringBuilder();
-        sb.AppendLine($"Conciliación de «{ChatSnapshot.Clean(card.Name)}» ({card.Currency}): el estado trae {lines.Count} movimientos; {result.Matched.Count} ya están en Contabot.");
+        sb.AppendLine($"Conciliación de «{ChatSnapshot.Clean(card.Name)}» ({card.Currency}): el estado trae {lineCount} movimientos; {result.Matched.Count} ya están en Contabot.");
         sb.AppendLine(missing.Count == 0
             ? "No falta ningún cargo ni crédito."
             : $"Faltan {result.Missing.Count} (se le muestran a la persona para que confirme su registro; todavía NO están guardados):");
-        foreach (var m in missing) sb.AppendLine($"- {m.Date:yyyy-MM-dd} {m.Payee} {Money(m.Amount)}{(m.Type == "income" ? " (crédito)" : "")}{(m.CategoryName is null ? "" : $" → {ChatSnapshot.Clean(m.CategoryName)}")}");
+        foreach (var m in missing)
+        {
+            var credit = m.Type == "income" ? " (crédito)" : string.Empty;
+            var category = m.CategoryName is null ? string.Empty : $" → {ChatSnapshot.Clean(m.CategoryName)}";
+            sb.AppendLine($"- {m.Date:yyyy-MM-dd} {m.Payee} {Money(m.Amount)}{credit}{category}");
+        }
         if (payments.Count > 0) sb.AppendLine("Pagos a la tarjeta que no están registrados (no se registran solos: no sé de qué cuenta salió el dinero; que los registre como transferencia): " + string.Join("; ", payments));
         if (extra.Count > 0) sb.AppendLine("En Contabot dentro de esas fechas pero que el estado no trae (quizá entran en el siguiente corte): " + string.Join("; ", extra.Take(15)));
         sb.Append("Resume esto en pocas frases. Nunca digas que algo ya se registró: la persona lo confirma en la tarjeta que ve debajo.");
         return sb.ToString();
     }
 
+    /// <summary>Las líneas que leyó el modelo. Algunos modelos mandan la lista como texto JSON en vez de como arreglo: también se acepta.</summary>
     private static bool ParseLines(JsonElement a, out List<StatementLine> lines, out string error)
     {
         lines = [];
@@ -128,11 +146,10 @@ public sealed partial class ChatTools
         JsonDocument? owned = null;
         try
         {
-            // Algunos modelos mandan la lista como texto JSON en vez de como arreglo.
-            if (array.ValueKind == JsonValueKind.String)
+            if (array.ValueKind == JsonValueKind.String && !TryOpenText(array.GetString(), out owned, out array))
             {
-                try { owned = JsonDocument.Parse(array.GetString() ?? "[]"); array = owned.RootElement; }
-                catch (JsonException) { error = "Error: «movimientos» debe ser una lista de {fecha, descripcion, monto, tipo}."; return false; }
+                error = "Error: «movimientos» debe ser una lista de {fecha, descripcion, monto, tipo}.";
+                return false;
             }
             if (array.ValueKind != JsonValueKind.Array) { error = "Error: falta «movimientos»: la lista de líneas del estado ({fecha, descripcion, monto, tipo})."; return false; }
             if (array.GetArrayLength() == 0) { error = "Error: «movimientos» está vacía: lee primero el estado con leer_estado_cuenta."; return false; }
@@ -142,27 +159,45 @@ public sealed partial class ChatTools
             foreach (var e in array.EnumerateArray())
             {
                 i++;
-                var description = Str(e, "descripcion");
-                var amount = Decimal(e, "monto");
-                if (!ParseDate(Str(e, "fecha"), out var date) || description is null || amount is null or 0m)
+                if (ParseLine(e) is not { } line)
                 {
                     error = $"Error: la línea {i} no es válida: necesita fecha (AAAA-MM-DD), descripcion y monto distinto de cero.";
                     return false;
                 }
-                var kind = Str(e, "tipo")?.ToLowerInvariant() switch
-                {
-                    "cargo" or "compra" or "charge" => StatementLineKind.Charge,
-                    "pago" or "payment" => StatementLineKind.Payment,
-                    "credito" or "crédito" or "devolucion" or "devolución" or "reembolso" or "credit" => StatementLineKind.Credit,
-                    "interes" or "interés" or "intereses" or "interest" => StatementLineKind.Interest,
-                    "comision" or "comisión" or "cargo_bancario" or "fee" => StatementLineKind.Fee,
-                    _ => amount < 0 ? (Fold(description).Contains("pago") ? StatementLineKind.Payment : StatementLineKind.Credit) : StatementLineKind.Charge,
-                };
-                lines.Add(new StatementLine(date, description, Math.Abs(amount.Value), kind));
+                lines.Add(line);
             }
             return true;
         }
         finally { owned?.Dispose(); }
+    }
+
+    private static bool TryOpenText(string? json, out JsonDocument? doc, out JsonElement root)
+    {
+        try { doc = JsonDocument.Parse(json ?? "[]"); root = doc.RootElement; return true; }
+        catch (JsonException) { doc = null; root = default; return false; }
+    }
+
+    private static StatementLine? ParseLine(JsonElement e)
+    {
+        var description = Str(e, "descripcion");
+        var amount = Decimal(e, "monto");
+        if (!ParseDate(Str(e, "fecha"), out var date) || description is null || amount is null or 0m) return null;
+        return new StatementLine(date, description, Math.Abs(amount.Value), ParseKind(Str(e, "tipo"), amount.Value, description));
+    }
+
+    private static StatementLineKind ParseKind(string? type, decimal amount, string description)
+    {
+        switch (type?.ToLowerInvariant())
+        {
+            case "cargo" or "compra" or "charge": return StatementLineKind.Charge;
+            case "pago" or "payment": return StatementLineKind.Payment;
+            case "credito" or "crédito" or "devolucion" or "devolución" or "reembolso" or "credit": return StatementLineKind.Credit;
+            case "interes" or "interés" or "intereses" or "interest": return StatementLineKind.Interest;
+            case "comision" or "comisión" or "cargo_bancario" or "fee": return StatementLineKind.Fee;
+        }
+        // Sin tipo, el signo orienta: negativo = pago si lo dice la descripción, y si no un crédito.
+        if (amount >= 0) return StatementLineKind.Charge;
+        return Fold(description).Contains("pago") ? StatementLineKind.Payment : StatementLineKind.Credit;
     }
 
     /// <summary>AAAA-MM-DD, o DD/MM/AAAA tal como sale en casi todos los estados de la región.</summary>

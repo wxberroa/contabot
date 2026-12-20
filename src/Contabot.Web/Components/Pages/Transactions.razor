@@ -67,7 +67,7 @@ else
     private async Task OnSearchInput(ChangeEventArgs e)
     {
         _search = e.Value?.ToString();
-        _debounce?.Cancel();
+        if (_debounce is not null) await _debounce.CancelAsync();
         _debounce = new CancellationTokenSource();
         var token = _debounce.Token;
         try

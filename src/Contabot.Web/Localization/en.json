@@ -1173,7 +1173,7 @@
   "Se enviará a {0} el texto del estado, con los números de tarjeta y de cuenta ocultos.": "The statement text will be sent to {0}, with card and account numbers hidden.",
   "Adjuntar un estado de cuenta (PDF)": "Attach a statement (PDF)",
   "Concilia este estado de cuenta con mis movimientos": "Reconcile this statement with my transactions",
-  "El archivo pesa más de 15 MB.": "The file is larger than 15 MB.",
+  "El archivo pesa más de 8 MB.": "The file is larger than 8 MB.",
   "No se pudo leer el archivo.": "The file could not be read.",
   "Hay demasiados estados abiertos: espera unos minutos.": "Too many statements are open: wait a few minutes.",
   "El estado ya no está disponible: súbelo de nuevo.": "The statement is no longer available: upload it again.",

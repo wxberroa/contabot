@@ -221,3 +221,6 @@ app.MapPost("/logout", async (HttpContext http, IAntiforgery antiforgery, SignIn
 }).RequireAuthorization();
 
 await app.RunAsync();
+
+/// <summary>Visible para las pruebas que arrancan el servidor completo (WebApplicationFactory).</summary>
+public partial class Program;

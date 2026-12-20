@@ -74,6 +74,7 @@ La app no usa servicios de Google Play ni de terceros: solo habla con el servido
 |---|---|---|---|
 | xunit | 2.9.3 | Apache-2.0 | <https://github.com/xunit/xunit> |
 | xunit.runner.visualstudio | 3.1.4 | Apache-2.0 | <https://github.com/xunit/visualstudio.xunit> |
+| Microsoft.AspNetCore.Mvc.Testing | 10.0.16 | MIT | <https://github.com/dotnet/aspnetcore> · Microsoft (solo pruebas) |
 | Microsoft.NET.Test.Sdk | 17.14.1 | MIT | <https://github.com/microsoft/vstest> |
 | coverlet.collector | 6.0.4 | MIT | <https://github.com/coverlet-coverage/coverlet> |
 | NetArchTest.Rules | 1.3.2 | MIT | <https://github.com/BenMorris/NetArchTest> · Ben Morris |

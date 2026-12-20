@@ -198,18 +198,10 @@ else
         <div class="composer-wrap" id="composer">
             @if (_doc is { } doc)
             {
-                <div class="attach @(doc.State is StatementState.Ready ? "ok" : doc.State is StatementState.Failed ? "bad" : "lock")">
+                <div class="attach @AttachClass(doc)">
                     <Ico Name="@(doc.State is StatementState.Ready ? "file" : "lock")" Size="14" />
                     <span class="a-name">@doc.FileName</span>
-                    <span class="a-state">
-                        @switch (doc.State)
-                        {
-                            case StatementState.Ready: @T.F("{0} fragmentos listos", doc.Chunks); break;
-                            case StatementState.NeedsPassword: @T["Protegido con contraseña"]; break;
-                            case StatementState.WrongPassword: @T["Contraseña incorrecta"]; break;
-                            default: @(doc.Error is null ? T["No se pudo leer"] : T[doc.Error]); break;
-                        }
-                    </span>
+                    <span class="a-state">@AttachLabel(doc)</span>
                     <button class="btn btn-sm text" type="button" disabled="@_busy" @onclick="DropDocument" aria-label="@T["Quitar adjunto"]">@T["Quitar"]</button>
                 </div>
                 @if (doc.State is StatementState.NeedsPassword or StatementState.WrongPassword)
@@ -313,6 +305,21 @@ else
     private StatementInfo? _doc;
     private string _password = string.Empty;
     private string? _attachError;
+
+    private static string AttachClass(StatementInfo doc) => doc.State switch
+    {
+        StatementState.Ready => "ok",
+        StatementState.Failed => "bad",
+        _ => "lock",
+    };
+
+    private string AttachLabel(StatementInfo doc) => doc.State switch
+    {
+        StatementState.Ready => T.F("{0} fragmentos listos", doc.Chunks),
+        StatementState.NeedsPassword => T["Protegido con contraseña"],
+        StatementState.WrongPassword => T["Contraseña incorrecta"],
+        _ => T[doc.Error ?? "No se pudo leer"],
+    };
 
     private bool CanSend => !string.IsNullOrWhiteSpace(_input) || _doc is { State: StatementState.Ready };
 
@@ -419,7 +426,7 @@ else
     {
         _attachError = null;
         var file = e.File;
-        if (file.Size > FinanceChatLimits.MaxStatementBytes) { _attachError = T["El archivo pesa más de 15 MB."]; return; }
+        if (file.Size > FinanceChatLimits.MaxStatementBytes) { _attachError = T["El archivo pesa más de 8 MB."]; return; }
         try
         {
             await using var stream = file.OpenReadStream(FinanceChatLimits.MaxStatementBytes);

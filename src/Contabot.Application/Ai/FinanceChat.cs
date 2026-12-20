@@ -16,7 +16,7 @@ public static class FinanceChatLimits
     public const string StatementMarker = "[Documento adjunto";
 
     /// <summary>Tamaño máximo de un PDF adjunto.</summary>
-    public const int MaxStatementBytes = 15 * 1024 * 1024;
+    public const int MaxStatementBytes = 8_000_000;
 }
 
 /// <summary>Lo que se le cuenta al modelo sobre el hogar. Todo lo que no esté aquí, el modelo no lo sabe.</summary>
@@ -205,23 +205,8 @@ internal sealed class FinanceChat(
         var toolModel = $"{config.Provider}:{model ?? config.Model}";
         if (!NoTools.ContainsKey(toolModel))
         {
-            var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
-            ChatData? overview = null;
-            async Task<ChatData> Overview(CancellationToken token) => overview ??= await LoadAsync(token);
-            var hasDocument = question.Contains(StatementMarker, StringComparison.Ordinal) || recent.Any(t => t.Text.Contains(StatementMarker, StringComparison.Ordinal));
-            var tools = new ChatTools(finance, Overview, today, hasDocument ? statements : null, hasDocument ? (text, token) => resolver.ResolveAsync(text, text, token) : null);
-
-            var agent = await client.CompleteWithToolsAsync(new AiRequest(AgentPrompt(today, hasDocument), question, 1000, recent, model), tools.Definitions, tools.RunAsync, ct);
-            if (!agent.ToolsUnsupported)
-            {
-                if (!agent.Succeeded || agent.Text is null) return agent;
-                if (tools.Proposals.Count > 0) agent = agent with { Proposals = tools.Proposals };
-                if (tools.Reconciliation is not null) agent = agent with { Reconciliation = tools.Reconciliation };
-                if (tools.Charts.Count > 0) return agent with { Text = ChatCharts.StripMarkers(agent.Text), Charts = tools.Charts };
-                if (!agent.Text.Contains("[[grafica:", StringComparison.Ordinal) && !ChatCharts.Wants(question, recent)) return agent;
-                var (text, charts) = ChatCharts.Extract(agent.Text, question, await Overview(ct), recent);
-                return agent with { Text = text, Charts = charts };
-            }
+            var agent = await AskWithToolsAsync(question, recent, model, ct);
+            if (!agent.ToolsUnsupported) return agent;
             NoTools[toolModel] = true;
         }
 
@@ -230,6 +215,25 @@ internal sealed class FinanceChat(
         if (!reply.Succeeded || reply.Text is null) return reply;
         var (plain, drawn) = ChatCharts.Extract(reply.Text, question, data, recent);
         return reply with { Text = plain, Charts = drawn };
+    }
+
+    private async Task<AiReply> AskWithToolsAsync(string question, List<AiTurn> recent, string? model, CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+        ChatData? overview = null;
+        async Task<ChatData> Overview(CancellationToken token) => overview ??= await LoadAsync(token);
+        var hasDocument = question.Contains(StatementMarker, StringComparison.Ordinal) || recent.Exists(t => t.Text.Contains(StatementMarker, StringComparison.Ordinal));
+        var tools = new ChatTools(finance, Overview, today, hasDocument ? statements : null, hasDocument ? (text, token) => resolver.ResolveAsync(text, text, token) : null);
+
+        var agent = await client.CompleteWithToolsAsync(new AiRequest(AgentPrompt(today, hasDocument), question, 1000, recent, model), tools.Definitions, tools.RunAsync, ct);
+        if (agent.ToolsUnsupported || !agent.Succeeded || agent.Text is null) return agent;
+
+        if (tools.Proposals.Count > 0) agent = agent with { Proposals = tools.Proposals };
+        if (tools.Reconciliation is not null) agent = agent with { Reconciliation = tools.Reconciliation };
+        if (tools.Charts.Count > 0) return agent with { Text = ChatCharts.StripMarkers(agent.Text), Charts = tools.Charts };
+        if (!agent.Text.Contains("[[grafica:", StringComparison.Ordinal) && !ChatCharts.Wants(question, recent)) return agent;
+        var (text, charts) = ChatCharts.Extract(agent.Text, question, await Overview(ct), recent);
+        return agent with { Text = text, Charts = charts };
     }
 
     public async Task<AiModels> ListModelsAsync(CancellationToken ct = default)

@@ -19,7 +19,7 @@ internal static class ApiStatementEndpoints
         api.MapPost("/statements", async (HttpRequest request, IStatementStore store, string? name, CancellationToken ct) =>
             {
                 if (request.ContentLength is > FinanceChatLimits.MaxStatementBytes)
-                    return Results.Problem("El archivo pesa más de 15 MB.", statusCode: StatusCodes.Status413PayloadTooLarge);
+                    return Results.Problem("El archivo pesa más de 8 MB.", statusCode: StatusCodes.Status413PayloadTooLarge);
                 using var buffer = new MemoryStream();
                 var chunk = new byte[81920];
                 int read;
@@ -27,7 +27,7 @@ internal static class ApiStatementEndpoints
                 {
                     buffer.Write(chunk, 0, read);
                     if (buffer.Length > FinanceChatLimits.MaxStatementBytes)
-                        return Results.Problem("El archivo pesa más de 15 MB.", statusCode: StatusCodes.Status413PayloadTooLarge);
+                        return Results.Problem("El archivo pesa más de 8 MB.", statusCode: StatusCodes.Status413PayloadTooLarge);
                 }
                 var info = store.Add(string.IsNullOrWhiteSpace(name) ? "estado.pdf" : name, buffer.ToArray());
                 return Results.Ok(Info(info));
