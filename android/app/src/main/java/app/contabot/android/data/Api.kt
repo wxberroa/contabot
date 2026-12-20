@@ -48,6 +48,18 @@ class Api(private val server: String, private val token: String) {
 
     fun categories(): Call<List<Category>> = get("/api/v1/categories") { body -> JSONArray(body).objects().map(Category::from) }
 
+    /** Crea una categoría (409 si ya existe una con ese nombre). El color es opcional, `#RRGGBB`. */
+    fun createCategory(name: String, color: String?): Call<Category> =
+        send("POST", "/api/v1/categories", categoryBody(name, color), null) { Category.from(JSONObject(it)) }
+
+    fun updateCategory(id: String, name: String, color: String?): Call<Category> =
+        send("PATCH", "/api/v1/categories/$id", categoryBody(name, color), null) { Category.from(JSONObject(it)) }
+
+    /** Sus movimientos quedan sin categoría y se borran su presupuesto y sus reglas. */
+    fun deleteCategory(id: String): Call<Unit> = send("DELETE", "/api/v1/categories/$id", null, null) { Unit }
+
+    private fun categoryBody(name: String, color: String?) = JSONObject().put("name", name.trim()).apply { color?.let { put("color", it) } }
+
     fun transactions(accountId: String? = null, from: LocalDate? = null, to: LocalDate? = null, search: String? = null, take: Int = 200, skip: Int = 0): Call<List<Tx>> {
         val q = buildList {
             accountId?.let { add("accountId=$it") }

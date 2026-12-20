@@ -225,6 +225,7 @@ data class TokenInfo(val name: String, val scopes: Set<String>, val language: St
 object Scope {
     const val AccountsRead = "accounts:read"
     const val CategoriesRead = "categories:read"
+    const val CategoriesWrite = "categories:write"
     const val TransactionsRead = "transactions:read"
     const val TransactionsWrite = "transactions:write"
     const val TransactionsUpdate = "transactions:update"

@@ -163,7 +163,13 @@ fun TxSheet(vm: AppViewModel, editing: Tx?, onDismiss: () -> Unit) {
     when (picking) {
         "account" -> ChoiceSheet("Cuenta", choices.map { it.id to "${it.name} · ${Fmt.money(it.balance, it.currency)}" }, accountId, { accountId = it; picking = null }) { picking = null }
         "target" -> ChoiceSheet("Cuenta de destino", own.filter { it.id != accountId && (editing == null || it.currency == targetAccount?.currency) }.map { it.id to "${it.name} · ${it.currency}" }, targetId, { targetId = it; picking = null }) { picking = null }
-        "category" -> ChoiceSheet<String?>("Categoría", listOf<Pair<String?, String>>(null to "Sin categoría") + categories.map { it.id to it.name }, categoryId, { categoryId = it; picking = null }) { picking = null }
+        "category" -> ChoiceSheet<String?>(
+            "Categoría",
+            listOf<Pair<String?, String>>(null to "Sin categoría") + categories.map { it.id to it.name } +
+                (if (vm.canManageCategories) listOf<Pair<String?, String>>(NEW_CATEGORY to "＋ Nueva categoría") else emptyList()),
+            categoryId, { if (it == NEW_CATEGORY) picking = "newCategory" else { categoryId = it; picking = null } },
+        ) { picking = null }
+        "newCategory" -> CategorySheet(vm, null, onDone = { created -> created?.let { categoryId = it.id }; picking = null }) { picking = null }
     }
     if (showDate) DateDialog(date, { date = it; showDate = false }) { showDate = false }
     if (confirmDelete) ConfirmDialog("Eliminar movimiento", "Se borrará del historial y los saldos se recalculan. No se puede deshacer.", "Eliminar", {
@@ -172,6 +178,8 @@ fun TxSheet(vm: AppViewModel, editing: Tx?, onDismiss: () -> Unit) {
         vm.delete(editing!!.id) { ok -> busy = false; if (ok) onDismiss() else error = vm.message }
     }) { confirmDelete = false }
 }
+
+private const val NEW_CATEGORY = "__new"
 
 /** Fila «etiqueta + valor + flecha» que abre una lista de opciones. */
 @Composable
