@@ -947,3 +947,4 @@ ul.plain { margin: 0; padding-left: 18px; color: var(--t2); display: grid; gap: 
 .chat-form { display: flex; gap: 8px; position: sticky; bottom: 12px; }
 .chat-form .in { flex: 1; height: 42px; }
 @media (max-width: 640px) { .chat { margin: 0 12px 88px; } .msg { max-width: 96%; } }
+.ai-form label .muted { margin-left: 6px; }

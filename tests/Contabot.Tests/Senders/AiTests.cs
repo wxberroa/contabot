@@ -318,4 +318,16 @@ public class AiTests
         Assert.True((await Save(sp, new(true, AiProvider.Compatible, "m", "http://localhost:1/v1", null, false, ChatEnabled: true))).IsSuccess);
         Assert.True(store.Value.Config.CanChat);
     }
+
+    [Fact]
+    public async Task Un_servidor_local_inalcanzable_explica_el_problema_de_localhost_en_docker()
+    {
+        var local = await Ask(AiProvider.Compatible, $"http://localhost:{FreePort()}/v1", null, 200, "", new MemoryStore());
+        Assert.Contains("host.docker.internal", local.Error);
+        Assert.DoesNotContain("ConnectionError", local.Error);
+
+        var remote = await Ask(AiProvider.Compatible, "http://servidor-que-no-existe.invalid", null, 200, "", new MemoryStore());
+        Assert.DoesNotContain("host.docker.internal", remote.Error);
+        Assert.Contains("servidor", remote.Error);
+    }
 }

@@ -43,8 +43,30 @@ internal sealed class AiClient(IAiSettingsStore store, ISecretProtector protecto
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (OperationCanceledException) { return AiReply.Fail("Se agotó el tiempo de espera."); }
-        catch (HttpRequestException ex) { return AiReply.Fail($"No se pudo conectar: {ex.HttpRequestError}."); }
+        catch (HttpRequestException ex) { return AiReply.Fail(Unreachable(ex.HttpRequestError, await SafeBaseUrlAsync())); }
         catch (JsonException) { return AiReply.Fail("La respuesta del proveedor no tiene el formato esperado."); }
+    }
+
+    private async Task<string?> SafeBaseUrlAsync()
+    {
+        try { return (await store.LoadAsync()).Config.BaseUrl; }
+        catch (Exception) { return null; }
+    }
+
+    /// <summary>Motivo legible de un fallo de red, con la pista de Docker cuando la dirección es «localhost» (el caso más común).</summary>
+    internal static string Unreachable(HttpRequestError error, string? baseUrl)
+    {
+        var reason = error switch
+        {
+            HttpRequestError.NameResolutionError => "no se encontró ese servidor (revisa el nombre de la dirección)",
+            HttpRequestError.SecureConnectionError => "falló la conexión segura (TLS): prueba con http:// o revisa el certificado",
+            HttpRequestError.ConnectionError => "nadie responde en esa dirección (¿el servidor está en marcha y el puerto es correcto?)",
+            _ => "no se pudo establecer la conexión",
+        };
+        var local = Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) && uri.IsLoopback;
+        return local
+            ? $"No se pudo conectar: {reason}. Si Contabot corre en Docker, «localhost» es el propio contenedor: usa host.docker.internal (o la IP de la máquina)."
+            : $"No se pudo conectar: {reason}.";
     }
 
     private static HttpRequestMessage Build(AiConfig config, string? key, AiRequest r)
