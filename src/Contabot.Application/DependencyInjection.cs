@@ -32,6 +32,7 @@ public static class DependencyInjection
         services.AddScoped<Categories.CategoryResolver>();
         services.AddScoped<Ai.IFinanceChat, Ai.FinanceChat>();
         services.AddScoped<Ai.ICategorySuggester, Ai.CategorySuggester>();
+        services.AddSingleton<Statements.IStatementStore, Statements.StatementStore>();
         return services;
     }
 

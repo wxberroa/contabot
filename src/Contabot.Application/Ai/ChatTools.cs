@@ -11,7 +11,10 @@ namespace Contabot.Application.Ai;
 /// pregunta y devuelve texto compacto: el modelo no calcula ni recuerda cifras, las pide. Los textos de terceros (comercios,
 /// descripciones) se aplanan y recortan igual que en el resumen.
 /// </summary>
-public sealed class ChatTools(IFinanceQueries finance, Func<CancellationToken, Task<ChatData>> loadOverview, DateOnly today)
+public sealed partial class ChatTools(
+    IFinanceQueries finance, Func<CancellationToken, Task<ChatData>> loadOverview, DateOnly today,
+    Contabot.Application.Statements.IStatementStore? statements = null,
+    Func<string, CancellationToken, Task<Contabot.Domain.Categories.CategoryId?>>? categorize = null)
 {
     private const int MaxRangeDays = 3660;
     private const int PageSize = 1000;
@@ -26,7 +29,13 @@ public sealed class ChatTools(IFinanceQueries finance, Func<CancellationToken, T
     /// <summary>Movimientos que el modelo propone registrar: nada se guarda hasta que la persona los confirma.</summary>
     public List<ChatProposal> Proposals { get; } = [];
 
-    public IReadOnlyList<AiTool> Definitions { get; } =
+    /// <summary>La conciliación del estado de cuenta de esta respuesta, si se pidió: sus faltantes esperan confirmación.</summary>
+    public ChatReconciliation? Reconciliation { get; private set; }
+
+    /// <summary>Las herramientas del estado de cuenta solo se ofrecen cuando la persona adjuntó uno: así el prompt se mantiene corto.</summary>
+    public IReadOnlyList<AiTool> Definitions => statements is null ? BaseDefinitions : [.. BaseDefinitions, .. StatementDefinitions];
+
+    private static readonly IReadOnlyList<AiTool> BaseDefinitions =
     [
         new("resumen_hogar",
             "Foto de hoy: cuentas y saldos, tarjetas (corte y lo que falta por pagar), presupuestos del mes, metas, próximos pagos, ingresos y gastos de los últimos meses y los 60 últimos movimientos. Úsala para saldos, deudas, presupuestos y pagos próximos.",
@@ -91,9 +100,11 @@ public sealed class ChatTools(IFinanceQueries finance, Func<CancellationToken, T
                 "resumen_hogar" => ChatSnapshot.Render(await loadOverview(ct)),
                 "gastos" => await SumAsync(a, ct),
                 "buscar_movimientos" => await SearchAsync(a, ct),
+                "leer_estado_cuenta" when statements is not null => ReadStatement(a),
+                "conciliar_estado" when statements is not null => await ReconcileStatementAsync(a, ct),
                 "grafica" => await ChartAsync(a, ct),
                 "proponer_movimiento" => await ProposeAsync(a, ct),
-                _ => $"Error: no existe la herramienta «{Clean(call.Name)}». Usa solo: resumen_hogar, gastos, grafica, buscar_movimientos, proponer_movimiento.",
+                _ => $"Error: no existe la herramienta «{Clean(call.Name)}». Usa solo: {(statements is null ? "resumen_hogar, gastos, grafica, buscar_movimientos, proponer_movimiento" : "resumen_hogar, gastos, grafica, buscar_movimientos, proponer_movimiento, leer_estado_cuenta, conciliar_estado")}.",
             };
         }
         catch (JsonException) { return "Error: los argumentos no son un JSON válido."; }

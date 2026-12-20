@@ -48,7 +48,7 @@ internal sealed class AiClient(IAiSettingsStore store, ISecretProtector protecto
         catch (JsonException) { return AiReply.Fail("La respuesta del proveedor no tiene el formato esperado."); }
     }
 
-    private const int MaxToolSteps = 6;
+    private const int MaxToolSteps = 10;
     private const int MaxToolResult = 8000;
 
     public async Task<AiReply> CompleteWithToolsAsync(
