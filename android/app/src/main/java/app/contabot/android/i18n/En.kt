@@ -303,6 +303,9 @@ internal object En {
         "Copiar" to "Copy",
         "La IA no respondió." to "The AI did not answer.",
         "Preguntar a la IA" to "Ask the AI",
+        "Patrimonio neto al cierre de cada mes" to "Net worth at the end of each month",
+        "Gasto por día, últimos 30 días" to "Spending per day, last 30 days",
+        "Gasto por categoría, últimos 30 días" to "Spending by category, last 30 days",
         "Aceptar" to "OK",
         "Cancelar" to "Cancel",
     )

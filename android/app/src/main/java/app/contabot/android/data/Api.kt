@@ -91,7 +91,8 @@ class Api(private val server: String, private val token: String) {
         }
         return send("POST", "/api/v1/chat", body, null, readTimeoutMs = 90_000) { text ->
             val o = JSONObject(text)
-            ChatAnswer(o.optBoolean("succeeded"), o.strOrNull("text"), o.strOrNull("error"))
+            ChatAnswer(o.optBoolean("succeeded"), o.strOrNull("text"), o.strOrNull("error"),
+                o.optJSONArray("charts")?.objects()?.map(ChatChart::from) ?: emptyList())
         }
     }
 

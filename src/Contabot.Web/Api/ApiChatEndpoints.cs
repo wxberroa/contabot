@@ -23,10 +23,16 @@ internal static class ApiChatEndpoints
             {
                 var history = (body.History ?? []).Take(40).Select(t => new AiTurn(t.FromUser, t.Text ?? string.Empty)).ToList();
                 var reply = await chat.AskAsync(body.Question ?? string.Empty, history, body.Model, ct);
-                return Results.Ok(new { succeeded = reply.Succeeded, text = reply.Text, error = reply.Error });
+                var charts = (reply.Charts ?? []).Select(c => new
+                {
+                    id = c.Id, kind = c.Kind.ToString().ToLowerInvariant(), currency = c.Currency, daily = c.Daily,
+                    dates = c.Dates, names = c.Names, series = c.Series.Select(s => new { role = s.Role, values = s.Values }),
+                    lastInProgress = c.LastInProgress,
+                });
+                return Results.Ok(new { succeeded = reply.Succeeded, text = reply.Text, error = reply.Error, charts });
             })
             .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.AiChat))
-            .WithSummary("Pregunta sobre los datos de Contabot. Envía question, el history (turnos anteriores, fromUser/text) y, opcional, model. Responde succeeded, text o error. Los datos salen hacia el proveedor de IA configurado, sin números de cuenta.");
+            .WithSummary("Pregunta sobre los datos de Contabot. Envía question, el history (turnos anteriores, fromUser/text) y, opcional, model. Responde succeeded, text o error, y charts: gráficas con datos reales que pidió la respuesta (id, kind columns/line/bars, currency, daily, dates, names, series con role income/expense/accent). Los datos salen hacia el proveedor de IA configurado, sin números de cuenta.");
 
         return api;
     }

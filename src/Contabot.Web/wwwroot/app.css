@@ -961,6 +961,15 @@ ul.plain { margin: 0; padding-left: 18px; color: var(--t2); display: grid; gap: 
 .prose h4 { margin: 16px 0 6px; font-size: 11px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--t3); }
 .prose strong { font-weight: 600; }
 .prose .num { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.chat-chart { margin: 14px 0 6px; padding: 14px 14px 10px; border-radius: 12px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
+.chat-chart-title { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--t1); }
+.chat-chart-cur { margin-left: 6px; font-size: 11px; font-weight: 500; letter-spacing: .06em; color: var(--t3); }
+.chat-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.chat-bars li { display: grid; grid-template-columns: minmax(70px, 28%) 1fr auto; align-items: center; gap: 12px; font-size: 13px; }
+.chat-bars .bn { color: var(--t2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-bars .bt { height: 8px; border-radius: 4px; background: var(--bg2); overflow: hidden; }
+.chat-bars .bt i { display: block; height: 100%; border-radius: 4px; background: var(--neg); }
+.chat-bars .bv { color: var(--t1); font-weight: 550; text-align: right; }
 .stmt-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; padding: 8px 0; border-top: 1px solid var(--line); min-height: 44px; }
 .stmt.err .stmt-foot { border-top-color: transparent; }
 .stamp { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--t3); }

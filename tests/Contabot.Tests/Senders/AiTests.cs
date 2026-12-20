@@ -265,6 +265,62 @@ public class AiTests
             new UpcomingOverview(new DateOnly(2026, 12, 19), new DateOnly(2027, 1, 18), [], []), [tx]);
     }
 
+    private static ChatData DataWithStats()
+    {
+        var d = Data();
+        var m = (int month, decimal inc, decimal exp, bool ip) => new MonthStat(new DateOnly(2026, month, 1), inc, exp, inc * 2, ip);
+        var months = d.Currencies[0].Months with { Series = [m(10, 100, 60, false), m(11, 120, 80, false), m(12, 90, 50, true)] };
+        var last30 = d.Currencies[0].Last30 with
+        {
+            Series = [new MonthStat(new DateOnly(2026, 12, 18), 0, 10, 0, false), new MonthStat(new DateOnly(2026, 12, 19), 0, 25, 0, false)],
+            Categories = [new CategoryTrend("Ocio", 30, 0.3m, null, null, []), new CategoryTrend("Comida", 70, 0.7m, null, null, [])],
+        };
+        return d with { Currencies = [new ChatCurrency("DOP", months, last30)] };
+    }
+
+    [Fact]
+    public void Un_marcador_se_convierte_en_una_grafica_con_los_datos_reales_y_desaparece_del_texto()
+    {
+        var (text, charts) = ChatCharts.Extract("Mira:\n[[grafica:ingresos-gastos]]\nTe fue bien.", "enséñame", DataWithStats());
+
+        Assert.DoesNotContain("[[", text);
+        var chart = Assert.Single(charts);
+        Assert.Equal(ChatChartKind.Columns, chart.Kind);
+        Assert.Equal([100m, 120m, 90m], chart.Series[0].Values);
+        Assert.Equal("expense", chart.Series[1].Role);
+        Assert.True(chart.LastInProgress);
+    }
+
+    [Fact]
+    public void Las_categorias_salen_ordenadas_y_un_id_desconocido_se_ignora()
+    {
+        var (_, charts) = ChatCharts.Extract("[[grafica:categorias]] [[grafica:inventada]]", "hola", DataWithStats());
+
+        var chart = Assert.Single(charts);
+        Assert.Equal(["Comida", "Ocio"], chart.Names);
+        Assert.Equal([70m, 30m], chart.Series[0].Values);
+    }
+
+    [Theory]
+    [InlineData("dibújame una gráfica de mis ingresos", ChatCharts.IncomeExpenses)]
+    [InlineData("hazme un gráfico por categorías", ChatCharts.Categories)]
+    [InlineData("una gráfica de mi patrimonio", ChatCharts.NetWorth)]
+    [InlineData("gráfica del gasto diario", ChatCharts.DailySpending)]
+    public void Si_la_pregunta_pedia_una_grafica_y_el_modelo_no_puso_marcador_se_deduce_de_la_pregunta(string question, string id)
+    {
+        var (_, charts) = ChatCharts.Extract("Aquí tienes.", question, DataWithStats());
+
+        Assert.Equal(id, Assert.Single(charts).Id);
+    }
+
+    [Fact]
+    public void Sin_que_la_pidan_no_se_inventa_ninguna_grafica()
+    {
+        var (_, charts) = ChatCharts.Extract("Gastaste 1000.", "¿cuánto gasté?", DataWithStats());
+
+        Assert.Empty(charts);
+    }
+
     [Fact]
     public void El_resumen_para_el_modelo_nunca_incluye_numeros_de_cuenta()
     {

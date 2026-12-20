@@ -268,7 +268,30 @@ internal fun <T> JSONArray?.values(map: (Any) -> T): List<T> =
 /** Modelos de IA entre los que se puede elegir; [succeeded] = false trae el motivo en [error] (chat desactivado, proveedor caído…). */
 data class ChatModels(val succeeded: Boolean, val models: List<String>, val default: String?, val error: String?)
 
-data class ChatAnswer(val succeeded: Boolean, val text: String?, val error: String?)
+data class ChatAnswer(val succeeded: Boolean, val text: String?, val error: String?, val charts: List<ChatChart> = emptyList())
+
+/** Gráfica pedida por la respuesta, con datos reales del servidor. [kind]: columns, line o bars; [role] de cada serie: income, expense o accent. */
+data class ChatChart(
+    val id: String, val kind: String, val currency: String, val daily: Boolean,
+    val dates: List<LocalDate>, val names: List<String>, val series: List<ChatSeries>, val lastInProgress: Boolean,
+) {
+    companion object {
+        fun from(o: JSONObject): ChatChart {
+            fun strings(key: String) = o.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
+            val series = o.optJSONArray("series")?.let { a ->
+                (0 until a.length()).map { i ->
+                    val s = a.getJSONObject(i)
+                    val v = s.getJSONArray("values")
+                    ChatSeries(s.optString("role"), (0 until v.length()).map { BigDecimal(v.get(it).toString()) })
+                }
+            } ?: emptyList()
+            return ChatChart(o.optString("id"), o.optString("kind"), o.optString("currency"), o.optBoolean("daily"),
+                strings("dates").map { LocalDate.parse(it) }, strings("names"), series, o.optBoolean("lastInProgress"))
+        }
+    }
+}
+
+data class ChatSeries(val role: String, val values: List<BigDecimal>)
 
 /** Un turno ya mostrado en la conversación. [model] es el que respondió (solo en respuestas); [failed] = es un aviso de error, no una respuesta. */
-data class ChatTurn(val fromUser: Boolean, val text: String, val model: String? = null, val failed: Boolean = false)
+data class ChatTurn(val fromUser: Boolean, val text: String, val model: String? = null, val failed: Boolean = false, val charts: List<ChatChart> = emptyList())

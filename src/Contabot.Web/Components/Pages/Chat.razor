@@ -85,6 +85,10 @@ else
                     {
                         <div class="stmt">
                             <div class="prose">@((MarkupString)ChatMarkup.ToHtml(current.Answer))</div>
+                            @foreach (var chart in current.Charts)
+                            {
+                                <ChatChartView Chart="chart" />
+                            }
                             <div class="stmt-foot">
                                 <span class="stamp"><i aria-hidden="true"></i>@T.F("Datos de hoy, {0}", current.Stamp) · @current.Model</span>
                                 <button class="btn btn-sm text" type="button" @onclick="() => CopyAsync(current)">
@@ -133,6 +137,7 @@ else
         public string Question { get; } = question;
         public string Model { get; } = model;
         public string Stamp { get; } = stamp;
+        public IReadOnlyList<ChatChart> Charts { get; set; } = [];
         public string? Answer { get; set; }
         public bool Failed { get; set; }
     }
@@ -214,6 +219,7 @@ else
         _busy = false;
         _scroll = true;
         entry.Failed = !reply.Succeeded;
+        entry.Charts = reply.Charts ?? [];
         entry.Answer = reply.Succeeded ? reply.Text!.Trim() : reply.Error ?? T["No se pudo obtener respuesta."];
     }
 
