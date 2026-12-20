@@ -100,11 +100,14 @@ public static class StatsCalculator
             return Empty(currency, currenciesInUse, request.Months, NetWorthAt(today, transactions, accounts)) with { Days = days };
 
         var start = today.AddDays(-(days - 1));
-        var prevStart = start.AddDays(-days);
+        var monthToDate = request.MonthToDate && start.Day == 1;
+        // Lo que va de mes se compara con el mismo tramo del mes anterior (mismos días, sin pasarse de su último día).
+        var prevStart = monthToDate ? start.AddMonths(-1) : start.AddDays(-days);
+        var prevEnd = monthToDate ? Min(prevStart.AddDays(days - 1), start.AddDays(-1)) : start.AddDays(-1);
         var firstDate = activity.Min(t => t.Date);
 
         var current = activity.Where(t => t.Date >= start && t.Date <= today).ToList();
-        var previous = activity.Where(t => t.Date >= prevStart && t.Date < start).ToList();
+        var previous = activity.Where(t => t.Date >= prevStart && t.Date <= prevEnd).ToList();
 
         var series = Enumerable.Range(0, days).Select(i =>
         {
@@ -135,7 +138,7 @@ public static class StatsCalculator
         var micro = Micro(request, activity, series, today, firstDate, expenses / days * 30.4375m, days);
 
         return new StatsReport(currency, currenciesInUse, request.Months, true, false, series, income, expenses,
-            incomeChange, expensesChange, savingsRate, netWorth, netWorthChange, categories, micro, days);
+            incomeChange, expensesChange, savingsRate, netWorth, netWorthChange, categories, micro, days, monthToDate);
     }
 
     private static List<CategoryTrend> DayCategories(
@@ -296,4 +299,5 @@ public static class StatsCalculator
     private static decimal? Change(decimal current, decimal previous) => previous <= 0 ? null : (current - previous) / previous;
     private static DateOnly Month(DateOnly d) => new(d.Year, d.Month, 1);
     private static DateOnly Max(DateOnly a, DateOnly b) => a > b ? a : b;
+    private static DateOnly Min(DateOnly a, DateOnly b) => a < b ? a : b;
 }

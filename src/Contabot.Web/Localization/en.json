@@ -1060,5 +1060,8 @@
   "Has gastado {0} en los últimos {1} días.": "You spent {0} in the last {1} days.",
   "{0} en los últimos {1} días.": "{0} in the last {1} days.",
   "{0} más que en los {1} días anteriores.": "{0} more than in the previous {1} days.",
-  "{0} menos que en los {1} días anteriores.": "{0} less than in the previous {1} days."
+  "{0} menos que en los {1} días anteriores.": "{0} less than in the previous {1} days.",
+  "Este mes": "This month",
+  "{0} más que en el mismo tramo del mes anterior.": "{0} more than in the same stretch of the previous month.",
+  "{0} menos que en el mismo tramo del mes anterior.": "{0} less than in the same stretch of the previous month."
 }

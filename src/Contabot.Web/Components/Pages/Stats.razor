@@ -12,10 +12,11 @@
 
 <div class="chips" role="group" aria-label="@T["Periodo"]">
     <span class="chips-lbl">@T["Periodo"]</span>
+    <button type="button" class="chip @(_thisMonth ? "on" : null)" aria-pressed="@_thisMonth" @onclick="SelectThisMonth">@T["Este mes"]</button>
     @foreach (var d in new[] { 7, 15, 30 })
     {
         var n = d;
-        <button type="button" class="chip @(n == _days ? "on" : null)" aria-pressed="@(n == _days)" @onclick="() => SelectDays(n)">@T.F("{0} días", n)</button>
+        <button type="button" class="chip @(!_thisMonth && n == _days ? "on" : null)" aria-pressed="@(!_thisMonth && n == _days)" @onclick="() => SelectDays(n)">@T.F("{0} días", n)</button>
     }
     @foreach (var m in new[] { 3, 6, 12 })
     {
@@ -250,6 +251,7 @@ else
     private IReadOnlyList<Insight> _insights = [];
     private int _months = 6;
     private int? _days;
+    private bool _thisMonth;
     private string? _currency;
     private decimal? _threshold;
     private string? _thresholdText;
@@ -269,7 +271,7 @@ else
     private async Task Load()
     {
         var today = DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
-        var report = await Queries.GetAsync(new StatsRequest(today, _months, _currency, _threshold, _days));
+        var report = await Queries.GetAsync(new StatsRequest(today, _months, _currency, _threshold, _days, _thisMonth));
         _report = report;
         _currency = report.Currency;
         _insights = StatsInsights.Build(report, v => Fmt.Money(v, report.Currency));
@@ -277,8 +279,14 @@ else
 
     private void OnDataChanged() => _ = InvokeAsync(async () => { await Load(); StateHasChanged(); });
 
-    private async Task SelectMonths(int months) { _months = months; _days = null; await Load(); }
-    private async Task SelectDays(int days) { _days = days; await Load(); }
+    private async Task SelectMonths(int months) { _months = months; _days = null; _thisMonth = false; await Load(); }
+    private async Task SelectDays(int days) { _days = days; _thisMonth = false; await Load(); }
+    private async Task SelectThisMonth()
+    {
+        _thisMonth = true;
+        _days = Clock.GetLocalNow().Day; // del día 1 a hoy
+        await Load();
+    }
     private async Task SelectCurrency(string code) { _currency = code; await Load(); }
 
     private async Task SelectThreshold(decimal? value)

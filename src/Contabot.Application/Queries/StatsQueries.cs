@@ -2,8 +2,9 @@ namespace Contabot.Application.Queries;
 
 /// <param name="Months">Meses completos hacia atrás que se analizan (además del mes en curso).</param>
 /// <param name="MicroThreshold">Importe máximo de un «microgasto». <c>null</c> = se calcula según el gasto medio.</param>
+/// <param name="MonthToDate">Con <c>Days</c>: el periodo es lo que va del mes (Days = día de hoy) y se compara con el mismo tramo del mes anterior, no con los días inmediatamente previos.</param>
 /// <param name="Days">Si se indica, se analizan los últimos N días (hoy incluido) en vez de meses, comparados con los N anteriores.</param>
-public sealed record StatsRequest(DateOnly Today, int Months = 6, string? Currency = null, decimal? MicroThreshold = null, int? Days = null);
+public sealed record StatsRequest(DateOnly Today, int Months = 6, string? Currency = null, decimal? MicroThreshold = null, int? Days = null, bool MonthToDate = false);
 
 /// <summary>Un punto de la serie: un mes (<c>Month</c> = día 1) o, en el modo por días, un día.</summary>
 public sealed record MonthStat(DateOnly Month, decimal Income, decimal Expenses, decimal NetWorth, bool InProgress)
@@ -59,7 +60,8 @@ public sealed record StatsReport(
     IReadOnlyList<CategoryTrend> Categories,
     MicroSummary Micro,
     /// <summary>Modo por días: N días analizados. Entonces <see cref="AvgIncome"/>, <see cref="AvgExpenses"/> y el gasto de cada categoría son el total del periodo, no una media mensual.</summary>
-    int? Days = null);
+    int? Days = null,
+    bool MonthToDate = false);
 
 public interface IStatsQueries
 {

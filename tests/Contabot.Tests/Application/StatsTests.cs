@@ -217,4 +217,17 @@ public sealed class StatsTests
         var insights = StatsInsights.Build(report, v => v.ToString("0"));
         Assert.Contains(insights, i => i.Detail.Contains("15"));
     }
+
+    [Fact]
+    public void Lo_que_va_de_mes_se_compara_con_el_mismo_tramo_del_mes_anterior()
+    {
+        // Hoy es 12 dic: periodo 1–12 dic; comparación 1–12 nov (el 20 nov queda fuera).
+        var report = StatsCalculator.Build(new StatsRequest(Today, Days: 12, MonthToDate: true), "EUR", ["EUR"],
+            [Spend("2026-11-05", 50m), Spend("2026-11-20", 500m), Spend("2026-12-03", 100m)], Accounts);
+
+        Assert.True(report.MonthToDate);
+        Assert.Equal(new DateOnly(2026, 12, 1), report.Series[0].Month);
+        Assert.Equal(100m, report.AvgExpenses);
+        Assert.Equal(1m, report.ExpensesChangePercent); // 50 → 100
+    }
 }

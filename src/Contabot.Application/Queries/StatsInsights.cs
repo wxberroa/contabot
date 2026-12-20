@@ -103,13 +103,17 @@ public static class StatsInsights
             .OrderByDescending(c => c.AveragePerMonth - c.PreviousAverage!.Value).FirstOrDefault();
         if (riser is not null)
             list.Add(new(InsightKind.Watch, Tr.T("{0} ha subido un {1}", riser.Name, Pct(riser.ChangePercent!.Value)),
-                Tr.T("{0} más que en los {1} días anteriores.", money(riser.AveragePerMonth - riser.PreviousAverage!.Value), days)));
+                r.MonthToDate
+                    ? Tr.T("{0} más que en el mismo tramo del mes anterior.", money(riser.AveragePerMonth - riser.PreviousAverage!.Value))
+                    : Tr.T("{0} más que en los {1} días anteriores.", money(riser.AveragePerMonth - riser.PreviousAverage!.Value), days)));
 
         var faller = r.Categories.Where(c => c.ChangePercent is <= -0.2m && c.PreviousAverage is > 0 && c.PreviousAverage - c.AveragePerMonth >= r.AvgExpenses * 0.02m)
             .OrderBy(c => c.AveragePerMonth - c.PreviousAverage!.Value).FirstOrDefault();
         if (faller is not null)
             list.Add(new(InsightKind.Good, Tr.T("{0} ha bajado un {1}", faller.Name, Pct(-faller.ChangePercent!.Value)),
-                Tr.T("{0} menos que en los {1} días anteriores.", money(faller.PreviousAverage!.Value - faller.AveragePerMonth), days)));
+                r.MonthToDate
+                    ? Tr.T("{0} menos que en el mismo tramo del mes anterior.", money(faller.PreviousAverage!.Value - faller.AveragePerMonth))
+                    : Tr.T("{0} menos que en los {1} días anteriores.", money(faller.PreviousAverage!.Value - faller.AveragePerMonth), days)));
 
         var m = r.Micro;
         if (m.Count > 0 && m.ShareOfSpending >= 0.1m)
