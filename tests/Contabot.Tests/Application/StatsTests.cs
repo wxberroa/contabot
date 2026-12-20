@@ -170,4 +170,51 @@ public sealed class StatsTests
             Contabot.Application.Abstractions.Tr.Provider = previous;
         }
     }
+
+    private static StatsReport RunDays(IReadOnlyList<StatTransaction> tx, int days) =>
+        StatsCalculator.Build(new StatsRequest(Today, Days: days), "EUR", ["EUR"], tx, Accounts);
+
+    [Fact]
+    public void Por_dias_se_suma_el_periodo_y_se_compara_con_los_dias_anteriores()
+    {
+        var report = RunDays([
+            Earn("2026-12-10", 1000m),                       // dentro de los últimos 7 días (6–12 dic)
+            Spend("2026-12-12", 100m),                       // hoy
+            Spend("2026-12-02", 40m),                        // fuera: es de los 7 días anteriores (29 nov–5 dic)
+            Spend("2026-12-01", 60m),
+        ], 7);
+
+        Assert.Equal(7, report.Days);
+        Assert.Equal(7, report.Series.Count);
+        Assert.Equal(new DateOnly(2026, 12, 6), report.Series[0].Month);
+        Assert.True(report.Series[^1].InProgress);
+        Assert.Equal(1000m, report.AvgIncome);              // total del periodo, no media
+        Assert.Equal(100m, report.AvgExpenses);
+        Assert.False(report.Provisional);
+        Assert.Equal(0.9m, report.SavingsRate);
+        Assert.Equal(100m, report.Categories.Single().AveragePerMonth);
+        Assert.Equal(7, report.Categories.Single().Monthly.Count);
+    }
+
+    [Fact]
+    public void Por_dias_sin_historial_previo_no_hay_cambio_porcentual()
+    {
+        var report = RunDays([Spend("2026-12-10", 50m)], 7);
+        Assert.Null(report.ExpensesChangePercent);
+    }
+
+    [Fact]
+    public void Por_dias_el_cambio_compara_con_el_mismo_numero_de_dias_anteriores()
+    {
+        var report = RunDays([Spend("2026-12-02", 50m), Spend("2026-12-11", 100m)], 7); // anterior: 29 nov–5 dic
+        Assert.Equal(1m, report.ExpensesChangePercent); // 50 → 100
+    }
+
+    [Fact]
+    public void Por_dias_las_lecturas_hablan_del_periodo()
+    {
+        var report = RunDays([Earn("2026-12-10", 1000m), Spend("2026-12-11", 100m)], 15);
+        var insights = StatsInsights.Build(report, v => v.ToString("0"));
+        Assert.Contains(insights, i => i.Detail.Contains("15"));
+    }
 }

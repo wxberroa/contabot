@@ -2,14 +2,16 @@ namespace Contabot.Application.Queries;
 
 /// <param name="Months">Meses completos hacia atrás que se analizan (además del mes en curso).</param>
 /// <param name="MicroThreshold">Importe máximo de un «microgasto». <c>null</c> = se calcula según el gasto medio.</param>
-public sealed record StatsRequest(DateOnly Today, int Months = 6, string? Currency = null, decimal? MicroThreshold = null);
+/// <param name="Days">Si se indica, se analizan los últimos N días (hoy incluido) en vez de meses, comparados con los N anteriores.</param>
+public sealed record StatsRequest(DateOnly Today, int Months = 6, string? Currency = null, decimal? MicroThreshold = null, int? Days = null);
 
+/// <summary>Un punto de la serie: un mes (<c>Month</c> = día 1) o, en el modo por días, un día.</summary>
 public sealed record MonthStat(DateOnly Month, decimal Income, decimal Expenses, decimal NetWorth, bool InProgress)
 {
     public decimal Net => Income - Expenses;
 }
 
-/// <param name="Monthly">Gasto de cada mes de la serie (mismo orden que <see cref="StatsReport.Series"/>).</param>
+/// <param name="Monthly">Gasto de cada punto de la serie —mes, o día en el modo por días— (mismo orden que <see cref="StatsReport.Series"/>).</param>
 /// <param name="ChangePercent">Cambio de la media mensual frente al periodo anterior; <c>null</c> si no hay datos previos.</param>
 public sealed record CategoryTrend(
     string Name, decimal AveragePerMonth, decimal Share, decimal? PreviousAverage, decimal? ChangePercent, IReadOnlyList<decimal> Monthly);
@@ -55,7 +57,9 @@ public sealed record StatsReport(
     decimal NetWorth,
     decimal NetWorthChange,
     IReadOnlyList<CategoryTrend> Categories,
-    MicroSummary Micro);
+    MicroSummary Micro,
+    /// <summary>Modo por días: N días analizados. Entonces <see cref="AvgIncome"/>, <see cref="AvgExpenses"/> y el gasto de cada categoría son el total del periodo, no una media mensual.</summary>
+    int? Days = null);
 
 public interface IStatsQueries
 {

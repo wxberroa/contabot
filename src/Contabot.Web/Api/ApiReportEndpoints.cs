@@ -12,11 +12,11 @@ internal static class ApiReportEndpoints
     {
         api.MapGet("/stats", async (
                     IStatsQueries stats, TimeProvider clock, CancellationToken ct,
-                    int? months, string? currency, decimal? microThreshold) =>
+                    int? months, int? days, string? currency, decimal? microThreshold) =>
                 Results.Ok(await stats.GetAsync(new StatsRequest(
-                    DateOnly.FromDateTime(clock.GetLocalNow().DateTime), Math.Clamp(months ?? 6, 1, 24), currency, microThreshold), ct)))
+                    DateOnly.FromDateTime(clock.GetLocalNow().DateTime), Math.Clamp(months ?? 6, 1, 24), currency, microThreshold, days is > 0 ? Math.Min(days.Value, 366) : null), ct)))
             .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.StatsRead))
-            .WithSummary("Estadísticas de los últimos meses (1 a 24, por defecto 6) en una divisa: ingresos, gastos, ahorro, patrimonio, categorías y gastos hormiga.");
+            .WithSummary("Estadísticas de los últimos meses (1 a 24, por defecto 6) o, con days, de los últimos N días frente a los N anteriores, en una divisa: ingresos, gastos, ahorro, patrimonio, categorías y gastos hormiga.");
 
         api.MapGet("/summary", async (
                     IFinanceQueries queries, TimeProvider clock, CancellationToken ct, string? month, string? currency) =>
