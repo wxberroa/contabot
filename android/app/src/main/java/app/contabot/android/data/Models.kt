@@ -269,7 +269,7 @@ internal fun <T> JSONArray?.values(map: (Any) -> T): List<T> =
 data class ChatModels(val succeeded: Boolean, val models: List<String>, val default: String?, val error: String?)
 
 data class ChatAnswer(val succeeded: Boolean, val text: String?, val error: String?, val charts: List<ChatChart> = emptyList(), val transcript: String? = null,
-    val proposals: List<ChatProposal> = emptyList())
+    val proposals: List<ChatProposal> = emptyList(), val reconciliation: ChatReconciliation? = null)
 
 /** Gráfica pedida por la respuesta, con datos reales del servidor. [kind]: columns, line o bars; [role] de cada serie: income, expense o accent. */
 data class ChatChart(
@@ -298,7 +298,37 @@ data class ChatSeries(val role: String, val values: List<BigDecimal>)
 
 /** Un turno ya mostrado en la conversación. [model] es el que respondió (solo en respuestas); [failed] = es un aviso de error, no una respuesta. */
 data class ChatTurn(val fromUser: Boolean, val text: String, val model: String? = null, val failed: Boolean = false, val charts: List<ChatChart> = emptyList(), val transcript: String? = null,
-    val proposals: List<ChatProposal> = emptyList())
+    val proposals: List<ChatProposal> = emptyList(), val reconciliation: ChatReconciliation? = null)
+
+/** Estado de un PDF subido: ready, needspassword, wrongpassword o failed. */
+data class StatementInfo(val id: String, val fileName: String, val state: String, val chunks: Int, val error: String?) {
+    val ready get() = state == "ready"
+    val locked get() = state == "needspassword" || state == "wrongpassword"
+
+    companion object {
+        fun from(o: JSONObject) = StatementInfo(o.optString("id"), o.optString("fileName"), o.optString("state"), o.optInt("chunks"), o.strOrNull("error"))
+    }
+}
+
+/**
+ * Resultado de conciliar un estado de cuenta de tarjeta. Los [missing] NO están guardados: se registran solo al confirmar.
+ * Los pagos a la tarjeta y los sobrantes son solo informativos.
+ */
+data class ChatReconciliation(
+    val accountName: String, val currency: String, val statementLines: Int, val matched: Int,
+    val missing: List<ChatProposal>, val payments: List<String>, val notOnStatement: List<String>,
+) {
+    companion object {
+        fun from(o: JSONObject): ChatReconciliation {
+            fun strings(name: String) = o.optJSONArray(name)?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
+            return ChatReconciliation(
+                o.optString("accountName"), o.optString("currency"), o.optInt("statementLines"), o.optInt("matched"),
+                o.optJSONArray("missing")?.let { a -> (0 until a.length()).map { ChatProposal.from(a.getJSONObject(it)) } } ?: emptyList(),
+                strings("payments"), strings("notOnStatement"),
+            )
+        }
+    }
+}
 
 /**
  * Un movimiento que la IA propone a partir de lo que contó la persona. NO está guardado: solo se crea al confirmar.

@@ -265,7 +265,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun resetData() {
-        chatTurns.clear(); proposalStatus.clear(); proposalError.clear(); chatBusy = false; chatModels = null; chatModel = null; update = null; accounts = Res(); categories = Res(); summary = Res(); budgets = Res(); upcoming = Res(); transactions = Res(); txMore = false; txSearch = ""; stats = Res(); accountTx = Res(); accountMore = false; currency = null; offline = false
+        chatTurns.clear(); attachment = null; attachError = null; reconUnchecked.clear(); proposalStatus.clear(); proposalError.clear(); chatBusy = false; chatModels = null; chatModel = null; update = null; accounts = Res(); categories = Res(); summary = Res(); budgets = Res(); upcoming = Res(); transactions = Res(); txMore = false; txSearch = ""; stats = Res(); accountTx = Res(); accountMore = false; currency = null; offline = false
     }
 
     fun setTheme(mode: String) { store.themeMode = mode; themeMode = mode }
@@ -420,7 +420,70 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun newChat() { if (!chatBusy) chatTurns.clear() }
+    fun newChat() { if (!chatBusy) { chatTurns.clear(); dropAttachment() } }
+
+    // -- estados de cuenta en PDF ------------------------------------------------------------------------------------
+
+    /** El PDF adjunto a la próxima pregunta (vive en el servidor unos minutos), o null. */
+    var attachment by mutableStateOf<app.contabot.android.data.StatementInfo?>(null); private set
+    var attachBusy by mutableStateOf(false); private set
+    var attachError by mutableStateOf<String?>(null); private set
+    /** Líneas de una conciliación que la persona desmarcó (por clave de propuesta). */
+    val reconUnchecked = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+
+    /** [read] devuelve el contenido del PDF (o null si no se pudo leer); corre fuera del hilo principal. */
+    fun attachStatement(name: String, read: () -> ByteArray?) {
+        val api = api() ?: return
+        if (attachBusy || chatBusy) return
+        attachBusy = true; attachError = null
+        viewModelScope.launch {
+            val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { read() }
+            if (bytes == null) { attachError = "No se pudo leer el archivo."; attachBusy = false; return@launch }
+            if (bytes.size > 15 * 1024 * 1024) { attachError = "El archivo pesa más de 15 MB."; attachBusy = false; return@launch }
+            attachment?.let { old -> io { api.dropStatement(old.id) } }
+            val r = io { api.uploadStatement(name, bytes) }
+            handle(r)
+            when (r) {
+                is Call.Ok -> if (r.value.state == "failed") { attachError = r.value.error ?: "No se pudo leer el PDF."; attachment = null } else attachment = r.value
+                is Call.Denied -> attachError = r.message
+                is Call.Failed -> attachError = r.message
+                is Call.Unauthorized -> attachError = r.message
+            }
+            attachBusy = false
+        }
+    }
+
+    /** La contraseña viaja solo al servidor, para abrir el PDF; nunca a la IA ni al historial. */
+    fun unlockAttachment(password: String) {
+        val api = api() ?: return
+        val doc = attachment ?: return
+        if (attachBusy || password.isEmpty()) return
+        attachBusy = true; attachError = null
+        viewModelScope.launch {
+            val r = io { api.unlockStatement(doc.id, password) }
+            handle(r)
+            when (r) {
+                is Call.Ok -> attachment = if (r.value.state == "failed") { attachError = r.value.error; null } else r.value
+                is Call.Denied -> attachError = r.message
+                is Call.Failed -> attachError = r.message
+                is Call.Unauthorized -> attachError = r.message
+            }
+            attachBusy = false
+        }
+    }
+
+    fun dropAttachment() {
+        val doc = attachment ?: run { attachError = null; return }
+        attachment = null; attachError = null
+        api()?.let { api -> viewModelScope.launch { io { api.dropStatement(doc.id) } } }
+    }
+
+    /** Registra, una a una, las líneas marcadas de una conciliación. Solo se llama tras tocar «Registrar». */
+    fun registerReconciliation(items: List<ChatProposal>) {
+        items.filter { reconUnchecked[it.key] != true && proposalStatus[it.key] == null }.forEach { confirmProposal(it) }
+    }
+
+    fun dismissReconciliation(items: List<ChatProposal>) = items.forEach { dismissProposal(it) }
 
     fun ask(question: String) {
         val q = question.trim()
@@ -429,12 +492,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // El historial son las respuestas buenas anteriores; un aviso de error no es parte de la conversación.
         val history = chatTurns.filter { !it.failed }.takeLast(6)
         val model = chatModel
-        chatTurns.add(ChatTurn(true, q))
+        // Con un PDF listo, la pregunta lleva una nota con su id para que el agente lo lea; la persona solo ve su pregunta.
+        val doc = attachment?.takeIf { it.ready }
+        val sent = if (doc == null) q else "$q\n[Documento adjunto: id=${doc.id}, archivo=\"${doc.fileName.replace('"', '\'')}\", ${doc.chunks} fragmentos]"
+        chatTurns.add(ChatTurn(true, q, transcript = sent.takeIf { doc != null }))
+        if (doc != null) attachment = null
         chatBusy = true
         viewModelScope.launch {
-            val turn = when (val call = io { api.chat(q, history, model) }) {
+            val turn = when (val call = io { api.chat(sent, history, model) }) {
                 is Call.Ok ->
-                    if (call.value.succeeded && !call.value.text.isNullOrBlank()) ChatTurn(false, call.value.text!!, model ?: chatModels?.default, charts = call.value.charts, transcript = call.value.transcript, proposals = call.value.proposals)
+                    if (call.value.succeeded && !call.value.text.isNullOrBlank()) ChatTurn(false, call.value.text!!, model ?: chatModels?.default, charts = call.value.charts, transcript = call.value.transcript, proposals = call.value.proposals, reconciliation = call.value.reconciliation)
                     else ChatTurn(false, call.value.error ?: "La IA no respondió.", failed = true)
                 is Call.Denied -> ChatTurn(false, call.message, failed = true)
                 is Call.Unauthorized -> { tokenInvalid = true; ChatTurn(false, call.message, failed = true) }
