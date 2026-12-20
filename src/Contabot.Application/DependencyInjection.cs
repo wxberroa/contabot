@@ -31,6 +31,7 @@ public static class DependencyInjection
         services.AddScoped<Queries.IRecurringSuggestions, Planning.RecurringSuggestions>();
         services.AddScoped<Categories.CategoryResolver>();
         services.AddScoped<Ai.IFinanceChat, Ai.FinanceChat>();
+        services.AddScoped<Ai.ICategorySuggester, Ai.CategorySuggester>();
         return services;
     }
 

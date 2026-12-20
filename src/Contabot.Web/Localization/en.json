@@ -1138,5 +1138,19 @@
   "tu servidor local": "your local server",
   "Modelo de esta conversación": "Model for this conversation",
   "Usar siempre este": "Always use this one",
-  "«{0}» es ahora el modelo predeterminado.": "“{0}” is now the default model."
+  "«{0}» es ahora el modelo predeterminado.": "“{0}” is now the default model.",
+  "Pensando…": "Thinking…",
+  "Sugerir con IA": "Suggest with AI",
+  "No hay nada que sugerir: no quedan movimientos sin categoría que la IA reconozca.": "Nothing to suggest: no uncategorized transactions left that the AI can recognize.",
+  "Categorías sugeridas": "Suggested categories",
+  "Revisa cada una: no se guarda nada hasta que aceptas.": "Review each one: nothing is saved until you accept.",
+  "Aceptar todas": "Accept all",
+  "1 movimiento": "1 transaction",
+  "{0} movimientos": "{0} transactions",
+  "Crear regla": "Create rule",
+  "Aceptar": "Accept",
+  "Categorizado.": "Categorized.",
+  "1 grupo categorizado.": "1 group categorized.",
+  "{0} grupos categorizados.": "{0} groups categorized.",
+  "Son demasiados movimientos de una vez.": "That is too many transactions at once."
 }
