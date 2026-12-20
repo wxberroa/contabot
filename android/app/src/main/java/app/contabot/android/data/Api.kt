@@ -77,6 +77,24 @@ class Api(private val server: String, private val token: String) {
         return get("/api/v1/stats?$q") { Stats.from(JSONObject(it)) }
     }
 
+    fun chatModels(): Call<ChatModels> = get("/api/v1/chat/models") { body ->
+        val o = JSONObject(body)
+        ChatModels(o.optBoolean("succeeded"), o.optJSONArray("models").strings(), o.strOrNull("default"), o.strOrNull("error"))
+    }
+
+    /** Pregunta a la IA con los datos de Contabot. Tarda más que el resto (el modelo piensa), de ahí el tiempo de espera largo. */
+    fun chat(question: String, history: List<ChatTurn>, model: String?): Call<ChatAnswer> {
+        val body = JSONObject().apply {
+            put("question", question)
+            put("history", JSONArray().also { a -> history.forEach { a.put(JSONObject().put("fromUser", it.fromUser).put("text", it.text)) } })
+            model?.let { put("model", it) }
+        }
+        return send("POST", "/api/v1/chat", body, null, readTimeoutMs = 90_000) { text ->
+            val o = JSONObject(text)
+            ChatAnswer(o.optBoolean("succeeded"), o.strOrNull("text"), o.strOrNull("error"))
+        }
+    }
+
     /** Crea o corrige. La clave de idempotencia evita duplicar si el envío se repite por una mala conexión. */
     fun save(d: TxDraft, idempotencyKey: String = UUID.randomUUID().toString()): Call<Unit> {
         val body = JSONObject().apply {
@@ -100,13 +118,13 @@ class Api(private val server: String, private val token: String) {
 
     // -- transporte -------------------------------------------------------------------------------------------------
 
-    private fun <T> get(path: String, parse: (String) -> T): Call<T> = send("GET", path, null, null, parse)
+    private fun <T> get(path: String, parse: (String) -> T): Call<T> = send("GET", path, null, null, parse = parse)
 
-    private fun <T> send(method: String, path: String, json: JSONObject?, idempotencyKey: String?, parse: (String) -> T): Call<T> = try {
+    private fun <T> send(method: String, path: String, json: JSONObject?, idempotencyKey: String?, readTimeoutMs: Int = 20_000, parse: (String) -> T): Call<T> = try {
         val conn = (URL(server + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 10_000
-            readTimeout = 20_000
+            readTimeout = readTimeoutMs
             instanceFollowRedirects = false
             setRequestProperty("Accept", "application/json")
             setRequestProperty("Accept-Language", Tr.acceptLanguage)

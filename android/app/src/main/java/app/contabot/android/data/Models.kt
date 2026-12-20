@@ -231,6 +231,7 @@ object Scope {
     const val TransactionsDelete = "transactions:delete"
     const val StatsRead = "stats:read"
     const val SummaryRead = "summary:read"
+    const val AiChat = "ai:chat"
 }
 
 /** Un movimiento que la persona escribe o corrige. [id] != null = corrección. */
@@ -263,3 +264,11 @@ internal fun <T> JSONArray?.list(map: (JSONObject) -> T): List<T> =
     if (this == null) emptyList() else (0 until length()).map { map(getJSONObject(it)) }
 internal fun <T> JSONArray?.values(map: (Any) -> T): List<T> =
     if (this == null) emptyList() else (0 until length()).map { map(get(it)) }
+
+/** Modelos de IA entre los que se puede elegir; [succeeded] = false trae el motivo en [error] (chat desactivado, proveedor caído…). */
+data class ChatModels(val succeeded: Boolean, val models: List<String>, val default: String?, val error: String?)
+
+data class ChatAnswer(val succeeded: Boolean, val text: String?, val error: String?)
+
+/** Un turno ya mostrado en la conversación. [model] es el que respondió (solo en respuestas); [failed] = es un aviso de error, no una respuesta. */
+data class ChatTurn(val fromUser: Boolean, val text: String, val model: String? = null, val failed: Boolean = false)

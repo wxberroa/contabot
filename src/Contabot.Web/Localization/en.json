@@ -828,6 +828,7 @@
   "Eliminar movimientos": "Delete transactions",
   "Leer estadísticas": "Read statistics",
   "Leer el resumen (patrimonio, mes y gastos por categoría)": "Read the overview (net worth, month and spending by category)",
+  "Preguntar a la IA sobre tus datos (envía un resumen al proveedor de IA)": "Ask the AI about your data (sends a summary to the AI provider)",
   "La cuenta no existe.": "The account does not exist.",
   "El movimiento no existe.": "The transaction does not exist.",
   "Esta ruta exige la cabecera {0} (p. ej. el id de la notificación).": "This route requires the {0} header (e.g. the notification id).",

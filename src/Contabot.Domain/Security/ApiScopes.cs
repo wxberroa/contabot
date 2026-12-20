@@ -14,6 +14,7 @@ public enum ApiScope
     TransactionsDelete,
     StatsRead,
     SummaryRead,
+    AiChat,
 }
 
 public static class ApiScopeNames
@@ -29,6 +30,7 @@ public static class ApiScopeNames
         ApiScope.TransactionsDelete => "transactions:delete",
         ApiScope.StatsRead => "stats:read",
         ApiScope.SummaryRead => "summary:read",
+        ApiScope.AiChat => "ai:chat",
         _ => throw new DomainException("Permiso no válido."),
     };
 
@@ -47,6 +49,7 @@ public static class ApiScopeNames
         ApiScope.TransactionsDelete => "Eliminar movimientos",
         ApiScope.StatsRead => "Leer estadísticas",
         ApiScope.SummaryRead => "Leer el resumen (patrimonio, mes y gastos por categoría)",
+        ApiScope.AiChat => "Preguntar a la IA sobre tus datos (envía un resumen al proveedor de IA)",
         _ => scope.ToString(),
     };
 }

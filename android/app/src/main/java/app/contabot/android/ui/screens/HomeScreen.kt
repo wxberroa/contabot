@@ -39,13 +39,14 @@ import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(vm: AppViewModel, attention: Boolean, onSettings: () -> Unit, onAccount: (String) -> Unit, onTransactions: () -> Unit, onStats: () -> Unit, onEdit: (app.contabot.android.data.Tx) -> Unit) {
+fun HomeScreen(vm: AppViewModel, attention: Boolean, onSettings: () -> Unit, onChat: () -> Unit, onAccount: (String) -> Unit, onTransactions: () -> Unit, onStats: () -> Unit, onEdit: (app.contabot.android.data.Tx) -> Unit) {
     val c = CTheme.c
     val s = vm.summary
     PullToRefreshBox(isRefreshing = s.loading || vm.accounts.loading, onRefresh = { vm.refresh() }, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 112.dp)) {
             val month = s.data?.month?.let { runCatching { LocalDate.parse("$it-01") }.getOrNull() } ?: LocalDate.now()
             TopBar("Resumen", sub = Fmt.monthName(month)) {
+                if (vm.canChat) IconAction("chat", "Preguntas", onChat)
                 Box {
                     IconAction("user", "Ajustes", onSettings)
                     if (attention) Box(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp)) { Dot(c.neg, 9.dp) }

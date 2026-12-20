@@ -12,6 +12,8 @@ import app.contabot.android.data.AppUpdate
 import app.contabot.android.data.Call
 import app.contabot.android.data.Budgets
 import app.contabot.android.data.Category
+import app.contabot.android.data.ChatModels
+import app.contabot.android.data.ChatTurn
 import app.contabot.android.data.Fmt
 import app.contabot.android.data.Scope
 import app.contabot.android.data.Stats
@@ -261,7 +263,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun resetData() {
-        update = null; accounts = Res(); categories = Res(); summary = Res(); budgets = Res(); upcoming = Res(); transactions = Res(); txMore = false; txSearch = ""; stats = Res(); accountTx = Res(); accountMore = false; currency = null; offline = false
+        chatTurns.clear(); chatBusy = false; chatModels = null; chatModel = null; update = null; accounts = Res(); categories = Res(); summary = Res(); budgets = Res(); upcoming = Res(); transactions = Res(); txMore = false; txSearch = ""; stats = Res(); accountTx = Res(); accountMore = false; currency = null; offline = false
     }
 
     fun setTheme(mode: String) { store.themeMode = mode; themeMode = mode }
@@ -295,4 +297,54 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val ownAccounts: List<Account> get() = accounts.data.orEmpty().filter { it.isActive }
 
     val canWrite get() = can(Scope.TransactionsWrite)
+
+    // -- chat con la IA -----------------------------------------------------------------------------------------------
+
+    val chatTurns = androidx.compose.runtime.mutableStateListOf<ChatTurn>()
+    var chatBusy by mutableStateOf(false); private set
+    /** Modelos del proveedor (null = aún no cargados). Si [ChatModels.succeeded] es false, el chat no está disponible y trae el motivo. */
+    var chatModels by mutableStateOf<ChatModels?>(null); private set
+    /** Modelo elegido para esta conversación; null = el predeterminado del servidor. */
+    var chatModel by mutableStateOf<String?>(null); private set
+
+    val canChat get() = can(Scope.AiChat)
+
+    fun selectChatModel(model: String) { chatModel = model.takeIf { it != chatModels?.default } }
+
+    fun loadChatModels() {
+        val api = api() ?: return
+        viewModelScope.launch {
+            when (val call = io { api.chatModels() }) {
+                is Call.Ok -> chatModels = call.value
+                is Call.Denied -> chatModels = ChatModels(false, emptyList(), null, call.message)
+                is Call.Unauthorized -> tokenInvalid = true
+                is Call.Failed -> chatModels = ChatModels(false, emptyList(), null, call.message)
+            }
+        }
+    }
+
+    fun newChat() { if (!chatBusy) chatTurns.clear() }
+
+    fun ask(question: String) {
+        val q = question.trim()
+        val api = api()
+        if (q.isEmpty() || chatBusy || api == null) return
+        // El historial son las respuestas buenas anteriores; un aviso de error no es parte de la conversación.
+        val history = chatTurns.filter { !it.failed }.takeLast(6)
+        val model = chatModel
+        chatTurns.add(ChatTurn(true, q))
+        chatBusy = true
+        viewModelScope.launch {
+            val turn = when (val call = io { api.chat(q, history, model) }) {
+                is Call.Ok ->
+                    if (call.value.succeeded && !call.value.text.isNullOrBlank()) ChatTurn(false, call.value.text!!, model ?: chatModels?.default)
+                    else ChatTurn(false, call.value.error ?: "La IA no respondió.", failed = true)
+                is Call.Denied -> ChatTurn(false, call.message, failed = true)
+                is Call.Unauthorized -> { tokenInvalid = true; ChatTurn(false, call.message, failed = true) }
+                is Call.Failed -> ChatTurn(false, call.message, failed = true)
+            }
+            chatTurns.add(turn)
+            chatBusy = false
+        }
+    }
 }
