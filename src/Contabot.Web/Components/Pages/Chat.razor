@@ -1,6 +1,7 @@
 @page "/chat"
 @using Contabot.Application.Transactions
 @using Contabot.Application.Ai
+@using Contabot.Application.Statements
 @inject IAiQueries Queries
 @inject IFinanceChat Assistant
 @inject ICommandHandler<SaveAiConfigCommand, bool> SaveConfig
@@ -9,6 +10,7 @@
 @inject ICommandHandler<RecordTransactionCommand, RecordedTransaction> Record
 @inject TimeProvider Clock
 @inject UserSession Session
+@inject IStatementStore Statements
 
 <PageTitle>@T["Preguntas · Contabot"]</PageTitle>
 
@@ -122,6 +124,65 @@ else
                                     }
                                 </section>
                             }
+                            @if (current.Recon is { } rc)
+                            {
+                                <section class="recon @rc.Status.ToString().ToLowerInvariant()" aria-label="@T["Conciliación"]">
+                                    <header>
+                                        <span class="lbl">@T["Conciliación"] · @rc.Data.AccountName</span>
+                                    </header>
+                                    <div class="recon-count">
+                                        <div><strong class="num">@rc.Data.StatementLines</strong><span>@T["en el estado"]</span></div>
+                                        <div><strong class="num">@rc.Data.Matched</strong><span>@T["ya estaban"]</span></div>
+                                        <div class="@(rc.Data.Missing.Count > 0 ? "warn" : "")"><strong class="num">@rc.Data.Missing.Count</strong><span>@T["faltan"]</span></div>
+                                    </div>
+                                    @if (rc.Items.Count > 0)
+                                    {
+                                        <ul class="recon-list">
+                                            @foreach (var line in rc.Items)
+                                            {
+                                                var row = line;
+                                                <li>
+                                                    <label>
+                                                        <input type="checkbox" checked="@row.Selected" disabled="@(rc.Status != ReconStatus.Pending || rc.Busy)" @onchange="e => row.Selected = (bool)(e.Value ?? false)" />
+                                                        <span class="r-main">
+                                                            <span class="r-text">@row.Data.Payee</span>
+                                                            <span class="r-meta">@row.Data.Date.ToString("d MMM") · @(row.Data.CategoryName ?? T["Sin categoría"])</span>
+                                                        </span>
+                                                        <span class="num @(row.Data.Type == "income" ? "pos" : "")">@(row.Data.Type == "income" ? "+" : "")@Fmt.Money(row.Data.Amount, row.Data.Currency)</span>
+                                                    </label>
+                                                    @if (row.Error is not null) { <p class="p-note err" role="alert">@row.Error</p> }
+                                                </li>
+                                            }
+                                        </ul>
+                                    }
+                                    @if (rc.Status == ReconStatus.Pending && rc.Items.Count > 0)
+                                    {
+                                        <div class="p-actions">
+                                            <button class="btn btn-sm primary" type="button" disabled="@(rc.Busy || !rc.Items.Any(i => i.Selected))" @onclick="() => RegisterAsync(rc)">@T.F("Registrar {0}", rc.Items.Count(i => i.Selected))</button>
+                                            <button class="btn btn-sm ghost" type="button" disabled="@rc.Busy" @onclick="() => rc.Status = ReconStatus.Dismissed">@T["Descartar"]</button>
+                                        </div>
+                                    }
+                                    else if (rc.Status != ReconStatus.Pending)
+                                    {
+                                        <p class="p-note">@(rc.Status == ReconStatus.Saved ? T.F("Registrados: {0}", rc.Saved) : T["No se registró nada"])</p>
+                                    }
+                                    @if (rc.Data.Payments.Count > 0)
+                                    {
+                                        <div class="recon-extra">
+                                            <span class="lbl">@T["Pagos a la tarjeta sin registrar"]</span>
+                                            <p>@T["Regístralos como transferencia desde la cuenta que usaste."]</p>
+                                            <ul>@foreach (var x in rc.Data.Payments) { <li>@x</li> }</ul>
+                                        </div>
+                                    }
+                                    @if (rc.Data.NotOnStatement.Count > 0)
+                                    {
+                                        <div class="recon-extra">
+                                            <span class="lbl">@T["En Contabot pero no en el estado"]</span>
+                                            <ul>@foreach (var x in rc.Data.NotOnStatement.Take(10)) { <li>@x</li> }</ul>
+                                        </div>
+                                    }
+                                </section>
+                            }
                             <div class="stmt-foot">
                                 <span class="stamp"><i aria-hidden="true"></i>@T.F("Datos de hoy, {0}", current.Stamp) · @current.Model@(current.Tools.Count > 0 ? " · " + string.Join(", ", current.Tools) : string.Empty)</span>
                                 <button class="btn btn-sm text" type="button" @onclick="() => CopyAsync(current)">
@@ -135,10 +196,44 @@ else
         </div>
 
         <div class="composer-wrap" id="composer">
+            @if (_doc is { } doc)
+            {
+                <div class="attach @(doc.State is StatementState.Ready ? "ok" : doc.State is StatementState.Failed ? "bad" : "lock")">
+                    <Ico Name="@(doc.State is StatementState.Ready ? "file" : "lock")" Size="14" />
+                    <span class="a-name">@doc.FileName</span>
+                    <span class="a-state">
+                        @switch (doc.State)
+                        {
+                            case StatementState.Ready: @T.F("{0} fragmentos listos", doc.Chunks); break;
+                            case StatementState.NeedsPassword: @T["Protegido con contraseña"]; break;
+                            case StatementState.WrongPassword: @T["Contraseña incorrecta"]; break;
+                            default: @(doc.Error is null ? T["No se pudo leer"] : T[doc.Error]); break;
+                        }
+                    </span>
+                    <button class="btn btn-sm text" type="button" disabled="@_busy" @onclick="DropDocument" aria-label="@T["Quitar adjunto"]">@T["Quitar"]</button>
+                </div>
+                @if (doc.State is StatementState.NeedsPassword or StatementState.WrongPassword)
+                {
+                    <form class="attach-pass" @onsubmit="UnlockAsync">
+                        <input type="password" autocomplete="off" maxlength="100" placeholder="@T["Contraseña del PDF"]" aria-label="@T["Contraseña del PDF"]" @bind="_password" @bind:event="oninput" />
+                        <button class="btn btn-sm primary" type="submit" disabled="@(string.IsNullOrEmpty(_password))">@T["Desbloquear"]</button>
+                        <p>@T["La contraseña solo abre el archivo en este servidor: no se guarda ni se envía a la IA."]</p>
+                    </form>
+                }
+                else if (doc.State is StatementState.Ready)
+                {
+                    <p class="attach-note"><Ico Name="lock" Size="12" /> @T.F("Se enviará a {0} el texto del estado, con los números de tarjeta y de cuenta ocultos.", Destination)</p>
+                }
+            }
+            @if (_attachError is not null) { <p class="attach-note err" role="alert">@_attachError</p> }
             <form class="composer" @onsubmit="Send">
+                <label class="clip" title="@T["Adjuntar un estado de cuenta (PDF)"]" aria-label="@T["Adjuntar un estado de cuenta (PDF)"]">
+                    <Ico Name="clip" Size="18" />
+                    <InputFile OnChange="AttachAsync" accept="application/pdf,.pdf" disabled="@_busy" />
+                </label>
                 <input type="text" maxlength="@FinanceChatLimits.MaxQuestion" autocomplete="off" autofocus disabled="@_busy"
-                       placeholder="@T["Pregunta algo sobre tus finanzas…"]" aria-label="@T["Tu pregunta"]" @bind="_input" @bind:event="oninput" />
-                <button class="send" type="submit" disabled="@(_busy || string.IsNullOrWhiteSpace(_input))" aria-label="@T["Enviar"]" title="@T["Enviar"]">
+                       placeholder="@(_doc is { State: StatementState.Ready } ? T["Concilia este estado de cuenta con mis movimientos"] : T["Pregunta algo sobre tus finanzas…"])" aria-label="@T["Tu pregunta"]" @bind="_input" @bind:event="oninput" />
+                <button class="send" type="submit" disabled="@(_busy || !CanSend)" aria-label="@T["Enviar"]" title="@T["Enviar"]">
                     <Ico Name="arrow" Size="18" />
                 </button>
             </form>
@@ -175,9 +270,30 @@ else
         public string? Error { get; set; }
     }
 
-    private sealed class Entry(string question, string stamp, string model)
+    private enum ReconStatus { Pending, Saved, Dismissed }
+
+    private sealed class ReconLine(ChatProposal data)
+    {
+        public ChatProposal Data { get; } = data;
+        public bool Selected { get; set; } = true;
+        public string? Error { get; set; }
+    }
+
+    private sealed class ReconState(ChatReconciliation data)
+    {
+        public ChatReconciliation Data { get; } = data;
+        public List<ReconLine> Items { get; } = data.Missing.Select(m => new ReconLine(m)).ToList();
+        public ReconStatus Status { get; set; }
+        public bool Busy { get; set; }
+        public int Saved { get; set; }
+    }
+
+    private sealed class Entry(string question, string stamp, string model, string? sent = null)
     {
         public string Question { get; } = question;
+        /// <summary>Lo que ve el modelo: la pregunta más, si hay, la nota del documento adjunto.</summary>
+        public string Sent { get; } = sent ?? question;
+        public ReconState? Recon { get; set; }
         public string Model { get; } = model;
         public string Stamp { get; } = stamp;
         public IReadOnlyList<ChatChart> Charts { get; set; } = [];
@@ -194,6 +310,11 @@ else
     private Entry? _copied;
     private AiModels? _models;
     private string _model = string.Empty;
+    private StatementInfo? _doc;
+    private string _password = string.Empty;
+    private string? _attachError;
+
+    private bool CanSend => !string.IsNullOrWhiteSpace(_input) || _doc is { State: StatementState.Ready };
 
     private (string Label, string Question)[] Suggestions => [
         (T["Este mes"], T["¿En qué gasté más este mes?"]),
@@ -229,17 +350,24 @@ else
 
     private Task Send() => AskAsync(_input);
 
+    private const string DefaultReconcileQuestion = "Concilia este estado de cuenta con mis movimientos";
+
     private async Task AskAsync(string question)
     {
         question = question.Trim();
-        if (_busy || question.Length == 0) return;
+        var doc = _doc is { State: StatementState.Ready } ? _doc : null;
+        if (_busy || (question.Length == 0 && doc is null)) return;
+        if (question.Length == 0) question = T[DefaultReconcileQuestion];
 
         // Lo que ya se contestó con éxito es el contexto; los fallos no cuentan.
         var history = _entries.Where(e => e.Answer is not null && !e.Failed)
-            .SelectMany(e => new[] { new AiTurn(true, e.Question), new AiTurn(false, ChatCharts.WithMarkers(e.Answer!, e.Charts)) }).ToList();
-        var entry = new Entry(question, Clock.GetLocalNow().ToString("d MMM"), _model);
+            .SelectMany(e => new[] { new AiTurn(true, e.Sent), new AiTurn(false, ChatCharts.WithMarkers(e.Answer!, e.Charts)) }).ToList();
+        var sent = doc is null ? null : $"{question}\n{FinanceChatLimits.StatementMarker}: id={doc.Id}, archivo=\"{doc.FileName.Replace('"', '\'')}\", {doc.Chunks} fragmentos]";
+        var entry = new Entry(question, Clock.GetLocalNow().ToString("d MMM"), _model, sent);
         _entries.Add(entry);
         _input = string.Empty;
+        _doc = null;
+        _attachError = null;
         await Run(entry, history);
     }
 
@@ -247,7 +375,7 @@ else
     {
         if (_busy) return;
         var history = _entries.TakeWhile(e => e != failed).Where(e => e.Answer is not null && !e.Failed)
-            .SelectMany(e => new[] { new AiTurn(true, e.Question), new AiTurn(false, ChatCharts.WithMarkers(e.Answer!, e.Charts)) }).ToList();
+            .SelectMany(e => new[] { new AiTurn(true, e.Sent), new AiTurn(false, ChatCharts.WithMarkers(e.Answer!, e.Charts)) }).ToList();
         failed.Answer = null;
         failed.Failed = false;
         await Run(failed, history);
@@ -259,7 +387,7 @@ else
         _scroll = true;
         StateHasChanged();
 
-        var reply = await Assistant.AskAsync(entry.Question, history, entry.Model);
+        var reply = await Assistant.AskAsync(entry.Sent, history, entry.Model);
 
         _busy = false;
         _scroll = true;
@@ -267,6 +395,7 @@ else
         entry.Charts = reply.Charts ?? [];
         entry.Tools = reply.ToolsUsed?.Distinct().ToList() ?? [];
         entry.Proposals = (reply.Proposals ?? []).Select(p => new ProposalState(p)).ToList();
+        entry.Recon = reply.Reconciliation is null ? null : new ReconState(reply.Reconciliation);
         entry.Answer = reply.Succeeded ? reply.Text!.Trim() : reply.Error ?? T["No se pudo obtener respuesta."];
     }
 
@@ -284,6 +413,60 @@ else
         if (result.IsFailure) { item.Error = T.Err(result.Error!); return; }
         item.Status = ProposalStatus.Saved;
         Snackbar.Add(T["Movimiento registrado"], Severity.Success);
+    }
+
+    private async Task AttachAsync(InputFileChangeEventArgs e)
+    {
+        _attachError = null;
+        var file = e.File;
+        if (file.Size > FinanceChatLimits.MaxStatementBytes) { _attachError = T["El archivo pesa más de 15 MB."]; return; }
+        try
+        {
+            await using var stream = file.OpenReadStream(FinanceChatLimits.MaxStatementBytes);
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer);
+            if (_doc is { } old) Statements.Remove(old.Id);
+            _password = string.Empty;
+            _doc = Statements.Add(file.Name, buffer.ToArray());
+            if (_doc.State == StatementState.Failed) { _attachError = T[_doc.Error ?? "No se pudo leer el PDF."]; _doc = null; }
+        }
+        catch (IOException) { _attachError = T["No se pudo leer el archivo."]; }
+    }
+
+    private void UnlockAsync()
+    {
+        if (_doc is null || string.IsNullOrEmpty(_password)) return;
+        _doc = Statements.Unlock(_doc.Id, _password);
+        _password = string.Empty;
+    }
+
+    private void DropDocument()
+    {
+        if (_doc is { } d) Statements.Remove(d.Id);
+        _doc = null;
+        _password = string.Empty;
+        _attachError = null;
+    }
+
+    /// <summary>Registra solo las líneas marcadas, y solo tras pulsar «Registrar».</summary>
+    private async Task RegisterAsync(ReconState rc)
+    {
+        if (rc.Busy || rc.Status != ReconStatus.Pending) return;
+        rc.Busy = true;
+        var failed = 0;
+        foreach (var line in rc.Items.Where(i => i.Selected).ToList())
+        {
+            var p = line.Data;
+            var result = await Record.HandleAsync(new RecordTransactionCommand(
+                p.Type == "income" ? TransactionType.Income : TransactionType.Expense, p.Date, p.Amount, new AccountId(p.AccountId),
+                p.Description, p.Payee, null, p.CategoryId is { } c ? new CategoryId(c) : null));
+            if (result.IsFailure) { line.Error = T.Err(result.Error!); failed++; continue; }
+            line.Error = null;
+            rc.Items.Remove(line);
+            rc.Saved++;
+        }
+        rc.Busy = false;
+        if (failed == 0) { rc.Status = ReconStatus.Saved; Snackbar.Add(T.F("Registrados: {0}", rc.Saved), Severity.Success); }
     }
 
     private async Task CopyAsync(Entry entry)

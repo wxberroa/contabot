@@ -93,9 +93,20 @@ class Api(private val server: String, private val token: String) {
             val o = JSONObject(text)
             ChatAnswer(o.optBoolean("succeeded"), o.strOrNull("text"), o.strOrNull("error"),
                 o.optJSONArray("charts")?.objects()?.map(ChatChart::from) ?: emptyList(), o.strOrNull("transcript"),
-                o.optJSONArray("proposals")?.objects()?.map(ChatProposal::from) ?: emptyList())
+                o.optJSONArray("proposals")?.objects()?.map(ChatProposal::from) ?: emptyList(),
+                o.optJSONObject("reconciliation")?.let(ChatReconciliation::from))
         }
     }
+
+    /** Sube un estado de cuenta en PDF. Si trae contraseña queda pendiente de [unlockStatement]. */
+    fun uploadStatement(name: String, pdf: ByteArray): Call<StatementInfo> =
+        send("POST", "/api/v1/statements?name=" + java.net.URLEncoder.encode(name, "UTF-8"), null, null, readTimeoutMs = 60_000, rawBody = pdf) { StatementInfo.from(JSONObject(it)) }
+
+    /** La contraseña solo abre el PDF en el servidor: no se guarda ni llega a la IA. */
+    fun unlockStatement(id: String, password: String): Call<StatementInfo> =
+        send("POST", "/api/v1/statements/$id/unlock", JSONObject().put("password", password), null, readTimeoutMs = 30_000) { StatementInfo.from(JSONObject(it)) }
+
+    fun dropStatement(id: String): Call<Unit> = send("DELETE", "/api/v1/statements/$id", null, null) { Unit }
 
     /** Pide a la IA categorías para los movimientos sin ella. Tarda (el modelo piensa) y no guarda nada. */
     fun suggestCategories(): Call<CategorySuggestions> = send("POST", "/api/v1/categories/suggest", JSONObject(), null, readTimeoutMs = 180_000) { text ->
@@ -135,7 +146,7 @@ class Api(private val server: String, private val token: String) {
 
     private fun <T> get(path: String, parse: (String) -> T): Call<T> = send("GET", path, null, null, parse = parse)
 
-    private fun <T> send(method: String, path: String, json: JSONObject?, idempotencyKey: String?, readTimeoutMs: Int = 20_000, parse: (String) -> T): Call<T> = try {
+    private fun <T> send(method: String, path: String, json: JSONObject?, idempotencyKey: String?, readTimeoutMs: Int = 20_000, rawBody: ByteArray? = null, parse: (String) -> T): Call<T> = try {
         val conn = (URL(server + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 10_000
@@ -149,6 +160,11 @@ class Api(private val server: String, private val token: String) {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
                 outputStream.use { it.write(json.toString().toByteArray()) }
+            } else if (rawBody != null) {
+                doOutput = true
+                setFixedLengthStreamingMode(rawBody.size)
+                setRequestProperty("Content-Type", "application/pdf")
+                outputStream.use { it.write(rawBody) }
             }
         }
         val status = conn.responseCode

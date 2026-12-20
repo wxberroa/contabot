@@ -230,4 +230,72 @@ public sealed class StatsTests
         Assert.Equal(100m, report.AvgExpenses);
         Assert.Equal(1m, report.ExpensesChangePercent); // 50 → 100
     }
+
+    private static List<StatTransaction> RisingAndFalling()
+    {
+        var tx = new List<StatTransaction>
+        {
+            Earn("2026-12-10", 1000m),
+            // Periodo (6–12 dic): Comida sube, Ocio baja; hay microgastos de café.
+            Spend("2026-12-08", 400m, "Super", "Comida"), Spend("2026-12-09", 50m, "Cine", "Ocio"),
+            // Periodo anterior (29 nov–5 dic).
+            Spend("2026-12-01", 100m, "Super", "Comida"), Spend("2026-12-02", 300m, "Cine", "Ocio"),
+        };
+        for (var d = 6; d <= 12; d++) tx.Add(Spend($"2026-12-{d:00}", 3m, "Café", "Cafetería"));
+        return tx;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Por_dias_las_lecturas_senalan_lo_que_sube_lo_que_baja_y_los_microgastos(bool monthToDate)
+    {
+        var report = StatsCalculator.Build(new StatsRequest(Today, Days: 7, MicroThreshold: 5m, MonthToDate: monthToDate), "EUR", ["EUR"], RisingAndFalling(), Accounts);
+
+        var insights = StatsInsights.Build(report, m => m.ToString("0"));
+
+        Assert.Contains(insights, x => x.Title.Contains("Comida") && x.Title.Contains("subido"));
+        Assert.Contains(insights, x => x.Title.Contains("Ocio") && x.Title.Contains("bajado"));
+        Assert.Contains(insights, x => x.Kind == InsightKind.Good);
+    }
+
+    [Fact]
+    public void Por_dias_los_microgastos_pesan_en_las_lecturas()
+    {
+        var tx = new List<StatTransaction> { Earn("2026-12-10", 1000m), Spend("2026-12-08", 100m, "Super", "Comida") };
+        for (var d = 6; d <= 12; d++) tx.Add(Spend($"2026-12-{d:00}", 3m, "Café", "Cafetería"));
+
+        var micro = StatsInsights.Build(StatsCalculator.Build(new StatsRequest(Today, Days: 7, MicroThreshold: 5m), "EUR", ["EUR"], tx, Accounts), m => m.ToString("0"));
+
+        Assert.Contains(micro, x => x.Title.Contains("microgastos"));
+    }
+
+    [Fact]
+    public void Por_dias_se_avisa_si_se_gasta_mas_de_lo_que_se_ingresa_y_si_no_hay_ingresos()
+    {
+        string Money(decimal m) => m.ToString("0");
+        var over = StatsInsights.Build(RunDays([Earn("2026-12-10", 100m), Spend("2026-12-11", 400m)], 7), Money);
+        Assert.Equal(InsightKind.Watch, over[0].Kind);
+        Assert.Contains("más de lo que ingresas", over[0].Title);
+
+        var noIncome = StatsInsights.Build(RunDays([Spend("2026-12-11", 400m)], 7), Money);
+        Assert.Contains(noIncome, x => x.Title.Contains("ingresos"));
+        Assert.Contains(noIncome, x => x.Title.Contains("Comida"));                // concentra todo el gasto
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Las_categorias_de_la_cola_se_agrupan_en_otras_por_meses_y_por_dias(bool byDays)
+    {
+        var tx = new List<StatTransaction> { Earn("2026-12-10", 5000m) };
+        for (var i = 1; i <= 11; i++) tx.Add(Spend("2026-12-09", i * 10m, "Tienda", $"Cat{i:00}"));
+
+        var report = byDays ? RunDays(tx, 7) : Run(tx);
+
+        Assert.Equal(StatsCalculator.MaxCategories + 1, report.Categories.Count);
+        var other = report.Categories[^1];
+        Assert.Equal("Otras", other.Name);
+        Assert.Equal(10m + 20m + 30m, other.AveragePerMonth);
+    }
 }

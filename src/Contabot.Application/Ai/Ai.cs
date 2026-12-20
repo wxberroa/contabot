@@ -66,7 +66,7 @@ public sealed record AiTurn(bool FromUser, string Text);
 /// <param name="Model">Solo para esta consulta; sin valor se usa el modelo guardado en los ajustes.</param>
 public sealed record AiRequest(string System, string User, int MaxTokens = 400, IReadOnlyList<AiTurn>? History = null, string? Model = null);
 
-public sealed record AiReply(bool Succeeded, string? Text, string? Error, IReadOnlyList<ChatChart>? Charts = null, bool ToolsUnsupported = false, IReadOnlyList<string>? ToolsUsed = null, IReadOnlyList<ChatProposal>? Proposals = null)
+public sealed record AiReply(bool Succeeded, string? Text, string? Error, IReadOnlyList<ChatChart>? Charts = null, bool ToolsUnsupported = false, IReadOnlyList<string>? ToolsUsed = null, IReadOnlyList<ChatProposal>? Proposals = null, ChatReconciliation? Reconciliation = null)
 {
     /// <summary>El modelo o el proveedor no admite herramientas: quien llama puede volver al modo sin ellas.</summary>
     public static AiReply NoTools(string error) => new(false, null, error, null, true);
@@ -173,6 +173,14 @@ internal sealed class TestAiConnectionHandler(IAiSettingsStore store, IAiClient 
 }
 
 /// <summary>Preguntas en lenguaje natural sobre los datos de Contabot. Solo lectura: no cambia nada.</summary>
+/// <summary>
+/// Resultado de conciliar un estado de cuenta con los movimientos de Contabot. <see cref="Missing"/> son los movimientos que el
+/// estado trae y Contabot no: NO están guardados, solo se registran cuando la persona los confirma.
+/// </summary>
+public sealed record ChatReconciliation(
+    string AccountName, string Currency, int StatementLines, int Matched,
+    IReadOnlyList<ChatProposal> Missing, IReadOnlyList<string> Payments, IReadOnlyList<string> NotOnStatement);
+
 public interface IFinanceChat
 {
     /// <param name="history">Turnos anteriores (los más recientes); los datos se vuelven a leer en cada pregunta.</param>

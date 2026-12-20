@@ -16,6 +16,7 @@
     <PackageVersion Include="MudBlazor" Version="9.15.0" />
     <PackageVersion Include="QRCoder" Version="1.9.0" />
     <PackageVersion Include="MailKit" Version="5.1.0" />
+    <PackageVersion Include="PdfPig" Version="0.1.16" />
 
     <PackageVersion Include="coverlet.collector" Version="6.0.4" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />

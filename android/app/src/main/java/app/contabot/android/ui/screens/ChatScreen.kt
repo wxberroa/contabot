@@ -67,7 +67,21 @@ fun ChatScreen(vm: AppViewModel, onBack: () -> Unit) {
 
     val models = vm.chatModels
     val ready = vm.canChat && (models == null || models.succeeded)
-    val send = { if (ready && text.isNotBlank() && !vm.chatBusy) { vm.ask(text); text = "" } }
+    val doc = vm.attachment
+    val hasPdf = doc?.ready == true
+    val canSend = ready && !vm.chatBusy && (text.isNotBlank() || hasPdf)
+    val send = { if (canSend) { vm.ask(text.ifBlank { Tr.t("Concilia este estado de cuenta con mis movimientos") }); text = "" } }
+
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val resolver = context.contentResolver
+            val name = runCatching {
+                resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+            }.getOrNull() ?: "estado.pdf"
+            vm.attachStatement(name) { runCatching { resolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull() }
+        }
+    }
 
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar("Preguntas", sub = "Solo con los datos de Contabot", onBack = onBack) {
@@ -110,17 +124,21 @@ fun ChatScreen(vm: AppViewModel, onBack: () -> Unit) {
                     }
                 }
             }
+            AttachmentBar(vm)
             val shape = RoundedCornerShape(26.dp)
-            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(shape).background(c.bg1).border(1.dp, c.line2, shape).padding(start = 18.dp, end = 6.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                    if (text.isEmpty()) MText("Pregunta algo sobre tus finanzas…", color = c.t3, style = Type.body.copy(fontSize = 16.sp))
+            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(shape).background(c.bg1).border(1.dp, c.line2, shape).padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).clip(CircleShape).pressable({ picker.launch(arrayOf("application/pdf")) }, enabled = ready && !vm.chatBusy && !vm.attachBusy, role = Role.Button), contentAlignment = Alignment.Center) {
+                    Ico("clip", if (ready) c.t2 else c.t3, 20.dp)
+                }
+                Box(Modifier.weight(1f).padding(vertical = 8.dp).padding(start = 6.dp)) {
+                    if (text.isEmpty()) MText(if (hasPdf) Tr.t("Concilia este estado de cuenta con mis movimientos") else Tr.t("Pregunta algo sobre tus finanzas…"), color = c.t3, style = Type.body.copy(fontSize = 16.sp), maxLines = 1)
                     BasicTextField(
                         text, { if (it.length <= 600) text = it }, Modifier.fillMaxWidth(), enabled = ready, maxLines = 4,
                         textStyle = Type.body.copy(color = c.t1, fontSize = 16.sp), cursorBrush = SolidColor(c.acc),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { send() }),
                     )
                 }
-                val on = ready && text.isNotBlank() && !vm.chatBusy
+                val on = canSend
                 Box(Modifier.size(40.dp).clip(CircleShape).background(if (on) c.acc else c.bg2).pressable({ send() }, enabled = on, role = Role.Button), contentAlignment = Alignment.Center) {
                     Ico("arrow", if (on) c.accInk else c.t3, 20.dp)
                 }
@@ -160,6 +178,7 @@ private fun Turn(t: ChatTurn, vm: AppViewModel) {
                 androidx.compose.material3.Text(markup(t.text, c.t1), style = Type.body.copy(fontSize = 15.sp, lineHeight = 22.sp), color = c.t1)
                 t.charts.forEach { ChartCard(it) }
                 t.proposals.forEach { ProposalCard(it, vm) }
+                t.reconciliation?.let { ReconciliationCard(it, vm) }
                 Hairline()
                 val clip = androidx.compose.ui.platform.LocalClipboardManager.current
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -303,6 +322,104 @@ private fun ProposalCard(p: app.contabot.android.data.ChatProposal, vm: AppViewM
                     GhostButton("Descartar", { vm.dismissProposal(p) }, Modifier.weight(1f), enabled = status == null)
                 }
             }
+        }
+    }
+}
+
+
+/** El PDF adjunto a la próxima pregunta: su estado y, si hace falta, el cuadro de la contraseña (que solo va al servidor). */
+@Composable
+private fun AttachmentBar(vm: AppViewModel) {
+    val c = CTheme.c
+    val doc = vm.attachment
+    var password by remember(doc?.id) { mutableStateOf("") }
+    var show by remember(doc?.id) { mutableStateOf(false) }
+    if (doc == null && !vm.attachBusy && vm.attachError == null) return
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (vm.attachBusy && doc == null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Dot(c.acc, 8.dp); T("Leyendo el PDF…", Type.body, c.t3) }
+        }
+        vm.attachError?.let { Notice(it) }
+        if (doc != null) {
+            val shape = RoundedCornerShape(12.dp)
+            Row(Modifier.fillMaxWidth().clip(shape).background(c.bg1).border(1.dp, c.line, shape).padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Ico(if (doc.ready) "file" else "lock", if (doc.ready) c.acc else c.t2, 18.dp)
+                Column(Modifier.weight(1f)) {
+                    T(doc.fileName, Type.bodyStrong, c.t1, maxLines = 1)
+                    T(when (doc.state) { "ready" -> Tr.f("{0} fragmentos listos", doc.chunks); "needspassword" -> Tr.t("Protegido con contraseña"); "wrongpassword" -> Tr.t("Contraseña incorrecta"); else -> Tr.t("No se pudo leer") }, Type.meta, if (doc.state == "wrongpassword") c.neg else c.t3)
+                }
+                TextAction("Quitar", { vm.dropAttachment() })
+            }
+            if (doc.locked) {
+                Field("Contraseña del PDF", password, { password = it }, keyboard = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, imeAction = ImeAction.Done),
+                    visual = if (show) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    actions = androidx.compose.foundation.text.KeyboardActions(onDone = { vm.unlockAttachment(password) }),
+                    trailing = { IconAction(if (show) "eyeoff" else "eye", if (show) "Ocultar" else "Mostrar", { show = !show }, tint = c.t3) })
+                PrimaryButton("Desbloquear", { vm.unlockAttachment(password) }, enabled = password.isNotEmpty(), busy = vm.attachBusy)
+                T("La contraseña solo abre el archivo en tu servidor: no se guarda ni se envía a la IA.", Type.meta, c.t3)
+            } else if (doc.ready) {
+                T("Se enviará a la IA de tu servidor el texto del estado, con los números de tarjeta y de cuenta ocultos.", Type.meta, c.t3)
+            }
+        }
+    }
+}
+
+/** Conciliación de un estado de cuenta: lo que falta en Contabot, con casillas. Nada se guarda hasta tocar «Registrar». */
+@Composable
+private fun ReconciliationCard(r: app.contabot.android.data.ChatReconciliation, vm: AppViewModel) {
+    val c = CTheme.c
+    val shape = RoundedCornerShape(12.dp)
+    val pending = r.missing.filter { vm.proposalStatus[it.key] == null }
+    val busy = r.missing.any { vm.proposalStatus[it.key] == "busy" }
+    val saved = r.missing.count { vm.proposalStatus[it.key] == "saved" }
+    val chosen = pending.count { vm.reconUnchecked[it.key] != true }
+    Column(Modifier.fillMaxWidth().clip(shape).background(c.bg).border(1.dp, if (saved > 0 && pending.isEmpty()) c.acc else c.accLine, shape).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Lbl(Tr.t("Conciliación") + " · " + r.accountName)
+        Row(Modifier.fillMaxWidth()) {
+            listOf(r.statementLines to "en el estado", r.matched to "ya estaban", r.missing.size to "faltan").forEachIndexed { i, (n, label) ->
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Money(n.toString(), Type.value, if (i == 2 && n > 0) c.neg else c.t1)
+                    T(label, Type.meta, c.t3)
+                }
+            }
+        }
+        r.missing.forEach { p ->
+            val status = vm.proposalStatus[p.key]
+            val on = vm.reconUnchecked[p.key] != true
+            Hairline()
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).pressable({ if (status == null) vm.reconUnchecked[p.key] = on }, enabled = status == null, role = Role.Checkbox), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val box = RoundedCornerShape(6.dp)
+                val filled = if (status == "saved") true else on && status != "dismissed"
+                Box(Modifier.size(22.dp).clip(box).background(if (filled) c.acc else c.bg1).border(1.dp, if (filled) c.acc else c.line2, box), contentAlignment = Alignment.Center) {
+                    if (filled) Ico("check", c.accInk, 16.dp)
+                }
+                Column(Modifier.weight(1f)) {
+                    T(p.payee, Type.bodyStrong, c.t1, maxLines = 1)
+                    T(app.contabot.android.data.Fmt.dayShort(p.date) + " · " + (p.categoryName ?: Tr.t("Sin categoría")) + when (status) { "saved" -> " · " + Tr.t("Registrado"); "dismissed" -> " · " + Tr.t("No se registró"); else -> "" }, Type.meta, c.t3, maxLines = 1)
+                }
+                Money((if (p.type == app.contabot.android.data.TxType.Income) "+" else "") + app.contabot.android.data.Fmt.money(p.amount, p.currency), Type.body, if (p.type == app.contabot.android.data.TxType.Income) c.acc else c.t1)
+            }
+            vm.proposalError[p.key]?.let { Notice(it) }
+        }
+        if (pending.isNotEmpty() || busy) {
+            if (!vm.canWrite) Notice("Este dispositivo no puede crear movimientos. Vincula la app otra vez con ese permiso.", Tone.Neutral)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PrimaryButton(Tr.f("Registrar {0}", chosen), { vm.registerReconciliation(pending) }, Modifier.weight(1f), enabled = vm.canWrite && chosen > 0 && !busy, busy = busy)
+                GhostButton("Descartar", { vm.dismissReconciliation(pending) }, Modifier.weight(1f), enabled = !busy)
+            }
+        } else if (r.missing.isNotEmpty()) {
+            T(if (saved > 0) Tr.f("Registrados: {0}", saved) else Tr.t("No se registró nada"), Type.bodyStrong, if (saved > 0) c.acc else c.t3)
+        }
+        if (r.payments.isNotEmpty()) {
+            Hairline()
+            Lbl("Pagos a la tarjeta sin registrar")
+            T("Regístralos como transferencia desde la cuenta que usaste.", Type.meta, c.t2)
+            r.payments.forEach { T(it, Type.meta, c.t3) }
+        }
+        if (r.notOnStatement.isNotEmpty()) {
+            Hairline()
+            Lbl("En Contabot pero no en el estado")
+            r.notOnStatement.take(10).forEach { T(it, Type.meta, c.t3) }
         }
     }
 }

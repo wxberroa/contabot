@@ -25,12 +25,13 @@ class SecureStore(context: Context) {
     val isConnected: Boolean get() = server != null && token != null
 
     fun connect(server: String, token: String) {
-        prefs.edit().putString(KEY_SERVER, server).putString(KEY_TOKEN, encrypt(token)).apply()
+        // Un token nuevo vuelve a mostrar el aviso de la IA si le falta ese permiso.
+        prefs.edit().putString(KEY_SERVER, server).putString(KEY_TOKEN, encrypt(token)).remove(KEY_AI_NOTICE).apply()
     }
 
     /** «Cambiar de servidor»: se olvida todo lo que pertenece al servidor anterior. */
     fun disconnect() {
-        prefs.edit().remove(KEY_SERVER).remove(KEY_TOKEN).remove(KEY_ACCOUNT_ID).remove(KEY_ACCOUNT_NAME).remove(KEY_LANGUAGE).apply()
+        prefs.edit().remove(KEY_SERVER).remove(KEY_TOKEN).remove(KEY_ACCOUNT_ID).remove(KEY_ACCOUNT_NAME).remove(KEY_LANGUAGE).remove(KEY_AI_NOTICE).apply()
         Tr.profile = null
     }
 
@@ -47,6 +48,11 @@ class SecureStore(context: Context) {
     var profileLanguage: String?
         get() = prefs.getString(KEY_LANGUAGE, null)
         set(value) { prefs.edit().putString(KEY_LANGUAGE, value).apply(); Tr.profile = value }
+
+    /** La persona cerró el aviso «esta app no tiene permiso para la IA»: no se vuelve a mostrar con este token. */
+    var aiNoticeDismissed: Boolean
+        get() = prefs.getBoolean(KEY_AI_NOTICE, false)
+        set(value) { prefs.edit().putBoolean(KEY_AI_NOTICE, value).apply() }
 
     /** Apariencia: "system" (por defecto), "dark" o "light". */
     var themeMode: String
@@ -118,6 +124,7 @@ class SecureStore(context: Context) {
         private const val KEY_PACKAGES = "watched_packages"
         private const val KEY_LANGUAGE = "profile_language"
         private const val KEY_THEME = "theme_mode"
+        private const val KEY_AI_NOTICE = "ai_notice_dismissed"
         private const val KEY_ALERTS = "alerts_enabled"
         private const val KEY_LIVE = "live_enabled"
         private const val KEY_LIVE_LAST = "live_last_id"

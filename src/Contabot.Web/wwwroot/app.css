@@ -1032,3 +1032,44 @@ ul.plain { margin: 0; padding-left: 18px; color: var(--t2); display: grid; gap: 
     .composer-wrap { bottom: 78px; }
 }
 .ai-form label .muted { margin-left: 6px; }
+
+/* Conciliación de estados de cuenta (chat) */
+.clip { position: relative; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; color: var(--t2); cursor: pointer; flex: none; }
+.clip:hover { background: var(--bg2); color: var(--t1); }
+.clip:focus-within { box-shadow: 0 0 0 2px var(--acc); }
+.clip input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; flex: none; }
+.composer .clip { margin-left: -10px; }
+.attach { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; padding: 8px 12px; border-radius: 12px; background: var(--bg1); box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; color: var(--t2); }
+.attach .a-name { color: var(--t1); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.attach .a-state { margin-left: auto; white-space: nowrap; }
+.attach.ok svg { color: var(--acc); }
+.attach.bad .a-state { color: var(--neg); }
+.attach-pass { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
+.attach-pass input { flex: 1; min-width: 160px; height: 36px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--bg1); box-shadow: inset 0 0 0 1px var(--line); color: var(--t1); font: inherit; }
+.attach-pass input:focus { outline: 0; box-shadow: inset 0 0 0 1px var(--acc), 0 0 0 3px var(--acc-soft); }
+.attach-pass p, .attach-note { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--t3); }
+.attach-note { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.attach-note.err { color: var(--neg); }
+.recon { margin: 14px 0 6px; padding: 14px 16px; border-radius: 12px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--acc-line); display: grid; gap: 12px; }
+.recon.saved { box-shadow: inset 0 0 0 1px var(--acc); }
+.recon.dismissed { opacity: .6; }
+.recon-count { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.recon-count div { display: grid; gap: 2px; }
+.recon-count strong { font-size: 22px; font-weight: 600; letter-spacing: -.02em; color: var(--t1); }
+.recon-count span { font-size: 12px; color: var(--t3); }
+.recon-count .warn strong { color: var(--neg); }
+.recon-list { list-style: none; margin: 0; padding: 0; }
+.recon-list li { border-top: 1px solid var(--line); }
+.recon-list label { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; cursor: pointer; }
+.recon-list input { width: 18px; height: 18px; accent-color: var(--acc); }
+.recon-list .r-main { display: grid; gap: 2px; min-width: 0; }
+.recon-list .r-text { color: var(--t1); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recon-list .r-meta { font-size: 12px; color: var(--t3); }
+.recon-list .num { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--t1); }
+.recon-list .num.pos { color: var(--pos); }
+.recon .p-actions { display: flex; gap: 8px; }
+.recon .p-note { margin: 0; font-size: 13px; color: var(--t2); }
+.recon .p-note.err { color: var(--neg); }
+.recon-extra { display: grid; gap: 4px; font-size: 13px; color: var(--t2); }
+.recon-extra p { margin: 0; }
+.recon-extra ul { margin: 0; padding-left: 18px; color: var(--t3); }
