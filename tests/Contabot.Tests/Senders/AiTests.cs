@@ -429,6 +429,19 @@ public class AiTests
     }
 
     [Fact]
+    public async Task La_grafica_entiende_series_escritas_a_su_manera_y_no_agrupa_una_semana_en_una_sola_columna()
+    {
+        var tools = new ChatTools(Sample, _ => throw new NotSupportedException(), new DateOnly(2026, 12, 19));
+
+        await tools.RunAsync(new AiToolCall("1", "grafica", """{"serie":"gastos vs ingresos","desde":"2026-12-14","hasta":"2026-12-19","agrupar_por":"semana"}"""), default);
+
+        var chart = Assert.Single(tools.Charts);
+        Assert.Equal("rango-ingresos-gastos", chart.Id);
+        Assert.Equal("dia", chart.Grain);
+        Assert.Equal(6, chart.Dates.Count);
+    }
+
+    [Fact]
     public async Task Una_grafica_de_categorias_ordena_de_mayor_a_menor()
     {
         var tools = new ChatTools(Sample, _ => throw new NotSupportedException(), new DateOnly(2026, 12, 19));

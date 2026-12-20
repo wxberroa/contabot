@@ -132,8 +132,7 @@ public sealed class ChatTools(IFinanceQueries finance, Func<CancellationToken, T
     {
         if (Charts.Count >= MaxChartsPerAnswer) return "Error: ya hay dos gráficas en esta respuesta; comenta las que tienes.";
         if (!Range(a, out var from, out var to, out var error)) return error;
-        var serie = Str(a, "serie")?.ToLowerInvariant() ?? "gastos";
-        if (serie is not ("gastos" or "ingresos" or "ingresos_gastos" or "categorias")) return "Error: serie debe ser gastos, ingresos, ingresos_gastos o categorias.";
+        var serie = Serie(Str(a, "serie"));
 
         var rows = (await FetchAsync(new TransactionFilter(from, to, Currency: Str(a, "moneda")?.ToUpperInvariant()), ct))
             .Where(t => t.Type is Contabot.Domain.Transactions.TransactionType.Expense or Contabot.Domain.Transactions.TransactionType.Income).ToList();
@@ -160,6 +159,8 @@ public sealed class ChatTools(IFinanceQueries finance, Func<CancellationToken, T
             var days = to.DayNumber - from.DayNumber + 1;
             if (grain is not ("dia" or "semana" or "mes")) grain = days <= 45 ? "dia" : days <= 200 ? "semana" : "mes";
             var buckets = Buckets(from, to, grain);
+            // Una sola «semana» para una semana (o un solo «mes» para un mes) no es una gráfica: se baja a días.
+            if (buckets.Count < 3 && days <= 45 && grain != "dia") { grain = "dia"; buckets = Buckets(from, to, grain); }
             if (buckets.Count > MaxPoints) return $"Error: con agrupar_por {grain} saldrían {buckets.Count} columnas (máximo {MaxPoints}). Usa una agrupación mayor o un rango menor.";
 
             decimal[] Sum(List<TransactionDto> list) => buckets.Select(b => list.Where(t => Start(t.Date, grain) == b).Sum(t => t.Amount)).ToArray();
@@ -176,6 +177,16 @@ public sealed class ChatTools(IFinanceQueries finance, Func<CancellationToken, T
         Charts.Add(chart);
         sb.AppendLine("Ya se ve en pantalla: no la describas con dibujos; comenta en una frase lo que muestra.");
         return sb.ToString().TrimEnd();
+    }
+
+    /// <summary>Los modelos pequeños escriben «gastos vs ingresos» o «gasto por categoría»: se interpreta por sus palabras.</summary>
+    private static string Serie(string? text)
+    {
+        var t = text?.ToLowerInvariant() ?? string.Empty;
+        if (t.Contains("categor")) return "categorias";
+        var income = t.Contains("ingres") || t.Contains("income");
+        var spending = t.Contains("gast") || t.Contains("expens") || t.Contains("spend");
+        return income && spending ? "ingresos_gastos" : income ? "ingresos" : "gastos";
     }
 
     private static DateOnly Start(DateOnly d, string grain) => grain switch { "semana" => Monday(d), "mes" => new DateOnly(d.Year, d.Month, 1), _ => d };
