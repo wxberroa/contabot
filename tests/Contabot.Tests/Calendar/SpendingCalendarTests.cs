@@ -33,6 +33,19 @@ public sealed class SpendingCalendarTests
     }
 
     [Fact]
+    public void Cada_dia_trae_sus_gastos_del_mayor_al_menor()
+    {
+        var month = SpendingCalendarBuilder.Build(2026, 3, "DOP", Sample);
+
+        var day = month.Days[1];
+        Assert.Equal(day.Count, day.Items.Count);
+        Assert.Equal(day.Items.OrderByDescending(t => t.Amount).Select(t => t.Id), day.Items.Select(t => t.Id));
+        Assert.Equal(day.Spent, day.Items.Sum(t => t.Amount));
+        Assert.Empty(month.Days[0].Items);
+        Assert.Empty(new CalendarDay(new DateOnly(2026, 3, 1), 0, 0, 0).Items);
+    }
+
+    [Fact]
     public void La_intensidad_es_proporcional_al_dia_mas_fuerte_y_cualquier_gasto_se_ve()
     {
         var month = SpendingCalendarBuilder.Build(2026, 3, "DOP", Sample);

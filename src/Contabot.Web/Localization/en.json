@@ -1384,5 +1384,6 @@
   "Subir": "Move up",
   "Bajar": "Move down",
   "Mostrar": "Show",
-  "Cuentas y gasto por categoría": "Accounts and spending by category"
+  "Cuentas y gasto por categoría": "Accounts and spending by category",
+  "{0} gastos": "{0} expenses"
 }
