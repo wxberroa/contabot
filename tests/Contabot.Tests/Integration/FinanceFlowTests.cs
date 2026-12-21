@@ -768,6 +768,90 @@ public sealed class FinanceFlowTests : IAsyncLifetime
     }
 
     [RequiresDatabaseFact]
+    public async Task Un_presupuesto_con_arrastre_suma_lo_que_sobra_y_resta_lo_que_se_pasa()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var open = sp.GetRequiredService<ICommandHandler<OpenAccountCommand, AccountId>>();
+        var record = sp.GetRequiredService<ICommandHandler<RecordTransactionCommand, RecordedTransaction>>();
+        var createCategory = sp.GetRequiredService<ICommandHandler<CreateCategoryCommand, CategoryId>>();
+        var set = sp.GetRequiredService<ICommandHandler<SetBudgetCommand, BudgetId>>();
+        var clear = sp.GetRequiredService<ICommandHandler<ClearBudgetMonthCommand, BudgetId>>();
+        var budgets = sp.GetRequiredService<IBudgetQueries>();
+        var db = sp.GetRequiredService<ContabotDbContext>();
+
+        var bank = (await open.HandleAsync(new OpenAccountCommand("Banco", AccountKind.Checking, "EUR", 5000m))).Value;
+        var food = (await createCategory.HandleAsync(new CreateCategoryCommand("Comida", null))).Value;
+        var id = (await set.HandleAsync(new SetBudgetCommand(food, 100m, "EUR", Rollover: true))).Value;
+
+        // El presupuesto «empezó» en octubre: oct gasta 70 (sobran 30), nov gasta 130 (faltan 30), dic gasta 20.
+        db.Entry(await db.Budgets.SingleAsync(b => b.Id == id)).Property(b => b.StartMonth).CurrentValue = new DateOnly(2026, 10, 1);
+        await db.SaveChangesAsync();
+        foreach (var (date, amount) in new[] { (new DateOnly(2026, 10, 9), 70m), (new DateOnly(2026, 11, 9), 130m), (new DateOnly(2026, 12, 9), 20m) })
+            await record.HandleAsync(new RecordTransactionCommand(TransactionType.Expense, date, amount, bank, Payee: "Super", CategoryId: food));
+        db.ChangeTracker.Clear();
+
+        var oct = Assert.Single((await budgets.GetAsync(new DateOnly(2026, 10, 1), "EUR")).Budgets);
+        Assert.Equal(0m, oct.Carry);                                   // el primer mes no arrastra nada
+        var nov = Assert.Single((await budgets.GetAsync(new DateOnly(2026, 11, 1), "EUR")).Budgets);
+        Assert.Equal(30m, nov.Carry);
+        Assert.Equal(130m, nov.Available);
+        Assert.Equal(0m, nov.Remaining);
+        Assert.False(nov.IsOver);
+        var dec = Assert.Single((await budgets.GetAsync(new DateOnly(2026, 12, 1), "EUR")).Budgets);
+        Assert.Equal(0m, dec.Carry);                                   // +30 de octubre −30 de noviembre
+        Assert.Equal(80m, dec.Remaining);
+
+        // Un límite propio de noviembre cambia lo que se arrastra a diciembre.
+        await set.HandleAsync(new SetBudgetCommand(food, 150m, "EUR", OnlyMonth: new DateOnly(2026, 11, 1)));
+        db.ChangeTracker.Clear();
+        var nov2 = Assert.Single((await budgets.GetAsync(new DateOnly(2026, 11, 1), "EUR")).Budgets);
+        Assert.True(nov2.MonthOverride);
+        Assert.Equal(150m, nov2.Limit);
+        Assert.Equal(50m, Assert.Single((await budgets.GetAsync(new DateOnly(2026, 12, 1), "EUR")).Budgets).Carry);
+
+        Assert.True((await clear.HandleAsync(new ClearBudgetMonthCommand(id, new DateOnly(2026, 11, 1)))).IsSuccess);
+        db.ChangeTracker.Clear();
+        Assert.False(Assert.Single((await budgets.GetAsync(new DateOnly(2026, 11, 1), "EUR")).Budgets).MonthOverride);
+    }
+
+    [RequiresDatabaseFact]
+    public async Task Copiar_el_mes_anterior_iguala_los_limites_del_mes()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var createCategory = sp.GetRequiredService<ICommandHandler<CreateCategoryCommand, CategoryId>>();
+        var set = sp.GetRequiredService<ICommandHandler<SetBudgetCommand, BudgetId>>();
+        var copy = sp.GetRequiredService<ICommandHandler<CopyBudgetMonthCommand, int>>();
+        var budgets = sp.GetRequiredService<IBudgetQueries>();
+        var db = sp.GetRequiredService<ContabotDbContext>();
+
+        var food = (await createCategory.HandleAsync(new CreateCategoryCommand("Comida", null))).Value;
+        var pets = (await createCategory.HandleAsync(new CreateCategoryCommand("Mascotas", null))).Value;
+        await set.HandleAsync(new SetBudgetCommand(food, 100m, "EUR"));
+        await set.HandleAsync(new SetBudgetCommand(pets, 40m, "EUR"));
+        await set.HandleAsync(new SetBudgetCommand(food, 160m, "EUR", OnlyMonth: new DateOnly(2026, 11, 1))); // noviembre con más comida
+
+        Assert.False((await copy.HandleAsync(new CopyBudgetMonthCommand("EUR", new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 20)))).IsSuccess);
+
+        var changed = await copy.HandleAsync(new CopyBudgetMonthCommand("EUR", new DateOnly(2026, 11, 1), new DateOnly(2026, 12, 1)));
+        Assert.Equal(1, changed.Value);                                // solo Comida difería
+        db.ChangeTracker.Clear();
+        var dec = (await budgets.GetAsync(new DateOnly(2026, 12, 1), "EUR")).Budgets.ToDictionary(b => b.Category);
+        Assert.Equal(160m, dec["Comida"].Limit);
+        Assert.Equal(40m, dec["Mascotas"].Limit);
+
+        // Copiar de un mes sin límites propios a otro que sí los tiene quita el límite propio.
+        var back = await copy.HandleAsync(new CopyBudgetMonthCommand("EUR", new DateOnly(2026, 10, 1), new DateOnly(2026, 12, 1)));
+        Assert.Equal(1, back.Value);
+        db.ChangeTracker.Clear();
+        var again = (await budgets.GetAsync(new DateOnly(2026, 12, 1), "EUR")).Budgets.First(b => b.Category == "Comida");
+        Assert.Equal(100m, again.Limit);
+        Assert.False(again.MonthOverride);
+        Assert.Equal(0, (await copy.HandleAsync(new CopyBudgetMonthCommand("EUR", new DateOnly(2026, 10, 1), new DateOnly(2026, 12, 1)))).Value);
+    }
+
+    [RequiresDatabaseFact]
     public async Task Importar_firefly_crea_cuentas_y_movimientos_y_repetirlo_no_duplica()
     {
         await using var scope = _root.CreateAsyncScope();

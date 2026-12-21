@@ -31,11 +31,17 @@ public interface IRecurringQueries
     Task<IReadOnlyList<RecurringDto>> ListAsync(CancellationToken ct = default);
 }
 
+/// <param name="Limit">Límite que vale en ese mes (el propio del mes si lo tiene; si no, el habitual).</param>
 /// <param name="Spent">Lo gastado en el mes en esa categoría y moneda (solo gastos).</param>
-public sealed record BudgetLine(BudgetId? Id, CategoryId CategoryId, string Category, string? Color, decimal Limit, decimal Spent)
+/// <param name="Carry">Lo que se arrastra de meses anteriores (positivo si sobró, negativo si se pasó); solo con arrastre activo.</param>
+/// <param name="MonthOverride">Si ese mes tiene un límite distinto del habitual.</param>
+public sealed record BudgetLine(BudgetId? Id, CategoryId CategoryId, string Category, string? Color, decimal Limit, decimal Spent,
+    decimal Carry = 0m, bool Rollover = false, bool MonthOverride = false)
 {
-    public decimal Remaining => Limit - Spent;
-    public bool IsOver => Limit > 0 && Spent > Limit;
+    /// <summary>Lo disponible este mes: el límite más lo arrastrado.</summary>
+    public decimal Available => Limit + Carry;
+    public decimal Remaining => Available - Spent;
+    public bool IsOver => Limit > 0 && Remaining < 0;
 }
 
 /// <summary>Presupuestos de un mes y moneda, más el gasto de las categorías que aún no tienen presupuesto.</summary>

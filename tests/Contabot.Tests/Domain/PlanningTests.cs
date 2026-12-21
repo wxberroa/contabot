@@ -134,4 +134,35 @@ public class BudgetTests
         budget.ChangeLimit(Eur(250m));
         Assert.Equal(250m, budget.Limit.Amount);
     }
+
+    [Fact]
+    public void Un_mes_puede_tener_su_propio_limite_sin_cambiar_el_habitual()
+    {
+        var budget = Budget.Create(CategoryId.New(), Eur(100m), new DateOnly(2026, 3, 17));
+        Assert.Equal(new DateOnly(2026, 3, 1), budget.StartMonth);
+
+        budget.SetMonthLimit(new DateOnly(2026, 12, 20), 180m);   // cualquier día del mes vale
+        Assert.Equal(180m, budget.LimitFor(new DateOnly(2026, 12, 1)));
+        Assert.Equal(100m, budget.LimitFor(new DateOnly(2026, 11, 1)));
+        Assert.Equal(100m, budget.Limit.Amount);
+        Assert.True(budget.HasMonthLimit(new DateOnly(2026, 12, 31)));
+
+        budget.SetMonthLimit(new DateOnly(2026, 12, 1), 200m);     // sustituye, no duplica
+        Assert.Single(budget.MonthLimits);
+        Assert.Equal(200m, budget.LimitFor(new DateOnly(2026, 12, 9)));
+
+        Assert.True(budget.ClearMonthLimit(new DateOnly(2026, 12, 1)));
+        Assert.False(budget.ClearMonthLimit(new DateOnly(2026, 12, 1)));
+        Assert.Equal(100m, budget.LimitFor(new DateOnly(2026, 12, 1)));
+        Assert.Throws<DomainException>(() => budget.SetMonthLimit(new DateOnly(2026, 12, 1), 0m));
+    }
+
+    [Fact]
+    public void El_arrastre_se_activa_y_desactiva()
+    {
+        var budget = Budget.Create(CategoryId.New(), Eur(100m), rollover: true);
+        Assert.True(budget.Rollover);
+        budget.SetRollover(false);
+        Assert.False(budget.Rollover);
+    }
 }
