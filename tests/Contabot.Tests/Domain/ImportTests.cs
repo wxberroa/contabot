@@ -144,4 +144,95 @@ public class ImportParserTests
         Assert.Contains("cuenta", Assert.Single(ImportParser.Parse("fecha,importe\n2026-12-01,5", ImportFormat.Generic, null).Errors).Message);
         Assert.Contains("fecha", Assert.Single(ImportParser.Parse("concepto,saldo\nx,5", ImportFormat.Generic, "Banco").Errors).Message);
     }
+
+    private const string YnabCsv =
+        "\"Account\",\"Flag\",\"Date\",\"Payee\",\"Category Group/Category\",\"Category Group\",\"Category\",\"Memo\",\"Outflow\",\"Inflow\",\"Cleared\"\n" +
+        "\"Cuenta\",\"\",\"15/12/2026\",\"Super\",\"Comida: Super\",\"Comida\",\"Super\",\"semana\",\"45.50\",\"0.00\",\"Cleared\"\n" +
+        "\"Cuenta\",\"\",\"16/12/2026\",\"Empresa\",\"\",\"\",\"\",\"nómina\",\"0.00\",\"2000.00\",\"Cleared\"\n";
+
+    private const string MintCsv =
+        "\"Date\",\"Description\",\"Original Description\",\"Amount\",\"Transaction Type\",\"Category\",\"Account Name\",\"Labels\",\"Notes\"\n" +
+        "\"12/31/2026\",\"Cafe\",\"CAFE SHOP 123\",\"4.50\",\"debit\",\"Coffee\",\"Visa\",\"\",\"\"\n" +
+        "\"1/2/2027\",\"Paycheck\",\"ACME PAYROLL\",\"1500.00\",\"credit\",\"Income\",\"Checking\",\"\",\"\"\n" +
+        "\"1/3/2027\",\"Raro\",\"X\",\"9.00\",\"otro\",\"\",\"Visa\",\"\",\"\"\n";
+
+    private const string ActualCsv =
+        "Account,Date,Payee,Notes,Category,Amount,Cleared\n" +
+        "Checking,2026-12-20,Netflix,suscripción,Ocio,-12.99,Cleared\n" +
+        "Checking,2026-12-21,Refund,,,20.00,\n";
+
+    [Fact]
+    public void Se_reconoce_de_que_app_viene_el_archivo_por_sus_columnas()
+    {
+        Assert.Equal(ImportPreset.Ynab, ImportPresets.Detect(ImportParser.Headers(YnabCsv)));
+        Assert.Equal(ImportPreset.Mint, ImportPresets.Detect(ImportParser.Headers(MintCsv)));
+        Assert.Equal(ImportPreset.Actual, ImportPresets.Detect(ImportParser.Headers(ActualCsv)));
+        Assert.Null(ImportPresets.Detect(ImportParser.Headers("fecha,importe\n2026-12-01,5")));
+        Assert.Empty(ImportParser.Headers(string.Empty));
+    }
+
+    [Fact]
+    public void El_preset_de_ynab_une_salidas_y_entradas()
+    {
+        var parsed = ImportParser.Parse(YnabCsv, ImportFormat.Generic, "Banco");   // Auto lo reconoce
+
+        Assert.Empty(parsed.Errors);
+        Assert.Equal((ImportKind.Expense, 45.50m, "Super", "Super", "semana"),
+            (parsed.Rows[0].Kind, parsed.Rows[0].Amount, parsed.Rows[0].Other, parsed.Rows[0].Category, parsed.Rows[0].Description));
+        Assert.Equal((ImportKind.Income, 2000m, new DateOnly(2026, 12, 16)), (parsed.Rows[1].Kind, parsed.Rows[1].Amount, parsed.Rows[1].Date));
+    }
+
+    [Fact]
+    public void El_preset_de_mint_usa_la_columna_de_tipo_y_fechas_mes_dia_ano()
+    {
+        var parsed = ImportParser.Parse(MintCsv, ImportFormat.Generic, "Visa", ImportPreset.Mint);
+
+        Assert.Equal((ImportKind.Expense, 4.50m, new DateOnly(2026, 12, 31), "Coffee"),
+            (parsed.Rows[0].Kind, parsed.Rows[0].Amount, parsed.Rows[0].Date, parsed.Rows[0].Category));
+        Assert.Equal((ImportKind.Income, new DateOnly(2027, 1, 2)), (parsed.Rows[1].Kind, parsed.Rows[1].Date));
+        Assert.Equal("Cafe", parsed.Rows[0].Description);
+        Assert.Equal("CAFE SHOP 123", parsed.Rows[0].Other);
+        Assert.Equal(2, parsed.Rows.Count);
+        Assert.Equal(4, Assert.Single(parsed.Errors).Line);   // «otro» no es ni cargo ni abono
+    }
+
+    [Fact]
+    public void El_preset_de_actual_lee_el_importe_con_signo()
+    {
+        var parsed = ImportParser.Parse(ActualCsv, ImportFormat.Generic, "Checking", ImportPreset.Actual);
+
+        Assert.Empty(parsed.Errors);
+        Assert.Equal((ImportKind.Expense, 12.99m, "Netflix", "Ocio"), (parsed.Rows[0].Kind, parsed.Rows[0].Amount, parsed.Rows[0].Other, parsed.Rows[0].Category));
+        Assert.Equal(ImportKind.Income, parsed.Rows[1].Kind);
+    }
+
+    [Fact]
+    public void Las_columnas_elegidas_a_mano_mandan_sobre_los_nombres()
+    {
+        var csv = "Dia;Cargo;Abono;Texto\n03/04/2027;10,00;;Pan\n04/04/2027;;7,00;Devolución\n";
+        var map = new ImportMapping("Dia", null, "Texto", Outflow: "Cargo", Inflow: "Abono", MonthFirst: true);
+
+        var parsed = ImportParser.Parse(csv, ImportFormat.Generic, "Banco", ImportPreset.Custom, map);
+
+        Assert.Empty(parsed.Errors);
+        Assert.Equal(new DateOnly(2027, 3, 4), parsed.Rows[0].Date);   // mes/día/año
+        Assert.Equal((ImportKind.Expense, 10m, "Pan"), (parsed.Rows[0].Kind, parsed.Rows[0].Amount, parsed.Rows[0].Description));
+        Assert.Equal((ImportKind.Income, 7m), (parsed.Rows[1].Kind, parsed.Rows[1].Amount));
+
+        // Sin fecha o sin importe elegidos, se avisa.
+        var missing = ImportParser.Parse(csv, ImportFormat.Generic, "Banco", ImportPreset.Custom, new ImportMapping("Dia", null));
+        Assert.Contains("columnas", Assert.Single(missing.Errors).Message);
+        Assert.True(map.HasAmount);
+        Assert.False(new ImportMapping("Dia", null).HasAmount);
+    }
+
+    [Fact]
+    public void Una_fila_sin_ningun_importe_legible_se_rechaza_en_ynab()
+    {
+        var csv = "Date,Outflow,Inflow\n2026-12-01,,\n2026-12-02,3.00,\n";
+        var parsed = ImportParser.Parse(csv, ImportFormat.Generic, "Banco", ImportPreset.Ynab);
+
+        Assert.Equal(2, Assert.Single(parsed.Errors).Line);
+        Assert.Single(parsed.Rows);
+    }
 }

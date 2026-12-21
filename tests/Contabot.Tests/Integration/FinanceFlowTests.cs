@@ -502,10 +502,12 @@ public sealed class FinanceFlowTests : IAsyncLifetime
         Assert.Equal(ReceiptFormat.Jpeg, file!.ContentType);
         Assert.Equal(photo, file.Content);
 
-        // Quitar uno y borrar el gasto: los comprobantes desaparecen con él (cascada).
+        // Quitar uno y mandar el gasto a la papelera: los comprobantes esperan con él; al borrarlo para siempre desaparecen (cascada).
         Assert.True((await remove.HandleAsync(new RemoveReceiptCommand(first.Value))).IsSuccess);
         Assert.Null(await receipts.GetFileAsync(first.Value));
         Assert.True((await delete.HandleAsync(new DeleteTransactionCommand(expense))).IsSuccess);
+        Assert.NotEmpty(await receipts.ListAsync(expense));
+        Assert.Equal(1, (await sp.GetRequiredService<ICommandHandler<PurgeTrashCommand, int>>().HandleAsync(new PurgeTrashCommand())).Value);
         Assert.Empty(await receipts.ListAsync(expense));
         Assert.Equal(0, await sp.GetRequiredService<ContabotDbContext>().Receipts.CountAsync());
     }
@@ -767,6 +769,120 @@ public sealed class FinanceFlowTests : IAsyncLifetime
     }
 
     [RequiresDatabaseFact]
+    public async Task La_edicion_masiva_cambia_la_categoria_y_elimina_varios_movimientos()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var open = sp.GetRequiredService<ICommandHandler<OpenAccountCommand, AccountId>>();
+        var record = sp.GetRequiredService<ICommandHandler<RecordTransactionCommand, RecordedTransaction>>();
+        var createCategory = sp.GetRequiredService<ICommandHandler<CreateCategoryCommand, CategoryId>>();
+        var recategorize = sp.GetRequiredService<ICommandHandler<RecategorizeTransactionsCommand, int>>();
+        var deleteMany = sp.GetRequiredService<ICommandHandler<DeleteTransactionsCommand, int>>();
+        var queries = sp.GetRequiredService<IFinanceQueries>();
+
+        var bank = (await open.HandleAsync(new OpenAccountCommand("Banco", AccountKind.Checking, "EUR", 1000m))).Value;
+        var savings = (await open.HandleAsync(new OpenAccountCommand("Ahorro", AccountKind.Savings, "EUR", 0m))).Value;
+        var food = (await createCategory.HandleAsync(new CreateCategoryCommand("Comida", null))).Value;
+        var day = new DateOnly(2027, 5, 10);
+
+        async Task<TransactionId> Spend(string payee, decimal amount) =>
+            (await record.HandleAsync(new RecordTransactionCommand(TransactionType.Expense, day, amount, bank, Payee: payee))).Value.Id;
+
+        var a = await Spend("Super A", 10m);
+        var b = await Spend("Super B", 20m);
+        var c = await Spend("Super C", 30m);
+        var transfer = (await record.HandleAsync(new RecordTransactionCommand(
+            TransactionType.Transfer, day, 50m, bank, TargetAccountId: savings))).Value.Id;
+
+        // Categoriza tres gastos y una transferencia: la transferencia se salta.
+        var changed = await recategorize.HandleAsync(new RecategorizeTransactionsCommand([a, b, transfer, a], food));
+        Assert.Equal(2, changed.Value);
+
+        var all = await queries.GetTransactionsAsync(new TransactionFilter(AccountId: bank));
+        Assert.Equal("Comida", all.Single(t => t.Id == a).CategoryName);
+        Assert.Null(all.Single(t => t.Id == c).CategoryName);
+        Assert.Null(all.Single(t => t.Id == transfer).CategoryName);
+
+        // Repetirlo no cambia nada; quitarla sí.
+        Assert.Equal(0, (await recategorize.HandleAsync(new RecategorizeTransactionsCommand([a, b], food))).Value);
+        Assert.Equal(1, (await recategorize.HandleAsync(new RecategorizeTransactionsCommand([a], null))).Value);
+
+        Assert.True((await recategorize.HandleAsync(new RecategorizeTransactionsCommand([], food))).IsFailure);
+        Assert.True((await recategorize.HandleAsync(new RecategorizeTransactionsCommand([a], CategoryId.New()))).IsFailure);
+
+        // Eliminar: los inexistentes se omiten.
+        var removed = await deleteMany.HandleAsync(new DeleteTransactionsCommand([a, b, TransactionId.New()]));
+        Assert.Equal(2, removed.Value);
+        Assert.Equal(0, (await deleteMany.HandleAsync(new DeleteTransactionsCommand([a]))).Value);
+        Assert.True((await deleteMany.HandleAsync(new DeleteTransactionsCommand([]))).IsFailure);
+
+        var left = await queries.GetTransactionsAsync(new TransactionFilter(AccountId: bank));
+        Assert.Equal(2, left.Count);
+        Assert.Contains(left, t => t.Id == c);
+        Assert.Contains(left, t => t.Id == transfer);
+    }
+
+    [RequiresDatabaseFact]
+    public async Task La_papelera_oculta_restaura_y_borra_para_siempre()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var open = sp.GetRequiredService<ICommandHandler<OpenAccountCommand, AccountId>>();
+        var record = sp.GetRequiredService<ICommandHandler<RecordTransactionCommand, RecordedTransaction>>();
+        var delete = sp.GetRequiredService<ICommandHandler<DeleteTransactionCommand, TransactionId>>();
+        var deleteMany = sp.GetRequiredService<ICommandHandler<DeleteTransactionsCommand, int>>();
+        var restore = sp.GetRequiredService<ICommandHandler<RestoreTransactionsCommand, int>>();
+        var purge = sp.GetRequiredService<ICommandHandler<PurgeTrashCommand, int>>();
+        var purgeExpired = sp.GetRequiredService<ICommandHandler<PurgeExpiredTrashCommand, int>>();
+        var queries = sp.GetRequiredService<IFinanceQueries>();
+        var db = sp.GetRequiredService<ContabotDbContext>();
+
+        var bank = (await open.HandleAsync(new OpenAccountCommand("Banco", AccountKind.Checking, "EUR", 1000m))).Value;
+        var day = new DateOnly(2027, 6, 1);
+        async Task<TransactionId> Spend(string payee, decimal amount) =>
+            (await record.HandleAsync(new RecordTransactionCommand(TransactionType.Expense, day, amount, bank, Payee: payee))).Value.Id;
+        async Task<decimal> Balance() => (await queries.GetOwnAccountsAsync()).Single(x => x.Id == bank).SignedBalance;
+
+        var a = await Spend("A", 100m);
+        var b = await Spend("B", 50m);
+        var c = await Spend("C", 25m);
+        Assert.Equal(825m, await Balance());
+
+        // A la papelera: deja de contar en saldos y listas, y se ve en la papelera.
+        Assert.True((await delete.HandleAsync(new DeleteTransactionCommand(a))).IsSuccess);
+        Assert.Equal(2, (await deleteMany.HandleAsync(new DeleteTransactionsCommand([b, c]))).Value);
+        Assert.Equal(1000m, await Balance());
+        Assert.Empty(await queries.GetTransactionsAsync(new TransactionFilter(AccountId: bank)));
+        var trashed = await queries.GetTransactionsAsync(new TransactionFilter(Trashed: true));
+        Assert.Equal(3, trashed.Count);
+        Assert.All(trashed, t => Assert.NotNull(t.DeletedAt));
+        Assert.True((await delete.HandleAsync(new DeleteTransactionCommand(a))).IsFailure);   // ya no existe entre los activos
+
+        // Restaurar: vuelve a contar. Repetirlo no hace nada.
+        Assert.Equal(1, (await restore.HandleAsync(new RestoreTransactionsCommand([a]))).Value);
+        Assert.Equal(0, (await restore.HandleAsync(new RestoreTransactionsCommand([a]))).Value);
+        Assert.Equal(900m, await Balance());
+        Assert.True((await restore.HandleAsync(new RestoreTransactionsCommand([]))).IsFailure);
+
+        // Borrar para siempre solo alcanza a lo que está en la papelera.
+        Assert.Equal(1, (await purge.HandleAsync(new PurgeTrashCommand([a, b]))).Value);   // `a` está activo: se ignora
+        Assert.True((await purge.HandleAsync(new PurgeTrashCommand([]))).IsFailure);
+        Assert.Equal(1, (await purge.HandleAsync(new PurgeTrashCommand())).Value);        // vacía lo que queda (c)
+        Assert.Empty(await queries.GetTransactionsAsync(new TransactionFilter(Trashed: true)));
+        Assert.Equal(900m, await Balance());
+
+        // Caducidad: lo que lleva más de 30 días en la papelera se borra; lo reciente se queda.
+        var old = await Spend("Viejo", 10m);
+        var recent = await Spend("Reciente", 20m);
+        await deleteMany.HandleAsync(new DeleteTransactionsCommand([old, recent]));
+        await db.Database.ExecuteSqlAsync($"""UPDATE transactions SET deleted_at = now() - interval '31 days' WHERE "Id" = {old.Value}""");
+        Assert.Equal(1, (await purgeExpired.HandleAsync(new PurgeExpiredTrashCommand())).Value);
+        var left = await queries.GetTransactionsAsync(new TransactionFilter(Trashed: true));
+        Assert.Equal(recent, left.Single().Id);
+        Assert.Equal(0, (await purgeExpired.HandleAsync(new PurgeExpiredTrashCommand())).Value);
+    }
+
+    [RequiresDatabaseFact]
     public async Task El_plan_anual_compara_lo_previsto_con_lo_real_por_mes()
     {
         await using var scope = _root.CreateAsyncScope();
@@ -1022,6 +1138,30 @@ public sealed class FinanceFlowTests : IAsyncLifetime
         Assert.Equal(2, result.Imported);
         Assert.Equal([4, 5], result.Errors.Select(e => e.Line));
         Assert.Equal(100m - 20m + 5.5m, (await queries.GetOwnAccountsAsync()).Single().SignedBalance);
+    }
+
+    [RequiresDatabaseFact]
+    public async Task Importar_con_el_preset_de_mint_deja_los_gastos_y_los_ingresos_en_la_cuenta()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var open = sp.GetRequiredService<ICommandHandler<OpenAccountCommand, AccountId>>();
+        var preview = sp.GetRequiredService<ICommandHandler<PreviewImportCommand, ImportPreview>>();
+        var import = sp.GetRequiredService<ICommandHandler<ImportTransactionsCommand, ImportResult>>();
+        var queries = sp.GetRequiredService<IFinanceQueries>();
+        var card = (await open.HandleAsync(new OpenAccountCommand("Visa", AccountKind.Checking, "EUR", 100m))).Value;
+
+        var csv = "\"Date\",\"Description\",\"Original Description\",\"Amount\",\"Transaction Type\",\"Category\"\n" +
+                  "\"3/4/2027\",\"Cafe\",\"CAFE\",\"4.50\",\"debit\",\"Coffee\"\n" +
+                  "\"3/5/2027\",\"Paga\",\"ACME\",\"50.00\",\"credit\",\"Income\"\n";
+
+        var seen = (await preview.HandleAsync(new PreviewImportCommand(csv, ImportFormat.Generic, card, ImportPreset.Mint))).Value;
+        Assert.Equal((2, 1, 1), (seen.Rows, seen.Expenses, seen.Incomes));
+
+        var done = (await import.HandleAsync(new ImportTransactionsCommand(csv, ImportFormat.Generic, card, ImportPreset.Mint))).Value;
+        Assert.Equal(2, done.Imported);
+        Assert.Equal(100m - 4.5m + 50m, (await queries.GetOwnAccountsAsync()).Single().SignedBalance);
+        Assert.Contains(await queries.GetTransactionsAsync(new TransactionFilter(AccountId: card)), t => t.Date == new DateOnly(2027, 3, 4));
     }
 
     [RequiresDatabaseFact]

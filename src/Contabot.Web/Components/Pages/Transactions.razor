@@ -3,6 +3,11 @@
 @implements IDisposable
 @inject IFinanceQueries Queries
 @inject ICommandHandler<DeleteTransactionCommand, TransactionId> Delete
+@inject ICommandHandler<RecategorizeTransactionsCommand, int> Recategorize
+@inject ICommandHandler<DeleteTransactionsCommand, int> DeleteMany
+@inject ICommandHandler<RestoreTransactionsCommand, int> Restore
+@inject ICommandHandler<PurgeTrashCommand, int> Purge
+@inject UserSession Session
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
 @inject AppEvents Events
@@ -14,6 +19,16 @@
     <div class="tools wide">
         <input class="in" type="search" placeholder="@T["Filtrar por texto…"]" aria-label="@T["Filtrar por texto"]"
                value="@_search" @oninput="OnSearchInput" />
+        @if (Session.CanWrite)
+        {
+            @if (!_trash)
+            {
+                <button type="button" class="btn btn-sm @(_selecting ? "on" : null)" aria-pressed="@_selecting" @onclick="ToggleSelecting">
+                    @(_selecting ? T["Terminar selección"] : T["Seleccionar"])
+                </button>
+            }
+            <button type="button" class="btn btn-sm @(_trash ? "on" : null)" aria-pressed="@_trash" @onclick="ToggleTrash">@T["Papelera"]</button>
+        }
     </div>
 </div>
 
@@ -26,17 +41,49 @@
     }
 </div>
 
+@if (_trash)
+{
+    <div class="bulk" role="region" aria-label="@T["Papelera"]">
+        <span class="bulk-n">@T.F("{0} seleccionados", _picked.Count)</span>
+        <button type="button" class="chip" @onclick="SelectAllShown">@T["Seleccionar todo lo visible"]</button>
+        <button type="button" class="btn btn-sm" disabled="@(_picked.Count == 0 || _busy)" @onclick="RestoreSelected">@T["Restaurar"]</button>
+        <button type="button" class="btn btn-sm danger" disabled="@(_picked.Count == 0 || _busy)" @onclick="PurgeSelected">@T["Eliminar para siempre"]</button>
+        <button type="button" class="btn btn-sm danger" disabled="@(_items is not { Count: > 0 } || _busy)" @onclick="EmptyTrash">@T["Vaciar papelera"]</button>
+        <span class="bulk-note">@T.F("Lo que lleva más de {0} días aquí se borra del todo.", TrashPolicy.RetentionDays)</span>
+    </div>
+}
+else if (_selecting)
+{
+    <div class="bulk" role="region" aria-label="@T["Edición masiva"]">
+        <span class="bulk-n">@T.F("{0} seleccionados", _picked.Count)</span>
+        <button type="button" class="chip" @onclick="SelectAllShown">@T["Seleccionar todo lo visible"]</button>
+        <select class="in" aria-label="@T["Cambiar categoría"]" @bind="_bulkCategory">
+            <option value="">@T["Cambiar categoría a…"]</option>
+            <option value="@NoCategoryValue">@T["Sin categoría"]</option>
+            @foreach (var c in _categories)
+            {
+                <option value="@c.Id.Value">@c.Name</option>
+            }
+        </select>
+        <button type="button" class="btn btn-sm" disabled="@(_picked.Count == 0 || string.IsNullOrEmpty(_bulkCategory) || _busy)" @onclick="ApplyCategory">@T["Aplicar"]</button>
+        <button type="button" class="btn btn-sm danger" disabled="@(_picked.Count == 0 || _busy)" @onclick="RemoveSelected">@T["Eliminar"]</button>
+    </div>
+}
+
 @if (_items is null)
 {
     <Skeleton />
 }
 else if (_items.Count == 0 && Opening is null)
 {
-    <div class="empty edge">@T["No hay movimientos con estos filtros."]</div>
+    <div class="empty edge">@(_trash ? T["La papelera está vacía."] : T["No hay movimientos con estos filtros."])</div>
 }
 else
 {
-    <div class="tbl"><TransactionRows Items="_items" Opening="Opening" ShowHeader="true" ShowDays="true" OnDelete="Remove" OnReceipts="OpenReceipts" OnEdit="OpenEdit" /></div>
+    <div class="tbl"><TransactionRows Items="_items" Opening="Opening" ShowHeader="true" ShowDays="true" OnDelete="@(_selecting || _trash ? default : EventCallback.Factory.Create<TransactionDto>(this, Remove))"
+                                         OnReceipts="@(_trash ? default : EventCallback.Factory.Create<TransactionDto>(this, OpenReceipts))"
+                                         OnEdit="@(_trash ? default : EventCallback.Factory.Create<TransactionDto>(this, OpenEdit))"
+                                         Selecting="_selecting || _trash" Selected="_picked" OnToggle="Toggle" /></div>
 }
 
 @code {
@@ -48,11 +95,19 @@ else
     private string? _lastQ;
     private AccountId? _account;
     private CancellationTokenSource? _debounce;
+    private IReadOnlyList<CategoryDto> _categories = [];
+    private readonly HashSet<TransactionId> _picked = [];
+    private bool _selecting;
+    private bool _trash;
+    private bool _busy;
+    private string? _bulkCategory;
+    private const string NoCategoryValue = "__none";
 
     protected override async Task OnInitializedAsync()
     {
         Events.DataChanged += OnDataChanged;
         _accounts = await Queries.GetOwnAccountsAsync();
+        _categories = await Queries.GetCategoriesAsync();
     }
 
     protected override async Task OnParametersSetAsync()
@@ -85,7 +140,7 @@ else
     }
 
     private async Task Reload() =>
-        _items = await Queries.GetTransactionsAsync(new TransactionFilter(AccountId: _account, Search: _search));
+        _items = await Queries.GetTransactionsAsync(new TransactionFilter(AccountId: _account, Search: _search, Trashed: _trash));
 
     /// <summary>
     /// Con una cuenta elegida, su historial termina en el saldo inicial. Se omite si se está buscando texto o si la lista
@@ -114,11 +169,97 @@ else
             new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseOnEscapeKey = true });
     }
 
+    private void ToggleSelecting()
+    {
+        _selecting = !_selecting;
+        _picked.Clear();
+        _bulkCategory = null;
+    }
+
+    private async Task ToggleTrash()
+    {
+        _trash = !_trash;
+        _selecting = false;
+        _picked.Clear();
+        await Reload();
+    }
+
+    private async Task RestoreSelected()
+    {
+        _busy = true;
+        var result = await Restore.HandleAsync(new RestoreTransactionsCommand([.. _picked]));
+        _busy = false;
+        if (result.IsFailure) { Snackbar.Add(T.Err(result.Error!), Severity.Error); return; }
+
+        Snackbar.Add(T.F("{0} movimientos recuperados.", result.Value), Severity.Success);
+        _picked.Clear();
+        Events.NotifyDataChanged();
+    }
+
+    private async Task PurgeSelected() => await PurgeAsync([.. _picked], T.F("¿Eliminar para siempre {0} movimientos? No se pueden recuperar.", _picked.Count));
+
+    private async Task EmptyTrash() => await PurgeAsync(null, T["¿Vaciar la papelera? Se borra todo para siempre."]);
+
+    private async Task PurgeAsync(IReadOnlyList<TransactionId>? ids, string question)
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync(T["Eliminar para siempre"], question,
+            yesText: T["Eliminar"], cancelText: T["Cancelar"]);
+        if (confirmed != true) return;
+
+        _busy = true;
+        var result = await Purge.HandleAsync(new PurgeTrashCommand(ids));
+        _busy = false;
+        if (result.IsFailure) { Snackbar.Add(T.Err(result.Error!), Severity.Error); return; }
+
+        _picked.Clear();
+        Events.NotifyDataChanged();
+    }
+
+    private void Toggle(TransactionDto t)
+    {
+        if (!_picked.Add(t.Id)) _picked.Remove(t.Id);
+    }
+
+    private void SelectAllShown()
+    {
+        foreach (var t in _items ?? []) _picked.Add(t.Id);
+    }
+
+    private async Task ApplyCategory()
+    {
+        CategoryId? category = _bulkCategory is { } raw && Guid.TryParse(raw, out var id) ? new CategoryId(id) : null;
+        _busy = true;
+        var result = await Recategorize.HandleAsync(new RecategorizeTransactionsCommand([.. _picked], category));
+        _busy = false;
+        if (result.IsFailure) { Snackbar.Add(T.Err(result.Error!), Severity.Error); return; }
+
+        Snackbar.Add(T.F("{0} movimientos actualizados.", result.Value), Severity.Success);
+        _picked.Clear();
+        _bulkCategory = null;
+        Events.NotifyDataChanged();
+    }
+
+    private async Task RemoveSelected()
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync(T["Eliminar movimientos"],
+            T.F("¿Mover a la papelera {0} movimientos seleccionados?", _picked.Count),
+            yesText: T["A la papelera"], cancelText: T["Cancelar"]);
+        if (confirmed != true) return;
+
+        _busy = true;
+        var result = await DeleteMany.HandleAsync(new DeleteTransactionsCommand([.. _picked]));
+        _busy = false;
+        if (result.IsFailure) { Snackbar.Add(T.Err(result.Error!), Severity.Error); return; }
+
+        _picked.Clear();
+        Events.NotifyDataChanged();
+    }
+
     private async Task Remove(TransactionDto t)
     {
         var confirmed = await DialogService.ShowMessageBoxAsync(T["Eliminar movimiento"],
-            T.F("¿Eliminar «{0}» por {1}?", (string.IsNullOrWhiteSpace(t.Description) ? Fmt.Type(t.Type) : t.Description), Fmt.Money(t.Amount, t.Currency)),
-            yesText: T["Eliminar"], cancelText: T["Cancelar"]);
+            T.F("¿Mover «{0}» por {1} a la papelera?", (string.IsNullOrWhiteSpace(t.Description) ? Fmt.Type(t.Type) : t.Description), Fmt.Money(t.Amount, t.Currency)),
+            yesText: T["A la papelera"], cancelText: T["Cancelar"]);
         if (confirmed != true) return;
 
         var result = await Delete.HandleAsync(new DeleteTransactionCommand(t.Id));

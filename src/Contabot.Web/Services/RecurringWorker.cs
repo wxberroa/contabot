@@ -1,5 +1,6 @@
 using Contabot.Application.Abstractions;
 using Contabot.Application.Recurring;
+using Contabot.Application.Transactions;
 
 namespace Contabot.Web.Services;
 
@@ -44,6 +45,11 @@ public sealed class RecurringWorker(IServiceScopeFactory scopes, ILogger<Recurri
             if (result.IsFailure) logger.LogWarning("Recurrentes: {Error}", result.Error!.Message);
             else if (result.Value > 0)
                 logger.LogInformation("Recurrentes: {Count} movimientos creados.", result.Value);
+
+            var purge = scope.ServiceProvider.GetRequiredService<ICommandHandler<PurgeExpiredTrashCommand, int>>();
+            var purged = await purge.HandleAsync(new PurgeExpiredTrashCommand(), ct);
+            var expired = purged.IsSuccess ? purged.Value : 0;
+            if (expired > 0 && logger.IsEnabled(LogLevel.Information)) logger.LogInformation("Papelera: {Count} movimientos caducados borrados.", expired);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { /* apagado */ }
         catch (Exception ex)

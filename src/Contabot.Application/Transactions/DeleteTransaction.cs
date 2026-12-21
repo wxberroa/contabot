@@ -4,9 +4,10 @@ using Contabot.Domain.Transactions;
 
 namespace Contabot.Application.Transactions;
 
+/// <summary>Envía el movimiento a la papelera: se puede recuperar durante 30 días.</summary>
 public sealed record DeleteTransactionCommand(TransactionId TransactionId);
 
-internal sealed class DeleteTransactionHandler(ITransactionRepository transactions, IUnitOfWork uow)
+internal sealed class DeleteTransactionHandler(ITransactionRepository transactions, IUnitOfWork uow, TimeProvider clock)
     : ICommandHandler<DeleteTransactionCommand, TransactionId>
 {
     public async Task<Result<TransactionId>> HandleAsync(DeleteTransactionCommand c, CancellationToken ct = default)
@@ -14,7 +15,7 @@ internal sealed class DeleteTransactionHandler(ITransactionRepository transactio
         var transaction = await transactions.GetAsync(c.TransactionId, ct);
         if (transaction is null) return Error.NotFound("El movimiento no existe.");
 
-        transactions.Remove(transaction);
+        transaction.MoveToTrash(clock.GetUtcNow());
         await uow.SaveChangesAsync(ct);
         return c.TransactionId;
     }

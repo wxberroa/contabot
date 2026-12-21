@@ -74,6 +74,19 @@ internal sealed class TransactionRepository(ContabotDbContext db) : ITransaction
     public Task<Transaction?> GetAsync(TransactionId id, CancellationToken ct = default) =>
         db.Transactions.FirstOrDefaultAsync(t => t.Id == id, ct);
 
+    public async Task<IReadOnlyList<Transaction>> ListTrashedAsync(IReadOnlyCollection<TransactionId>? ids = null, CancellationToken ct = default)
+    {
+        var q = db.Transactions.IgnoreQueryFilters().Where(t => t.DeletedAt != null);
+        if (ids is not null) q = q.Where(t => ids.Contains(t.Id));
+        return await q.ToListAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<Transaction>> ListTrashedBeforeAsync(DateTimeOffset cutoff, CancellationToken ct = default) =>
+        await db.Transactions.IgnoreQueryFilters().Where(t => t.DeletedAt != null && t.DeletedAt < cutoff).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<Transaction>> ListAsync(IReadOnlyCollection<TransactionId> ids, CancellationToken ct = default) =>
+        ids.Count == 0 ? [] : await db.Transactions.Where(t => ids.Contains(t.Id)).ToListAsync(ct);
+
     public async Task<IReadOnlyList<Transaction>> ListByRecurringAsync(Guid recurringId, CancellationToken ct = default) =>
         await db.Transactions.Where(t => t.RecurringId == recurringId).OrderBy(t => t.Date).ToListAsync(ct);
 
