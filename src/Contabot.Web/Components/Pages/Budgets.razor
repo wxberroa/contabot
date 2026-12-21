@@ -69,7 +69,7 @@ else
             @foreach (var b in o.Budgets)
             {
                 var line = b;
-                var pct = line.Available <= 0 ? (line.Spent > 0 ? 1 : 0) : (double)(line.Spent / line.Available);
+                var pct = SpentRatio(line.Spent, line.Available);
                 <div class="td bg @(line.IsOver ? "over" : null)">
                     <span>
                         @line.Category
@@ -126,6 +126,12 @@ else
 }
 
 @code {
+    private static double SpentRatio(decimal spent, decimal available)
+    {
+        if (available > 0) return (double)(spent / available);
+        return spent > 0 ? 1 : 0;
+    }
+
     private BudgetOverview? _overview;
     private IReadOnlyList<CategoryDto> _categories = [];
     private IReadOnlyList<string> _currencies = [];

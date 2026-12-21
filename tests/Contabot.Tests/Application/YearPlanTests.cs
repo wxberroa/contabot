@@ -107,7 +107,7 @@ public class YearPlanTests
     {
         var plan = Build(budgets: [new PlanBudget(Food, _ => 100m)], income: new() { [4] = 10m, [5] = 20m, [6] = 30m, [7] = 1m });
 
-        var quarters = plan.Quarters;
+        var quarters = plan.Quarters();
         Assert.Equal(4, quarters.Count);
         Assert.All(quarters, q => Assert.Equal(3, q.Months));
         Assert.Equal(new DateOnly(2026, 4, 1), quarters[1].Start);

@@ -65,7 +65,7 @@ else
                 @foreach (var row in p.Categories)
                 {
                     var r = row;
-                    var pct = r.Planned <= 0 ? (r.Actual > 0 ? 1.0 : 0.0) : (double)(r.Actual / r.Planned);
+                    var pct = Ratio(r.Actual, r.Planned);
                     <div class="td bg @(r.Actual > r.Planned && r.Planned > 0 ? "over" : null)">
                         <span>
                             @(r.CategoryId is null ? T[YearPlanCalculator.NoCategory] : r.Name)
@@ -87,7 +87,7 @@ else
     }
     else
     {
-        var periods = _mode == PlanMode.Monthly ? p.Months : p.Quarters;
+        var periods = _mode == PlanMode.Monthly ? p.Months : p.Quarters();
         <div class="plan-wrap">
             <table class="plan-grid">
                 <caption class="sr">@T["Previsto y real por periodo"]</caption>
@@ -155,7 +155,14 @@ else
 
     private static int Percent(double pct) => (int)Math.Clamp(Math.Round(pct * 100), 0, 100);
 
-    private string PeriodLabel(PlanPeriod period) => period.Months == 1
+    /// <summary>Gastado entre previsto; sin previsión cuenta como completo si hay gasto.</summary>
+    private static double Ratio(decimal actual, decimal planned)
+    {
+        if (planned > 0) return (double)(actual / planned);
+        return actual > 0 ? 1.0 : 0.0;
+    }
+
+    private static string PeriodLabel(PlanPeriod period) => period.Months == 1
         ? period.Start.ToString("MMM", System.Globalization.CultureInfo.CurrentCulture)
         : $"T{(period.Start.Month - 1) / 3 + 1}";
 

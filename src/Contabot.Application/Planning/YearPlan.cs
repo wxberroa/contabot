@@ -29,7 +29,7 @@ public sealed record PlanCategoryRow(CategoryId? CategoryId, string Name, string
 /// <summary>Plan de un año en una moneda: 12 meses, con vistas por trimestre y del año completo.</summary>
 public sealed record YearPlan(int Year, string Currency, IReadOnlyList<PlanPeriod> Months, IReadOnlyList<PlanCategoryRow> Categories)
 {
-    public IReadOnlyList<PlanPeriod> Quarters => [.. Months.Chunk(3).Select(PlanPeriod.Sum)];
+    public IReadOnlyList<PlanPeriod> Quarters() => [.. Months.Chunk(3).Select(PlanPeriod.Sum)];
     public PlanPeriod Total => PlanPeriod.Sum(Months);
 }
 
@@ -77,29 +77,9 @@ public static class YearPlanCalculator
                 plannedByCategory[b.CategoryId.Value] = plannedByCategory.GetValueOrDefault(b.CategoryId.Value) + limit;
             }
 
-            var plannedIncome = 0m;
-            foreach (var r in recurring)
-            {
-                var count = Occurrences(r, first, last);
-                if (count == 0) continue;
-                var amount = count * r.Amount;
-                if (r.Type == TransactionType.Income) plannedIncome += amount;
-                else if (r.Type == TransactionType.Expense && (r.CategoryId is null || !budgeted.Contains(r.CategoryId.Value)))
-                {
-                    plannedExpense += amount;
-                    var key = r.CategoryId?.Value ?? Guid.Empty;
-                    plannedByCategory[key] = plannedByCategory.GetValueOrDefault(key) + amount;
-                }
-            }
-
-            var actualExpense = 0m;
-            foreach (var ((category, month), amount) in actualExpenseByCategoryMonth)
-            {
-                if (month != m) continue;
-                actualExpense += amount;
-                var key = category?.Value ?? Guid.Empty;
-                actualByCategory[key] = actualByCategory.GetValueOrDefault(key) + amount;
-            }
+            var (plannedIncome, recurringExpense) = PlanRecurringFor(recurring, budgeted, first, last, plannedByCategory);
+            plannedExpense += recurringExpense;
+            var actualExpense = ActualExpenseFor(actualExpenseByCategoryMonth, m, actualByCategory);
 
             months.Add(new PlanPeriod(first, 1, plannedIncome, actualIncomeByMonth.GetValueOrDefault(m), plannedExpense, actualExpense));
         }
@@ -116,6 +96,46 @@ public static class YearPlanCalculator
             .ToList();
 
         return new YearPlan(year, currency, months, rows);
+    }
+
+    /// <summary>Ingreso previsto del mes y gasto previsto de los recurrentes sin presupuesto (suma además por categoría).</summary>
+    private static (decimal Income, decimal Expense) PlanRecurringFor(
+        IReadOnlyList<PlanRecurring> recurring, HashSet<CategoryId> budgeted, DateOnly first, DateOnly last,
+        Dictionary<Guid, decimal> plannedByCategory)
+    {
+        var income = 0m;
+        var expense = 0m;
+        foreach (var r in recurring)
+        {
+            var count = Occurrences(r, first, last);
+            if (count == 0) continue;
+            var amount = count * r.Amount;
+            if (r.Type == TransactionType.Income) income += amount;
+            else if (r.Type == TransactionType.Expense && (r.CategoryId is null || !budgeted.Contains(r.CategoryId.Value)))
+            {
+                expense += amount;
+                var key = r.CategoryId?.Value ?? Guid.Empty;
+                plannedByCategory[key] = plannedByCategory.GetValueOrDefault(key) + amount;
+            }
+        }
+
+        return (income, expense);
+    }
+
+    /// <summary>Gasto real del mes (suma además por categoría).</summary>
+    private static decimal ActualExpenseFor(
+        IReadOnlyDictionary<(CategoryId? Category, int Month), decimal> actual, int month, Dictionary<Guid, decimal> actualByCategory)
+    {
+        var total = 0m;
+        foreach (var ((category, m), amount) in actual)
+        {
+            if (m != month) continue;
+            total += amount;
+            var key = category?.Value ?? Guid.Empty;
+            actualByCategory[key] = actualByCategory.GetValueOrDefault(key) + amount;
+        }
+
+        return total;
     }
 
     private static int Occurrences(PlanRecurring r, DateOnly from, DateOnly to)
