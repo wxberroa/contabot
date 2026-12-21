@@ -243,6 +243,46 @@ public partial class ApiHostTests(ApiHost host) : IClassFixture<ApiHost>
     }
 
     [RequiresDatabaseFact]
+    public async Task El_titular_de_una_cuenta_se_asigna_se_ve_en_la_api_y_se_quita()
+    {
+        var account = await NewAccount(Full(), "Cuenta con titular", "checking", 10);
+        await using var scope = host.Services.CreateAsyncScope();
+        var set = scope.ServiceProvider.GetRequiredService<ICommandHandler<Contabot.Application.Accounts.SetAccountHolderCommand, Contabot.Domain.Accounts.AccountId>>();
+        var user = await scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>().FindByEmailAsync("api@example.com");
+
+        Assert.True((await set.HandleAsync(new(new(account), user!.Id))).IsSuccess);
+        var shown = await Json(await Full().GetAsync($"/api/v1/accounts/{account}"));
+        Assert.Equal(user.Id, shown.GetProperty("holderId").GetString());
+        Assert.Equal("Prueba", shown.GetProperty("holder").GetString());
+
+        Assert.True((await set.HandleAsync(new(new(account), null))).IsSuccess);
+        Assert.Equal(JsonValueKind.Null, (await Json(await Full().GetAsync($"/api/v1/accounts/{account}"))).GetProperty("holderId").ValueKind);
+
+        Assert.True((await set.HandleAsync(new(new(account), "no-existe"))).IsFailure);
+        Assert.True((await set.HandleAsync(new(new(Guid.NewGuid()), null))).IsFailure);
+    }
+
+    [RequiresDatabaseFact]
+    public async Task El_orden_del_resumen_se_guarda_por_persona_y_el_de_fabrica_no_deja_fila()
+    {
+        await using var scope = host.Services.CreateAsyncScope();
+        var layouts = scope.ServiceProvider.GetRequiredService<Contabot.Application.Planning.IHomeLayouts>();
+
+        Assert.Equal(Contabot.Application.Planning.HomeLayout.AllBlocks, (await layouts.GetAsync("persona-1")).Order);
+
+        var custom = Contabot.Application.Planning.HomeLayout.Default.MoveTo("recent", 0).Toggle("forecast");
+        await layouts.SaveAsync("persona-1", custom);
+        var back = await layouts.GetAsync("persona-1");
+        Assert.Equal(custom.Order, back.Order);
+        Assert.True(back.IsHidden("forecast"));
+        Assert.Equal(Contabot.Application.Planning.HomeLayout.AllBlocks, (await layouts.GetAsync("persona-2")).Order);
+
+        await layouts.SaveAsync("persona-1", custom.MoveTo("recent", 1).Toggle("forecast").MoveTo("recent", 4).MoveTo("recent", 4));
+        await layouts.SaveAsync("persona-1", Contabot.Application.Planning.HomeLayout.Default);
+        Assert.Equal(Contabot.Application.Planning.HomeLayout.AllBlocks, (await layouts.GetAsync("persona-1")).Order);
+    }
+
+    [RequiresDatabaseFact]
     public async Task Un_token_de_solo_lectura_no_puede_escribir()
     {
         var c = host.Client(host.ReadOnlyToken);

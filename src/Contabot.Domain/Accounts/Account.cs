@@ -40,6 +40,14 @@ public sealed class Account : AggregateRoot<AccountId>
     /// <summary>Banco o emisor de la cuenta, tarjeta o préstamo (opcional).</summary>
     public FinancialInstitutionId? InstitutionId { get; private set; }
 
+    /// <summary>
+    /// Persona titular de la cuenta (id de usuario). Es solo informativo: en una casa todos ven todo según su rol, y el titular
+    /// dice de quién es cada cuenta. Sin vínculo con la tabla de usuarios, que vive en otro contexto; si el usuario se elimina,
+    /// la lectura ya no encuentra su nombre y la cuenta queda sin titular visible.
+    /// </summary>
+    public string? HolderId { get; private set; }
+    public const int MaxHolderIdLength = 450;
+
     public CreditCardTerms? CreditCardTerms { get; private set; }
     public LoanTerms? LoanTerms { get; private set; }
 
@@ -119,6 +127,15 @@ public sealed class Account : AggregateRoot<AccountId>
         if (Kind == AccountKind.CreditCard && !(clean.Length == 4 && clean.All(char.IsAsciiDigit)))
             throw new DomainException("En una tarjeta guarda solo los últimos 4 dígitos (no el número completo).");
         AccountNumber = clean;
+    }
+
+    /// <summary>Solo las cuentas propias tienen titular; <c>null</c> lo quita.</summary>
+    public void AssignHolder(string? userId)
+    {
+        var clean = string.IsNullOrWhiteSpace(userId) ? null : userId.Trim();
+        if (clean is not null && Group == AccountGroup.External) throw new DomainException("Los comercios y las fuentes de ingreso no tienen titular.");
+        if (clean is { Length: > MaxHolderIdLength }) throw new DomainException("El titular no es válido.");
+        HolderId = clean;
     }
 
     public void Activate() => IsActive = true;

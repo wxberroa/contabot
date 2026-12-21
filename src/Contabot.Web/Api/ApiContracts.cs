@@ -14,13 +14,14 @@ public sealed record ApiAccount(
     int? StatementDay = null, int? GraceDays = null, decimal? MonthlyPayment = null, int? TermMonths = null,
     decimal? AnnualRate = null, Guid? InstitutionId = null, DateOnly? OpeningDate = null, decimal OpeningBalance = 0m,
     string? AccountNumber = null, ApiCardStatement? Statement = null,
-    decimal? OriginalPrincipal = null, DateOnly? LoanStartDate = null, int? PaymentDay = null)
+    decimal? OriginalPrincipal = null, DateOnly? LoanStartDate = null, int? PaymentDay = null,
+    string? HolderId = null, string? Holder = null)
 {
     public static ApiAccount From(AccountDto a, CardStatementDto? statement = null) =>
         new(a.Id.Value, a.Name, a.Kind.ToString(), a.Group.ToString(), a.Currency, a.SignedBalance, a.IsActive, a.CreditLimit, a.AvailableCredit, a.InstitutionName,
             a.StatementDay, a.GraceDays, a.MonthlyPayment, a.TermMonths, a.AnnualRate, a.InstitutionId?.Value, a.OpeningDate, Math.Abs(a.OpeningBalance), a.AccountNumber,
             statement is null ? null : ApiCardStatement.From(statement),
-            a.LoanOriginalPrincipal, a.LoanStartDate, a.LoanPaymentDay);
+            a.LoanOriginalPrincipal, a.LoanStartDate, a.LoanPaymentDay, a.HolderId, a.HolderName);
 }
 
 /// <summary>

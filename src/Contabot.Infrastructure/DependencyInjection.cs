@@ -62,6 +62,7 @@ public static class DependencyInjection
         services.AddScoped<INotificationPreferences, NotificationPreferences>();
         services.AddSingleton<Contabot.Application.Statements.IPdfTextReader, Statements.PdfTextReader>();
         services.AddScoped<Ai.AiSettingsStore>();
+        services.AddScoped<Contabot.Application.Planning.IHomeLayouts, Queries.HomeLayouts>();
         services.AddScoped<Contabot.Application.Ai.IAiSettingsStore>(sp => sp.GetRequiredService<Ai.AiSettingsStore>());
         services.AddScoped<Contabot.Application.Ai.IAiQueries>(sp => sp.GetRequiredService<Ai.AiSettingsStore>());
         services.AddScoped<Contabot.Application.Ai.IAiClient, Ai.AiClient>();

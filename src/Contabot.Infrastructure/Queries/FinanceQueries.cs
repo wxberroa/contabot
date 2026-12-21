@@ -11,7 +11,7 @@ namespace Contabot.Infrastructure.Queries;
 /// Lado de lectura: proyecciones directas a DTO, sin pasar por los agregados.
 /// El saldo reutiliza <see cref="BalanceCalculator"/> para que la regla viva solo en el dominio.
 /// </summary>
-internal sealed class FinanceQueries(ContabotDbContext db) : IFinanceQueries
+internal sealed class FinanceQueries(ContabotDbContext db, Contabot.Application.Users.IUserDirectory? users = null) : IFinanceQueries
 {
     public async Task<IReadOnlyList<AccountDto>> GetOwnAccountsAsync(CancellationToken ct = default)
     {
@@ -30,6 +30,10 @@ internal sealed class FinanceQueries(ContabotDbContext db) : IFinanceQueries
             .ToDictionaryAsync(x => x.Id, x => x.Total, ct);
 
         var names = await db.Institutions.AsNoTracking().ToDictionaryAsync(i => i.Id, i => i.Name, ct);
+        // Sin directorio de usuarios (contextos sin Identity) no se resuelven nombres.
+        var holders = users is not null && accounts.Any(a => a.HolderId is not null)
+            ? (await users.ListAsync(ct)).ToDictionary(u => u.Id, u => u.DisplayName)
+            : [];
 
         return accounts.Select(a =>
         {
@@ -45,7 +49,8 @@ internal sealed class FinanceQueries(ContabotDbContext db) : IFinanceQueries
                 a.CreditCardTerms?.AnnualRate ?? a.LoanTerms?.AnnualRate,
                 a.InstitutionId, a.InstitutionId is { } inst ? names.GetValueOrDefault(inst) : null,
                 a.OpeningDate, a.Group == AccountGroup.Liability ? -a.OpeningBalance.Amount : a.OpeningBalance.Amount,
-                a.AccountNumber, a.LoanTerms?.OriginalPrincipal, a.LoanTerms?.StartDate, a.LoanTerms?.PaymentDay);
+                a.AccountNumber, a.LoanTerms?.OriginalPrincipal, a.LoanTerms?.StartDate, a.LoanTerms?.PaymentDay,
+                a.HolderId, a.HolderId is { } h ? holders.GetValueOrDefault(h) : null);
         }).ToList();
     }
 

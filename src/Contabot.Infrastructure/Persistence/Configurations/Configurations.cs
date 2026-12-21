@@ -37,6 +37,7 @@ internal sealed class AccountConfiguration : IEntityTypeConfiguration<Account>
         b.Property(x => x.Currency).HasMaxLength(3);
         b.MapMoney(x => x.OpeningBalance, "opening_balance", "opening_balance_currency");
         b.Property(x => x.OpeningDate).HasColumnName("opening_date");
+        b.Property(x => x.HolderId).HasColumnName("holder_id").HasMaxLength(Account.MaxHolderIdLength);
         b.Property(x => x.AccountNumber).HasColumnName("account_number").HasMaxLength(Account.MaxAccountNumberLength);
         b.Ignore(x => x.Group);
         b.Ignore(x => x.DomainEvents);

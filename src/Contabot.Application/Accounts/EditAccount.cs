@@ -30,6 +30,9 @@ public sealed record EditAccountCommand(
     DateOnly? LoanStartDate = null,
     int? PaymentDay = null);
 
+/// <summary>Cambia la persona titular de una cuenta propia; <c>null</c> la deja sin titular.</summary>
+public sealed record SetAccountHolderCommand(AccountId Id, string? HolderId);
+
 /// <summary>Cerrar una cuenta la oculta del Resumen y de los formularios; el historial se conserva.</summary>
 public sealed record SetAccountActiveCommand(AccountId Id, bool Active);
 
@@ -90,4 +93,21 @@ internal sealed class SetAccountActiveHandler(IAccountRepository accounts, IUnit
         await uow.SaveChangesAsync(ct);
         return account.Id;
     }
+}
+
+internal sealed class SetAccountHolderHandler(IAccountRepository accounts, Users.IUserDirectory users, IUnitOfWork uow)
+    : ICommandHandler<SetAccountHolderCommand, AccountId>
+{
+    public Task<Result<AccountId>> HandleAsync(SetAccountHolderCommand c, CancellationToken ct = default) =>
+        DomainGuard.RunAsync<AccountId>(async () =>
+        {
+            if (await accounts.GetAsync(c.Id, ct) is not { } account) return Error.NotFound("La cuenta no existe.");
+            if (account.Group == AccountGroup.External) return Error.Validation("Solo tus cuentas tienen titular.");
+            if (!string.IsNullOrWhiteSpace(c.HolderId) && await users.FindAsync(c.HolderId.Trim(), ct) is null)
+                return Error.NotFound("El usuario no existe.");
+
+            account.AssignHolder(c.HolderId);
+            await uow.SaveChangesAsync(ct);
+            return account.Id;
+        });
 }
