@@ -312,3 +312,7 @@ The `release` workflow runs the tests and builds the signed APK, the Docker imag
 ## Credits
 
 Contabot stands on the shoulders of open-source projects; every dependency, font and tool is listed in [CREDITS.md](CREDITS.md).
+
+## License
+
+Contabot is free software under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0). If you modify it and offer it to others over a network, you must make your modified source available to them.
