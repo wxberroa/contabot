@@ -37,7 +37,7 @@ else
         <a class="chip" href="@ExportUrl" download>@T["Descargar (CSV)"]</a>
     </div>
 
-    <section class="strip" aria-label="@T["Resumen del año"]">
+    <section class="strip cf-strip" aria-label="@T["Resumen del año"]">
         <div class="cell"><div class="lbl">@T["Ingresos"]</div><div class="val mono pos">@Fmt.Money(r.IncomeTotal, r.Currency)</div></div>
         <div class="cell"><div class="lbl">@T["Gastos"]</div><div class="val mono">@Fmt.Money(r.ExpenseTotal, r.Currency)</div></div>
         <div class="cell last"><div class="lbl">@T["Ahorro"]</div><div class="val mono @(r.IncomeTotal - r.ExpenseTotal < 0 ? "neg" : null)">@Fmt.Money(r.IncomeTotal - r.ExpenseTotal, r.Currency)</div></div>
@@ -51,24 +51,29 @@ else
     {
         @if (Flow is { IsEmpty: false } flow)
         {
+            var height = FlowHeight;
+            var labels = Sankey.LabelPositions(flow.Nodes.Where(n => n.IsSource).ToList(), LabelStep, height)
+                .Concat(Sankey.LabelPositions(flow.Nodes.Where(n => !n.IsSource).ToList(), LabelStep, height))
+                .ToDictionary(kv => kv.Key, kv => kv.Value);
             <div class="ph sub-h"><h2>@T["A dónde fue tu dinero"]</h2></div>
             <figure class="sankey">
-                <svg viewBox="0 0 760 @FlowHeight" role="img" aria-label="@T["Diagrama del flujo de tu dinero: de los ingresos a las categorías de gasto y al ahorro"]">
+                <svg viewBox="0 0 760 @Num(height)" role="img" aria-label="@T["Diagrama del flujo de tu dinero: de los ingresos a las categorías de gasto y al ahorro"]">
                     @foreach (var link in flow.Links)
                     {
                         <path d="@link.Path" class="sk-link sk-@link.Kind.ToString().ToLowerInvariant()"><title>@T[link.From] → @T[link.To]: @Fmt.Money(link.Amount, r.Currency)</title></path>
                     }
                     @foreach (var node in flow.Nodes)
                     {
+                        var labelY = labels[node];
                         <rect x="@Num(node.X)" y="@Num(node.Y)" width="12" height="@Num(Math.Max(node.Height, 1))" rx="2" class="sk-node sk-@node.Kind.ToString().ToLowerInvariant()" />
-                        @Label(node, r.Currency)
+                        @Label(node, labelY, r.Currency)
                     }
                 </svg>
             </figure>
         }
         <div class="plan-wrap">
             <table class="plan-grid">
-                <caption class="sr">@T["Ingresos y gastos por categoría y mes"]</caption>
+                <caption class="sr-only">@T["Ingresos y gastos por categoría y mes"]</caption>
                 <thead>
                     <tr>
                         <th scope="col"></th>
@@ -95,7 +100,10 @@ else
     private int _year;
     private string? _currency;
 
-    private const double FlowHeight = 340;
+    private const double LabelStep = 34;
+
+    private double FlowHeight => _report is null ? 340
+        : Math.Max(340, Sankey.FromReport(_report).Sinks.Count * LabelStep + 24);
 
     private SankeyDiagram? Flow
     {
@@ -103,18 +111,28 @@ else
         {
             if (_report is null) return null;
             var (sources, sinks) = Sankey.FromReport(_report);
-            return Sankey.Layout(sources, sinks, 150, 600, FlowHeight - 20);
+            return Sankey.Layout(sources, sinks, 150, 588, FlowHeight - 20);
         }
     }
 
     /// <summary>Las etiquetas se arman a mano: la etiqueta SVG «text» choca con la pseudoetiqueta «text» de Razor.</summary>
-    private MarkupString Label(SankeyNode node, string currency)
+    private MarkupString Label(SankeyNode node, double labelY, string currency)
     {
         var enc = System.Text.Encodings.Web.HtmlEncoder.Default;
-        var x = Num(node.IsSource ? node.X - 8 : node.X + 20);
+        var center = node.Y + node.Height / 2;
+        var displaced = Math.Abs(labelY - center) > 4;
+        var sinkOffset = displaced ? 26 : 18;
+        var tx = node.IsSource ? node.X - 10 : node.X + sinkOffset;
+        var tickStart = node.IsSource ? node.X - 2 : node.X + 14;
+        var tickEnd = node.IsSource ? tx + 4 : tx - 4;
+        var tick = displaced
+            ? $"<line x1=\"{Num(tickStart)}\" y1=\"{Num(center)}\" x2=\"{Num(tickEnd)}\" y2=\"{Num(labelY)}\" class=\"sk-tick\" />"
+            : string.Empty;
+        var x = Num(tx);
         return new MarkupString(
-            $"<text x=\"{x}\" y=\"{Num(node.Y + node.Height / 2 - 6)}\" text-anchor=\"{(node.IsSource ? "end" : "start")}\" class=\"sk-label\">{enc.Encode(T[node.Label])}" +
-            $"<tspan class=\"sk-amt\" x=\"{x}\" dy=\"1.3em\">{enc.Encode(Fmt.Money(node.Amount, currency))}</tspan></text>");
+            tick +
+            $"<text x=\"{x}\" y=\"{Num(labelY - 3)}\" text-anchor=\"{(node.IsSource ? "end" : "start")}\" class=\"sk-label\">{enc.Encode(T[node.Label])}" +
+            $"<tspan class=\"sk-amt\" x=\"{x}\" dy=\"1.25em\">{enc.Encode(Fmt.Money(node.Amount, currency))}</tspan></text>");
     }
 
     private static string Num(double v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
