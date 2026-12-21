@@ -11,6 +11,8 @@ import app.contabot.android.data.Api
 import app.contabot.android.data.AppUpdate
 import app.contabot.android.data.Call
 import app.contabot.android.lock.AppLock
+import app.contabot.android.widget.SummaryWidget
+import app.contabot.android.widget.WidgetSnapshot
 import app.contabot.android.data.OfflineRules
 import app.contabot.android.data.OfflineTx
 import app.contabot.android.data.Budgets
@@ -107,7 +109,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun loadAccounts(api: Api) { accounts = accounts.copy(loading = true); accounts = result(accounts, io { api.accounts() }) }
     private suspend fun loadCategories(api: Api) { categories = categories.copy(loading = true); categories = result(categories, io { api.categories() }) }
-    private suspend fun loadSummary(api: Api) { summary = summary.copy(loading = true); summary = result(summary, io { api.summary(currency = currency) }) }
+    private suspend fun loadSummary(api: Api) {
+        summary = summary.copy(loading = true); summary = result(summary, io { api.summary(currency = currency) })
+        // El widget enseña lo último que vio la app, sin esperar a su propio turno.
+        summary.data?.let { s -> store.widgetSnapshot = WidgetSnapshot.of(s, System.currentTimeMillis()).encode(); SummaryWidget.refresh(getApplication()) }
+    }
     /** Presupuestos y próximos pagos: viven del permiso «Leer el resumen», igual que el resumen. */
     private suspend fun loadPlanning(api: Api) {
         budgets = budgets.copy(loading = true); upcoming = upcoming.copy(loading = true)
@@ -353,6 +359,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (!AppLock.isValidPin(pin)) return false
         store.pinData = AppLock.create(pin); store.pinFailures = 0; store.pinLockedUntil = 0
         pinEnabled = true
+        SummaryWidget.refresh(getApplication())
         return true
     }
 
@@ -361,12 +368,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (!AppLock.verify(pin, store.pinData)) return false
         store.pinData = null; store.biometricEnabled = false
         pinEnabled = false; biometric = false; locked = false
+        SummaryWidget.refresh(getApplication())
         return true
     }
 
     fun enableBiometric(on: Boolean) { store.biometricEnabled = on; biometric = on }
 
-    fun enableHideBalances(on: Boolean) { store.hideBalances = on; hideBalances = on }
+    fun enableHideBalances(on: Boolean) { store.hideBalances = on; hideBalances = on; SummaryWidget.refresh(getApplication()) }
 
     fun setTheme(mode: String) { store.themeMode = mode; themeMode = mode }
 

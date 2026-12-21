@@ -65,6 +65,13 @@
 
         <receiver android:name=".SnoozeReceiver" android:exported="false" />
 
+        <receiver android:name=".widget.SummaryWidget" android:exported="false" android:label="Contabot">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_summary_info" />
+        </receiver>
+
         <service
             android:name=".PaymentListenerService"
             android:exported="true"

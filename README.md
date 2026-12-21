@@ -130,6 +130,8 @@ The app connects to **your** server — there is no fixed backend, like Home Ass
 
 **Privacy.** *Settings → Privacy*: **hide balances** (every amount shows as “••••”) and a **PIN lock** (4–8 digits, stored only as a salted PBKDF2 hash encrypted with the Android Keystore; fingerprint or face optional on top; asked on open and when you come back after 30 s away; escalating waits after 5 wrong attempts; the screen is hidden from recent apps and cannot be captured; removing the PIN requires knowing it).
 
+**Home-screen widget.** Add the *Contabot* widget for your net worth and this month's spending, refreshed every 30 minutes and whenever you open the app, with a **＋** button that opens a new transaction. It never shows figures on the home screen while *Hide balances* or the PIN lock is on.
+
 **Pairing in 10 seconds.** In Contabot go to **My profile → Mobile app → Generate pairing code**: it creates a device-only token with the permissions *you* tick (never more than your role allows) and shows it once as a QR code. Scan it in the app, or open the `contabot://connect…` link. The token is stored encrypted with the Android Keystore.
 
 ```bash

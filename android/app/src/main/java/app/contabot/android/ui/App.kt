@@ -119,6 +119,7 @@ private fun Shell(vm: AppViewModel) {
         when (route) {
             null -> {}
             Route.Home -> { tab = Tab.Home; overlay = null; vm.routeHandled() }
+            Route.New -> { if (vm.canWrite) editor = Editor.New; vm.routeHandled() }
             is Route.Account -> { overlay = Overlay.Account(route.id); vm.routeHandled() }
             is Route.Transaction -> txs?.firstOrNull { it.id == route.id }?.let { tab = Tab.Transactions; overlay = null; editor = Editor.Edit(it); vm.routeHandled() }
         }

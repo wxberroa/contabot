@@ -31,7 +31,7 @@ class SecureStore(context: Context) {
 
     /** «Cambiar de servidor»: se olvida todo lo que pertenece al servidor anterior. */
     fun disconnect() {
-        prefs.edit().remove(KEY_SERVER).remove(KEY_TOKEN).remove(KEY_ACCOUNT_ID).remove(KEY_ACCOUNT_NAME).remove(KEY_LANGUAGE).remove(KEY_AI_NOTICE).apply()
+        prefs.edit().remove(KEY_WIDGET).remove(KEY_SERVER).remove(KEY_TOKEN).remove(KEY_ACCOUNT_ID).remove(KEY_ACCOUNT_NAME).remove(KEY_LANGUAGE).remove(KEY_AI_NOTICE).apply()
         Tr.profile = null
     }
 
@@ -87,6 +87,11 @@ class SecureStore(context: Context) {
     var pinLockedUntil: Long
         get() = prefs.getLong(KEY_PIN_UNTIL, 0L)
         set(value) { prefs.edit().putLong(KEY_PIN_UNTIL, value).apply() }
+
+    /** Último resumen para el widget («moneda|patrimonio|gasto|hora»). */
+    var widgetSnapshot: String?
+        get() = prefs.getString(KEY_WIDGET, null)
+        set(value) { prefs.edit().putString(KEY_WIDGET, value).apply() }
 
     /** Conexión en tiempo real con el servidor (SignalR) para recibir sus avisos al instante. Apagada por defecto. */
     var liveEnabled: Boolean
@@ -151,6 +156,7 @@ class SecureStore(context: Context) {
         private const val KEY_AI_NOTICE = "ai_notice_dismissed"
         private const val KEY_ALERTS = "alerts_enabled"
         private const val KEY_LIVE = "live_enabled"
+        private const val KEY_WIDGET = "widget_snapshot"
         private const val KEY_PIN = "pin"
         private const val KEY_BIOMETRIC = "pin_biometric"
         private const val KEY_HIDE = "hide_balances"

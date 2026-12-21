@@ -21,6 +21,8 @@ data class LiveNotice(val id: Long = 0, val title: String = "", val body: String
 /** A dónde lleva un aviso dentro de la app. Viene del servidor («budgets», «account/{id}») o de la propia app («tx/{id}»). */
 sealed interface Route {
     data object Home : Route
+    /** Abre el formulario de un movimiento nuevo (el botón «＋» del widget). */
+    data object New : Route
     data class Account(val id: String) : Route
     data class Transaction(val id: String) : Route
 
@@ -30,6 +32,7 @@ sealed interface Route {
             val parts = raw?.trim()?.split('/', limit = 2) ?: return Home
             val id = parts.getOrNull(1)?.takeIf { it.isNotBlank() }
             return when {
+                parts[0] == "new" -> New
                 parts[0] == "account" && id != null -> Account(id)
                 parts[0] == "tx" && id != null -> Transaction(id)
                 else -> Home
