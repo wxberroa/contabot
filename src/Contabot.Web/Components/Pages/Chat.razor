@@ -352,7 +352,8 @@ else
         }
         if (!_scroll || _entries.Count == 0) return;
         _scroll = false;
-        await JS.InvokeVoidAsync("contabot.scrollToEnd", "composer");
+        try { await JS.InvokeVoidAsync("contabot.scrollToEnd", "composer"); }
+        catch (JSDisconnectedException) { }
     }
 
     private Task Send() => AskAsync(_input);
@@ -478,7 +479,8 @@ else
 
     private async Task CopyAsync(Entry entry)
     {
-        await JS.InvokeVoidAsync("navigator.clipboard.writeText", entry.Answer);
+        try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", entry.Answer); }
+        catch (JSDisconnectedException) { return; }
         _copied = entry;
     }
 
