@@ -1342,5 +1342,11 @@
   "Solo se pueden leer fotos JPG, PNG o WebP (no PDF ni HEIC).": "Only JPG, PNG or WebP photos can be read (not PDF or HEIC).",
   "La foto pesa demasiado para leerla con IA (máximo 5 MB).": "The photo is too large to read with AI (5 MB maximum).",
   "No se pudo leer el recibo: prueba con una foto más nítida y de frente.": "The receipt could not be read: try a sharper, head-on photo.",
-  "La respuesta no tiene el formato esperado.": "The response does not have the expected format."
+  "La respuesta no tiene el formato esperado.": "The response does not have the expected format.",
+  "o": "or",
+  "Entrar con {0}": "Sign in with {0}",
+  "Tu correo no tiene usuario en Contabot. Pídele a quien administra que te cree uno con ese correo.": "Your e-mail has no user in Contabot. Ask whoever runs it to create one with that e-mail.",
+  "El proveedor no ha verificado tu correo, así que no se puede usar para entrar.": "The provider has not verified your e-mail, so it cannot be used to sign in.",
+  "El proveedor no envió tu correo. Activa el permiso «email» para Contabot.": "The provider did not send your e-mail. Enable the “email” scope for Contabot.",
+  "No se pudo completar el acceso con el proveedor. Inténtalo de nuevo.": "Sign-in with the provider could not be completed. Try again."
 }

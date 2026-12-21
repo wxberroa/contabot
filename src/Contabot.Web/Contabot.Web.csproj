@@ -11,6 +11,9 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
+    <!-- Versión mínima sin vulnerabilidades de la dependencia transitiva de OpenID Connect -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="MudBlazor" />
     <PackageReference Include="QRCoder" />
   </ItemGroup>
