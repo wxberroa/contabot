@@ -121,9 +121,12 @@ else
         var enc = System.Text.Encodings.Web.HtmlEncoder.Default;
         var center = node.Y + node.Height / 2;
         var displaced = Math.Abs(labelY - center) > 4;
-        var tx = node.IsSource ? node.X - 10 : node.X + (displaced ? 26 : 18);
+        var sinkOffset = displaced ? 26 : 18;
+        var tx = node.IsSource ? node.X - 10 : node.X + sinkOffset;
+        var tickStart = node.IsSource ? node.X - 2 : node.X + 14;
+        var tickEnd = node.IsSource ? tx + 4 : tx - 4;
         var tick = displaced
-            ? $"<line x1=\"{Num(node.IsSource ? node.X - 2 : node.X + 14)}\" y1=\"{Num(center)}\" x2=\"{Num(node.IsSource ? tx + 4 : tx - 4)}\" y2=\"{Num(labelY)}\" class=\"sk-tick\" />"
+            ? $"<line x1=\"{Num(tickStart)}\" y1=\"{Num(center)}\" x2=\"{Num(tickEnd)}\" y2=\"{Num(labelY)}\" class=\"sk-tick\" />"
             : string.Empty;
         var x = Num(tx);
         return new MarkupString(
