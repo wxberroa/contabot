@@ -353,7 +353,7 @@ else
         if (!_scroll || _entries.Count == 0) return;
         _scroll = false;
         try { await JS.InvokeVoidAsync("contabot.scrollToEnd", "composer"); }
-        catch (JSDisconnectedException) { }
+        catch (JSDisconnectedException) { /* el circuito ya se cerró: no hay nada que actualizar */ }
     }
 
     private Task Send() => AskAsync(_input);
