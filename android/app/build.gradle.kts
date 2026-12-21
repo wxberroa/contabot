@@ -50,17 +50,17 @@ android {
 
 dependencies {
     // Interfaz nativa: Jetpack Compose (Apache-2.0). La apariencia es propia (tokens de la web), no la de Material.
-    implementation(platform("androidx.compose:compose-bom:2025.09.00"))
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")        // solo hoja inferior y selector de fecha
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.3")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.3")
-    implementation("androidx.core:core-ktx:1.16.0")
-    implementation("androidx.work:work-runtime-ktx:2.10.0")        // cola con reintentos y red
+    implementation("androidx.core:core-ktx:1.20.0")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")        // cola con reintentos y red
     implementation("com.journeyapps:zxing-android-embedded:4.3.0") // escáner de QR (ZXing, Apache-2.0)
     // Avisos en tiempo real desde tu servidor: cliente SignalR de Java (MIT; trae OkHttp, RxJava, Gson y SLF4J).
-    implementation("com.microsoft.signalr:signalr:10.0.0")
+    implementation("com.microsoft.signalr:signalr:11.0.1")
     testImplementation("junit:junit:4.13.2")
 }
