@@ -383,11 +383,7 @@ internal sealed class AiClient(IAiSettingsStore store, ISecretProtector protecto
                     Content = JsonContent.Create(new JsonObject
                     {
                         ["systemInstruction"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = r.System }) },
-                        ["contents"] = WithImage(new JsonArray([.. Turns(r).Select(t => (JsonNode)new JsonObject
-                        {
-                            ["role"] = t.FromUser ? "user" : "model",
-                            ["parts"] = new JsonArray(new JsonObject { ["text"] = t.Text }),
-                        })]), r.Image, AiProvider.Gemini),
+                        ["contents"] = WithImage(GeminiContents(r), r.Image, AiProvider.Gemini),
                         ["generationConfig"] = new JsonObject { ["maxOutputTokens"] = r.MaxTokens },
                     }),
                 };
@@ -447,6 +443,18 @@ internal sealed class AiClient(IAiSettingsStore store, ISecretProtector protecto
         if (turns.Count > 0 && turns[^1].FromUser) turns.RemoveAt(turns.Count - 1); // una pregunta sin respuesta no se repite
         turns.Add(new AiTurn(true, r.User));
         return turns;
+    }
+
+    private static JsonArray GeminiContents(AiRequest r)
+    {
+        var contents = new JsonArray();
+        foreach (var t in Turns(r))
+            contents.Add(new JsonObject
+            {
+                ["role"] = t.FromUser ? "user" : "model",
+                ["parts"] = new JsonArray(new JsonObject { ["text"] = t.Text }),
+            });
+        return contents;
     }
 
     private static JsonArray Messages(AiRequest r, string user, string assistant, bool withSystem)
