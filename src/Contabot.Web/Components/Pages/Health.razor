@@ -1,0 +1,123 @@
+@page "/salud"
+@using Contabot.Application.Planning
+@implements IDisposable
+@inject IHealthQueries Queries
+@inject IBudgetQueries Budgets
+@inject TimeProvider Clock
+@inject AppEvents Events
+
+<PageTitle>@T["Salud financiera · Contabot"]</PageTitle>
+
+<div class="ph">
+    <h1>@T["Salud financiera"]</h1>
+    <div class="tools"><a class="btn text" href="estadisticas">@T["Estadísticas"]</a><a class="btn text" href="deudas">@T["Deudas"]</a></div>
+</div>
+
+@if (_report is null)
+{
+    <Skeleton />
+}
+else
+{
+    var r = _report;
+    @if (_currencies.Count > 1)
+    {
+        <div class="chips" role="group" aria-label="@T["Ver en"]">
+            <span class="chips-lbl">@T["Ver en"]</span>
+            @foreach (var code in _currencies)
+            {
+                var c = code;
+                <button type="button" class="chip @(c == r.Currency ? "on" : null)" aria-pressed="@(c == r.Currency)" @onclick="() => SelectCurrency(c)">@Fmt.Symbol(c) · @c</button>
+            }
+        </div>
+    }
+
+    @if (!r.HasData)
+    {
+        <div class="empty edge">@T["Aún no hay datos suficientes: registra ingresos y gastos para calcular tu salud financiera."]</div>
+    }
+    else
+    {
+        <section class="health-hero" aria-label="@T["Nota global"]">
+            <div class="score @LevelClass(r.Level!.Value)" role="img" aria-label="@T.F("Nota {0} de 100", r.Score!.Value)">
+                <b class="mono">@r.Score</b><span>/ 100</span>
+            </div>
+            <div>
+                <div class="lbl">@T["Tu salud financiera es"]</div>
+                <div class="level">@LevelName(r.Level.Value)</div>
+                <p class="hint">@T["Es una guía orientativa a partir de tus últimos meses, no un consejo financiero."]</p>
+            </div>
+        </section>
+
+        <div class="tbl">
+            @foreach (var f in r.Factors)
+            {
+                <div class="td health-row">
+                    <span>
+                        @T[f.Title]
+                        <span class="sub">@Describe(f, r.Currency)</span>
+                        @if (f.Score < 100 && f.Tip is not null)
+                        {
+                            <span class="sub tip">@T[f.Tip]</span>
+                        }
+                    </span>
+                    <span class="c-x"><span class="track" aria-hidden="true"><i style="width:@(f.Score)%"></i></span></span>
+                    <span class="r mono">@f.Score</span>
+                </div>
+            }
+        </div>
+    }
+}
+
+@code {
+    private HealthReport? _report;
+    private IReadOnlyList<string> _currencies = [];
+    private string? _currency;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Events.DataChanged += OnDataChanged;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        _currencies = await Budgets.CurrenciesAsync();
+        _report = await Queries.GetAsync(DateOnly.FromDateTime(Clock.GetLocalNow().DateTime), _currency);
+        _currency = _report.Currency;
+    }
+
+    private void OnDataChanged() => _ = InvokeAsync(async () => { await Load(); StateHasChanged(); });
+
+    private async Task SelectCurrency(string code)
+    {
+        _currency = code;
+        await Load();
+    }
+
+    private string LevelName(HealthLevel level) => level switch
+    {
+        HealthLevel.Excellent => T["excelente"],
+        HealthLevel.Good => T["buena"],
+        HealthLevel.Improvable => T["mejorable"],
+        _ => T["frágil"],
+    };
+
+    private static string LevelClass(HealthLevel level) => level switch
+    {
+        HealthLevel.Excellent or HealthLevel.Good => "ok",
+        HealthLevel.Improvable => "mid",
+        _ => "bad",
+    };
+
+    private string Describe(HealthFactor f, string currency) => f.Key switch
+    {
+        "savings" => T.F("Ahorras el {0} % de lo que ingresas", (f.Value * 100).ToString("0.#")),
+        "emergency" => T.F("Tu dinero disponible cubre {0} meses de gasto", f.Value.ToString("0.#")),
+        "debt" => f.Value == 0 ? T["No tienes deudas con saldo"] : T.F("Las cuotas son el {0} % de lo que ingresas", (f.Value * 100).ToString("0.#")),
+        "budgets" => T.F("Cumples el {0} % de tus presupuestos este mes", (f.Value * 100).ToString("0")),
+        _ => T.F("Cambio del patrimonio: {0}", Fmt.Money(f.Value, currency)),
+    };
+
+    public void Dispose() => Events.DataChanged -= OnDataChanged;
+}

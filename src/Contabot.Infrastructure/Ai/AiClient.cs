@@ -370,7 +370,7 @@ internal sealed class AiClient(IAiSettingsStore store, ISecretProtector protecto
                         ["model"] = config.Model,
                         ["max_tokens"] = r.MaxTokens,
                         ["system"] = r.System,
-                        ["messages"] = Messages(r, "user", "assistant", false),
+                        ["messages"] = WithImage(Messages(r, "user", "assistant", false), r.Image, AiProvider.Anthropic),
                     }),
                 };
                 message.Headers.Add("x-api-key", key);
@@ -383,11 +383,7 @@ internal sealed class AiClient(IAiSettingsStore store, ISecretProtector protecto
                     Content = JsonContent.Create(new JsonObject
                     {
                         ["systemInstruction"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = r.System }) },
-                        ["contents"] = new JsonArray(Turns(r).Select(t => (JsonNode)new JsonObject
-                        {
-                            ["role"] = t.FromUser ? "user" : "model",
-                            ["parts"] = new JsonArray(new JsonObject { ["text"] = t.Text }),
-                        }).ToArray()),
+                        ["contents"] = WithImage(GeminiContents(r), r.Image, AiProvider.Gemini),
                         ["generationConfig"] = new JsonObject { ["maxOutputTokens"] = r.MaxTokens },
                     }),
                 };
@@ -400,13 +396,42 @@ internal sealed class AiClient(IAiSettingsStore store, ISecretProtector protecto
                     Content = JsonContent.Create(new JsonObject
                     {
                         ["model"] = config.Model,
-                        ["messages"] = Messages(r, "user", "assistant", true),
+                        ["messages"] = WithImage(Messages(r, "user", "assistant", true), r.Image, AiProvider.OpenAi),
                     }),
                 };
                 if (key is not null) message.Headers.Authorization = new("Bearer", key);
                 break;
         }
         return message;
+    }
+
+    /// <summary>
+    /// Añade la imagen al último mensaje de la persona con el formato de cada proveedor: Claude y OpenAI llevan una lista de
+    /// «partes» en <c>content</c>; Gemini añade una parte <c>inline_data</c> en <c>parts</c>. Sin imagen no cambia nada.
+    /// </summary>
+    internal static JsonArray WithImage(JsonArray messages, AiImage? image, AiProvider provider)
+    {
+        if (image is null || messages.Count == 0) return messages;
+        var data = Convert.ToBase64String(image.Data);
+        var last = (JsonObject)messages[^1]!;
+
+        switch (provider)
+        {
+            case AiProvider.Gemini:
+                ((JsonArray)last["parts"]!).Insert(0, new JsonObject { ["inline_data"] = new JsonObject { ["mime_type"] = image.MediaType, ["data"] = data } });
+                break;
+            case AiProvider.Anthropic:
+                last["content"] = new JsonArray(
+                    new JsonObject { ["type"] = "image", ["source"] = new JsonObject { ["type"] = "base64", ["media_type"] = image.MediaType, ["data"] = data } },
+                    new JsonObject { ["type"] = "text", ["text"] = last["content"]!.GetValue<string>() });
+                break;
+            default:
+                last["content"] = new JsonArray(
+                    new JsonObject { ["type"] = "text", ["text"] = last["content"]!.GetValue<string>() },
+                    new JsonObject { ["type"] = "image_url", ["image_url"] = new JsonObject { ["url"] = $"data:{image.MediaType};base64,{data}" } });
+                break;
+        }
+        return messages;
     }
 
     /// <summary>Turnos previos más la pregunta actual. Se descartan los que romperían la alternancia usuario/asistente que exigen los proveedores.</summary>
@@ -418,6 +443,18 @@ internal sealed class AiClient(IAiSettingsStore store, ISecretProtector protecto
         if (turns.Count > 0 && turns[^1].FromUser) turns.RemoveAt(turns.Count - 1); // una pregunta sin respuesta no se repite
         turns.Add(new AiTurn(true, r.User));
         return turns;
+    }
+
+    private static JsonArray GeminiContents(AiRequest r)
+    {
+        var contents = new JsonArray();
+        foreach (var t in Turns(r))
+            contents.Add(new JsonObject
+            {
+                ["role"] = t.FromUser ? "user" : "model",
+                ["parts"] = new JsonArray(new JsonObject { ["text"] = t.Text }),
+            });
+        return contents;
     }
 
     private static JsonArray Messages(AiRequest r, string user, string assistant, bool withSystem)

@@ -5,6 +5,7 @@ using Contabot.Application.Categories;
 using Contabot.Application.Currencies;
 using Contabot.Application.Budgets;
 using Contabot.Application.Import;
+using Contabot.Application.Planning;
 using Contabot.Application.Institutions;
 using Contabot.Application.Queries;
 using Contabot.Application.Receipts;
@@ -880,6 +881,45 @@ public sealed class FinanceFlowTests : IAsyncLifetime
         var left = await queries.GetTransactionsAsync(new TransactionFilter(Trashed: true));
         Assert.Equal(recent, left.Single().Id);
         Assert.Equal(0, (await purgeExpired.HandleAsync(new PurgeExpiredTrashCommand())).Value);
+    }
+
+    [RequiresDatabaseFact]
+    public async Task La_salud_financiera_se_calcula_con_ingresos_gastos_deudas_y_presupuestos_reales()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var open = sp.GetRequiredService<ICommandHandler<OpenAccountCommand, AccountId>>();
+        var record = sp.GetRequiredService<ICommandHandler<RecordTransactionCommand, RecordedTransaction>>();
+        var createCategory = sp.GetRequiredService<ICommandHandler<CreateCategoryCommand, CategoryId>>();
+        var set = sp.GetRequiredService<ICommandHandler<SetBudgetCommand, BudgetId>>();
+        var health = sp.GetRequiredService<IHealthQueries>();
+        var today = new DateOnly(2027, 4, 20);
+
+        Assert.False((await health.GetAsync(today)).HasData);   // sin movimientos no hay nota
+
+        var bank = (await open.HandleAsync(new OpenAccountCommand("Banco", AccountKind.Checking, "EUR", 6000m))).Value;
+        await open.HandleAsync(new OpenAccountCommand("Préstamo", AccountKind.Loan, "EUR", 3000m,
+            MonthlyPayment: 600m, TermMonths: 24, AnnualRate: 8m));
+        var food = (await createCategory.HandleAsync(new CreateCategoryCommand("Comida", null))).Value;
+        await set.HandleAsync(new SetBudgetCommand(food, 100m, "EUR"));
+
+        foreach (var month in new[] { 1, 2, 3 })
+        {
+            await record.HandleAsync(new RecordTransactionCommand(TransactionType.Income, new DateOnly(2027, month, 5), 3000m, bank, Payee: "Empresa"));
+            await record.HandleAsync(new RecordTransactionCommand(TransactionType.Expense, new DateOnly(2027, month, 10), 2000m, bank, Payee: "Casa"));
+        }
+        await record.HandleAsync(new RecordTransactionCommand(TransactionType.Expense, new DateOnly(2027, 4, 8), 140m, bank, Payee: "Super", CategoryId: food)); // presupuesto pasado
+
+        var report = await health.GetAsync(today, "EUR");
+
+        Assert.True(report.HasData);
+        Assert.Equal("EUR", report.Currency);
+        Assert.Equal(["savings", "emergency", "debt", "budgets", "networth"], report.Factors.Select(f => f.Key).ToArray());
+        Assert.True(report.Factors.Single(f => f.Key == "savings").Score > 0);
+        Assert.Equal(0, report.Factors.Single(f => f.Key == "budgets").Score);          // el único presupuesto está pasado
+        Assert.Equal(67, report.Factors.Single(f => f.Key == "debt").Score);            // cuota 600 sobre 3.000 de ingreso = 20 %
+        Assert.InRange(report.Score!.Value, 1, 99);
+        Assert.NotNull(report.Level);
     }
 
     [RequiresDatabaseFact]
