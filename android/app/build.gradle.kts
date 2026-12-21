@@ -1,12 +1,12 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
 android {
     namespace = "app.contabot.android"
-    compileSdk = 35
+    // Las bibliotecas actuales de AndroidX exigen compilar contra la API 37.1; targetSdk no cambia (comportamiento en ejecución).
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig {
         applicationId = "app.contabot.android"
