@@ -55,6 +55,29 @@ builder.Services.ConfigureApplicationCookie(options =>
 builder.Services.AddAuthentication()
     .AddScheme<AuthenticationSchemeOptions, ApiTokenAuthenticationHandler>(ApiAuth.Scheme, _ => { });
 
+// Acceso con un proveedor OpenID Connect (opcional): solo se registra si hay Oidc:Authority y Oidc:ClientId.
+var oidc = OidcSettings.From(builder.Configuration);
+builder.Services.AddSingleton(oidc);
+if (oidc.Enabled)
+    builder.Services.AddAuthentication().AddOpenIdConnect(OidcLogin.Scheme, oidc.DisplayName, o =>
+    {
+        o.Authority = oidc.Authority;
+        o.ClientId = oidc.ClientId;
+        o.ClientSecret = oidc.ClientSecret.Length > 0 ? oidc.ClientSecret : null;
+        o.RequireHttpsMetadata = oidc.RequireHttpsMetadata;
+        o.SignInScheme = IdentityConstants.ExternalScheme;
+        o.ResponseType = "code";
+        o.UsePkce = true;
+        o.MapInboundClaims = false;
+        o.GetClaimsFromUserInfoEndpoint = true;
+        o.SaveTokens = false;
+        o.CallbackPath = "/signin-oidc";
+        o.Scope.Clear();
+        o.Scope.Add("openid");
+        o.Scope.Add("profile");
+        o.Scope.Add("email");
+    });
+
 // Seguro por defecto: todo exige sesión salvo lo marcado con [AllowAnonymous].
 var authorization = builder.Services.AddAuthorizationBuilder()
     .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
@@ -187,6 +210,7 @@ app.UseAntiforgery();
 app.MapStaticAssets().AllowAnonymous();
 app.MapContabotApi();
 app.MapContabotMcp();
+if (oidc.Enabled) app.MapContabotOidc();
 app.MapHub<Contabot.Web.Api.LiveHub>("/api/v1/live");
 app.MapReceiptFiles();
 app.MapExports();

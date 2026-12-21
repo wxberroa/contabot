@@ -60,6 +60,10 @@ public sealed class ApiHost : WebApplicationFactory<Program>, IAsyncLifetime
     {
         builder.UseSetting("ConnectionStrings:Contabot", $"{_server};Database={_database}");
         builder.UseSetting("Hosting:HttpsRedirection", "false");
+        builder.UseSetting("Oidc:Authority", "http://127.0.0.1:1");   // un proveedor que no existe: solo se prueba el cableado, no el viaje al proveedor
+        builder.UseSetting("Oidc:ClientId", "contabot");
+        builder.UseSetting("Oidc:DisplayName", "Authentik");
+        builder.UseSetting("Oidc:RequireHttpsMetadata", "false");
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IHostedService>();                       // sin trabajos en segundo plano ni consultas a GitHub
@@ -222,6 +226,20 @@ public partial class ApiHostTests(ApiHost host) : IClassFixture<ApiHost>
         }
         Assert.True((await Mcp(c, "tools/call", """{"name":"get_summary","arguments":{"month":"enero"}}""")).GetProperty("result").GetProperty("isError").GetBoolean());
         Assert.True((await Mcp(c, "tools/call", """{"name":"get_budgets","arguments":{"month":"enero"}}""")).GetProperty("result").GetProperty("isError").GetBoolean());
+    }
+
+    [RequiresDatabaseFact]
+    public async Task El_acceso_con_oidc_esta_cableado_y_sin_sesion_externa_vuelve_al_login_con_un_aviso()
+    {
+        var client = host.CreateClient(new() { AllowAutoRedirect = false });
+        var back = await client.GetAsync("/acceso/oidc/retorno?returnUrl=/cuentas");
+        Assert.Equal(HttpStatusCode.Redirect, back.StatusCode);
+        Assert.Equal("/login?error=oidc", back.Headers.Location!.OriginalString);
+
+        var login = await host.CreateClient().GetStringAsync("/login?error=oidc-unknownuser");
+        Assert.Contains("Authentik", login);
+        Assert.Contains("/acceso/oidc", login);
+        Assert.Contains("no tiene usuario", login);
     }
 
     [RequiresDatabaseFact]

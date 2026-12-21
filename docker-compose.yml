@@ -23,6 +23,14 @@ services:
       # ── Sesiones ───────────────────────────────────────────────────────────────────────
       DataProtection__KeysPath: ${DATA_PROTECTION_KEYS_PATH:-/data/keys}   # claves de cookies (persisten en el volumen)
 
+      # ── Entrar con un proveedor OpenID Connect (opcional) ──────────────────────────────
+      # Authentik, Keycloak, Authelia, Google… Solo entra quien ya tiene usuario con ese correo (no crea cuentas).
+      # Dirección de retorno que debes registrar en el proveedor: https://TU-DOMINIO/signin-oidc
+      Oidc__Authority: ${OIDC_AUTHORITY:-}                                 # emisor (issuer) del proveedor; vacío = desactivado
+      Oidc__ClientId: ${OIDC_CLIENT_ID:-}
+      Oidc__ClientSecret: ${OIDC_CLIENT_SECRET:-}
+      Oidc__DisplayName: ${OIDC_NAME:-}                                    # texto del botón: «Entrar con …»
+
       # ── Registros y zona horaria ───────────────────────────────────────────────────────
       Logging__LogLevel__Default: ${LOG_LEVEL:-Information}                # Trace, Debug, Information, Warning, Error
       Logging__LogLevel__Microsoft.AspNetCore: ${LOG_LEVEL_ASPNETCORE:-Warning}
