@@ -725,6 +725,48 @@ public sealed class FinanceFlowTests : IAsyncLifetime
     }
 
     [RequiresDatabaseFact]
+    public async Task Un_recurrente_se_puede_saltar_y_corregir_solo_hacia_delante_o_en_todas()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var open = sp.GetRequiredService<ICommandHandler<OpenAccountCommand, AccountId>>();
+        var create = sp.GetRequiredService<ICommandHandler<CreateRecurringCommand, RecurringTransactionId>>();
+        var edit = sp.GetRequiredService<ICommandHandler<EditRecurringCommand, RecurringTransactionId>>();
+        var skip = sp.GetRequiredService<ICommandHandler<SkipRecurringCommand, RecurringTransactionId>>();
+        var recurring = sp.GetRequiredService<IRecurringQueries>();
+        var finance = sp.GetRequiredService<IFinanceQueries>();
+
+        var bank = (await open.HandleAsync(new OpenAccountCommand("Banco", AccountKind.Checking, "EUR", 5000m))).Value;
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var first = today.AddMonths(-2).AddDays(-1);
+        var id = (await create.HandleAsync(new CreateRecurringCommand(
+            TransactionType.Expense, 600m, bank, Frequency.Monthly, first, Description: "Alquiler", Payee: "Casero"))).Value;
+
+        var before = Assert.Single(await recurring.ListAsync());
+        Assert.True((await skip.HandleAsync(new SkipRecurringCommand(id))).IsSuccess);
+        var skipped = Assert.Single(await recurring.ListAsync());
+        Assert.True(skipped.NextDue > before.NextDue);                  // «solo esta»: salta la próxima fecha
+        Assert.False((await skip.HandleAsync(new SkipRecurringCommand(RecurringTransactionId.New()))).IsSuccess);
+
+        async Task<List<TransactionDto>> Alquiler() =>
+            (await finance.GetTransactionsAsync(new TransactionFilter())).Where(t => t.Description == "Alquiler").ToList();
+        var already = await Alquiler();
+        Assert.All(already, t => Assert.Equal(600m, t.Amount));
+
+        // «Esta y las siguientes»: sube el importe pero lo ya creado no cambia.
+        var next = skipped.NextDue;
+        Assert.True((await edit.HandleAsync(new EditRecurringCommand(id, 650m, bank, Frequency.Monthly, next, Description: "Alquiler", Payee: "Casero"))).IsSuccess);
+        Assert.All(await Alquiler(), t => Assert.Equal(600m, t.Amount));
+        Assert.Equal(650m, Assert.Single(await recurring.ListAsync()).Amount);
+
+        // «Todas»: también corrige lo ya creado.
+        Assert.True((await edit.HandleAsync(new EditRecurringCommand(id, 700m, bank, Frequency.Monthly, next, Description: "Alquiler", Payee: "Casero", ApplyToPast: true))).IsSuccess);
+        var all = await Alquiler();
+        Assert.Equal(already.Count, all.Count);
+        Assert.All(all, t => Assert.Equal(700m, t.Amount));
+    }
+
+    [RequiresDatabaseFact]
     public async Task Un_presupuesto_compara_el_limite_con_lo_gastado_del_mes()
     {
         await using var scope = _root.CreateAsyncScope();

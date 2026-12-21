@@ -8,6 +8,7 @@
 @inject ICommandHandler<CreateRecurringCommand, RecurringTransactionId> Create
 @inject TimeProvider Clock
 @inject ICommandHandler<SetRecurringActiveCommand, RecurringTransactionId> SetActive
+@inject ICommandHandler<SkipRecurringCommand, RecurringTransactionId> Skip
 @inject ICommandHandler<DeleteRecurringCommand, RecurringTransactionId> Delete
 @inject IDialogService DialogService
 @inject ISnackbar Snackbar
@@ -93,6 +94,10 @@ else
                 </span>
                 <span class="acts">
                     <button class="btn btn-sm text" type="button" @onclick="() => OpenDialog(item)">@T["Editar"]</button>
+                    @if (item.IsActive)
+                    {
+                        <button class="btn btn-sm text" type="button" @onclick="() => SkipNext(item)" title="@T["No crea el movimiento de la próxima fecha y sigue con la siguiente"]">@T["Saltar la próxima"]</button>
+                    }
                     <button class="btn btn-sm text" type="button" @onclick="() => Toggle(item)">@(item.IsActive ? T["Pausar"] : T["Reanudar"])</button>
                     <button class="btn btn-sm text danger" type="button" @onclick="() => Remove(item)">@T["Eliminar"]</button>
                 </span>
@@ -161,6 +166,14 @@ else
         var result = await SetActive.HandleAsync(new SetRecurringActiveCommand(item.Id, !item.IsActive));
         if (result.IsFailure) Snackbar.Add(T.Err(result.Error!), Severity.Error);
         else Events.NotifyDataChanged();
+    }
+
+    private async Task SkipNext(RecurringDto item)
+    {
+        var result = await Skip.HandleAsync(new SkipRecurringCommand(item.Id));
+        if (result.IsFailure) { Snackbar.Add(T.Err(result.Error!), Severity.Error); return; }
+        Snackbar.Add(T.F("Se salta el {0}.", item.NextDue.ToString("d")), Severity.Info);
+        Events.NotifyDataChanged();
     }
 
     private async Task Remove(RecurringDto item)

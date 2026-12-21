@@ -74,6 +74,9 @@ internal sealed class TransactionRepository(ContabotDbContext db) : ITransaction
     public Task<Transaction?> GetAsync(TransactionId id, CancellationToken ct = default) =>
         db.Transactions.FirstOrDefaultAsync(t => t.Id == id, ct);
 
+    public async Task<IReadOnlyList<Transaction>> ListByRecurringAsync(Guid recurringId, CancellationToken ct = default) =>
+        await db.Transactions.Where(t => t.RecurringId == recurringId).OrderBy(t => t.Date).ToListAsync(ct);
+
     public async Task<IReadOnlyList<TransactionKey>> ListKeysAsync(DateOnly from, DateOnly to, CancellationToken ct = default) =>
         await db.Transactions.AsNoTracking().Where(t => t.Date >= from && t.Date <= to)
             .Select(t => new TransactionKey(t.Date, t.Amount.Amount, t.SourceAccountId, t.DestinationAccountId, t.Description))

@@ -1221,5 +1221,12 @@
   "Volver al habitual": "Back to the usual limit",
   "Este mes ya tenía los mismos límites que el anterior.": "This month already had the same limits as last month.",
   "Límites copiados del mes anterior ({0}).": "Limits copied from last month ({0}).",
-  "Elige dos meses distintos.": "Pick two different months."
+  "Elige dos meses distintos.": "Pick two different months.",
+  "Aplicar el cambio a": "Apply the change to",
+  "Esta y las siguientes": "This one and the following ones",
+  "Todas, también las ya creadas": "All of them, including those already created",
+  "No crea el movimiento de la próxima fecha y sigue con la siguiente": "Doesn't create the next date's transaction and carries on with the one after",
+  "Saltar la próxima": "Skip next",
+  "Se salta el {0}.": "Skipping {0}.",
+  "Reanuda el movimiento recurrente antes de saltar una fecha.": "Resume the recurring transaction before skipping a date."
 }

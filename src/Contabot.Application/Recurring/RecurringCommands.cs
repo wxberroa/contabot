@@ -25,7 +25,11 @@ public sealed record CreateRecurringCommand(
     AccountId? TargetAccountId = null,
     CategoryId? CategoryId = null);
 
-/// <summary>Corrige la plantilla; <paramref name="NextDue"/> es la próxima fecha y fija el día de las siguientes.</summary>
+/// <summary>
+/// Corrige la plantilla; <paramref name="NextDue"/> es la próxima fecha y fija el día de las siguientes. Por defecto el cambio
+/// vale desde la próxima ocurrencia («esta y las siguientes»); con <paramref name="ApplyToPast"/> también se corrigen los
+/// movimientos que ya creó («todas»: importe, comercio, categoría y cuentas).
+/// </summary>
 public sealed record EditRecurringCommand(
     RecurringTransactionId Id,
     decimal Amount,
@@ -36,7 +40,11 @@ public sealed record EditRecurringCommand(
     string? Description = null,
     string? Payee = null,
     AccountId? TargetAccountId = null,
-    CategoryId? CategoryId = null);
+    CategoryId? CategoryId = null,
+    bool ApplyToPast = false);
+
+/// <summary>Salta la próxima ocurrencia («solo esta»): no se crea ese movimiento y el calendario sigue con la siguiente.</summary>
+public sealed record SkipRecurringCommand(RecurringTransactionId Id);
 
 public sealed record SetRecurringActiveCommand(RecurringTransactionId Id, bool Active);
 public sealed record DeleteRecurringCommand(RecurringTransactionId Id);
@@ -70,7 +78,7 @@ internal sealed class CreateRecurringHandler(
 }
 
 internal sealed class EditRecurringHandler(
-    IAccountRepository accounts, IRecurringTransactionRepository recurring, IUnitOfWork uow)
+    IAccountRepository accounts, IRecurringTransactionRepository recurring, ITransactionRepository transactions, IUnitOfWork uow)
     : ICommandHandler<EditRecurringCommand, RecurringTransactionId>
 {
     public Task<Result<RecurringTransactionId>> HandleAsync(EditRecurringCommand c, CancellationToken ct = default) =>
@@ -85,6 +93,25 @@ internal sealed class EditRecurringHandler(
 
             item.Amend(string.IsNullOrWhiteSpace(c.Description) ? c.Payee : c.Description,
                 Money.Of(c.Amount, item.Amount.Currency), p.Source, p.Destination, c.CategoryId, c.Frequency, c.NextDue, c.EndDate);
+
+            if (c.ApplyToPast)
+                foreach (var past in await transactions.ListByRecurringAsync(item.Id.Value, ct))
+                    past.Amend(past.Date, item.Amount, item.Description, item.CategoryId, p.Source, p.Destination);
+
+            await uow.SaveChangesAsync(ct);
+            return item.Id;
+        });
+}
+
+internal sealed class SkipRecurringHandler(IRecurringTransactionRepository recurring, IUnitOfWork uow)
+    : ICommandHandler<SkipRecurringCommand, RecurringTransactionId>
+{
+    public Task<Result<RecurringTransactionId>> HandleAsync(SkipRecurringCommand c, CancellationToken ct = default) =>
+        DomainGuard.RunAsync<RecurringTransactionId>(async () =>
+        {
+            if (await recurring.GetAsync(c.Id, ct) is not { } item)
+                return Error.NotFound("El movimiento recurrente no existe.");
+            item.SkipNext();
             await uow.SaveChangesAsync(ct);
             return item.Id;
         });
