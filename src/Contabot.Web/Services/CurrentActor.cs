@@ -64,8 +64,22 @@ internal sealed class CurrentActor(
 }
 
 /// <summary>La sesión tal como la ve la interfaz (solo lee la cookie, sin base de datos): sirve para mostrar u ocultar acciones.</summary>
-public sealed class UserSession(AuthenticationStateProvider auth)
+public sealed class UserSession : IDisposable
 {
+    private readonly AuthenticationStateProvider _auth;
+
+    public UserSession(AuthenticationStateProvider auth)
+    {
+        _auth = auth;
+        _auth.AuthenticationStateChanged += OnAuthenticationStateChanged; // si la sesión cambia, no se queda con datos viejos
+    }
+
+    public void Dispose() => _auth.AuthenticationStateChanged -= OnAuthenticationStateChanged;
+
+    private void OnAuthenticationStateChanged(Task<AuthenticationState> state) => _ = ApplyAsync(state);
+
+    private async Task ApplyAsync(Task<AuthenticationState> state) => Apply((await state).User);
+
     public AppRole Role { get; private set; } = AppRole.Viewer;
     public string DisplayName { get; private set; } = string.Empty;
     public string Email { get; private set; } = string.Empty;
@@ -74,9 +88,10 @@ public sealed class UserSession(AuthenticationStateProvider auth)
     public bool IsAdmin => Role == AppRole.Admin;
     public string Initial => DisplayName.Length > 0 ? DisplayName[..1].ToUpperInvariant() : "?";
 
-    public async Task LoadAsync()
+    public async Task LoadAsync() => Apply((await _auth.GetAuthenticationStateAsync()).User);
+
+    private void Apply(ClaimsPrincipal user)
     {
-        var user = (await auth.GetAuthenticationStateAsync()).User;
         UserId = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
         Email = user.FindFirstValue(ClaimTypes.Email) ?? user.Identity?.Name ?? string.Empty;
         DisplayName = user.FindFirstValue(ClaimTypes.GivenName) ?? Email.Split('@')[0];

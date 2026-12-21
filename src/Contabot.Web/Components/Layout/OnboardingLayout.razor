@@ -27,8 +27,12 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
-        _dark = await JS.InvokeAsync<bool>("contabot.isDark");
-        StateHasChanged();
+        try
+        {
+            _dark = await JS.InvokeAsync<bool>("contabot.isDark");
+            StateHasChanged();
+        }
+        catch (JSDisconnectedException) { /* el circuito ya se cerró: no hay nada que actualizar */ }
     }
 
     // Omitir también cuenta como terminada: no se vuelve a pedir. Todo se puede hacer luego desde Monedas y Cuentas.
