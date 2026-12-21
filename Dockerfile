@@ -11,7 +11,7 @@ RUN dotnet restore src/Contabot.Web/Contabot.Web.csproj
 COPY src/ src/
 RUN dotnet publish src/Contabot.Web/Contabot.Web.csproj -c Release -p:Version=$VERSION -o /app
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS dotnet
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS dotnet
 
 # Imagen final: PostgreSQL 18 con el runtime de .NET y la app, ya configurados.
 FROM postgres:18 AS runtime
