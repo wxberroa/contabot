@@ -65,6 +65,19 @@ public static class Sankey
         var left = Stack(sources, true, x0, scale, gap, height);
         var right = Stack(sinks, false, x1 - nodeWidth, scale, gap, height);
 
+        var links = BuildLinks(sources, sinks, left, right, scale, x0 + nodeWidth, x1 - nodeWidth);
+        return new SankeyDiagram([.. left, .. right], links);
+    }
+
+    private static SankeyKind LinkKind(SankeyItem source, SankeyItem sink)
+    {
+        if (sink.Kind == SankeyKind.Saving) return SankeyKind.Saving;
+        return source.Kind == SankeyKind.Deficit ? SankeyKind.Deficit : SankeyKind.Expense;
+    }
+
+    private static List<SankeyLink> BuildLinks(IReadOnlyList<SankeyItem> sources, IReadOnlyList<SankeyItem> sinks,
+        List<SankeyNode> left, List<SankeyNode> right, double scale, double xa, double xb)
+    {
         var links = new List<SankeyLink>();
         var sourceUsed = new double[sources.Count];
         var sinkUsed = new double[sinks.Count];
@@ -82,7 +95,7 @@ public static class Sankey
                     var thickness = (double)part * scale;
                     var y0 = left[si].Y + sourceUsed[si];
                     var y1 = right[ti].Y + sinkUsed[ti];
-                    links.Add(new SankeyLink(Ribbon(x0 + nodeWidth, y0, x1 - nodeWidth, y1, thickness), part, sinks[ti].Kind == SankeyKind.Saving ? SankeyKind.Saving : sources[si].Kind == SankeyKind.Deficit ? SankeyKind.Deficit : SankeyKind.Expense,
+                    links.Add(new SankeyLink(Ribbon(xa, y0, xb, y1, thickness), part, LinkKind(sources[si], sinks[ti]),
                         sources[si].Label, sinks[ti].Label));
                     sourceUsed[si] += thickness;
                     sinkUsed[ti] += thickness;
@@ -93,7 +106,7 @@ public static class Sankey
                 else if (remaining <= 0) break;
             }
         }
-        return new SankeyDiagram([.. left, .. right], links);
+        return links;
     }
 
     private static List<SankeyNode> Stack(IReadOnlyList<SankeyItem> items, bool isSource, double x, double scale, double gap, double height)
@@ -113,7 +126,7 @@ public static class Sankey
     private static string Ribbon(double xa, double ya, double xb, double yb, double t)
     {
         var mid = (xa + xb) / 2;
-        string F(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+        static string F(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
         return $"M{F(xa)},{F(ya)} C{F(mid)},{F(ya)} {F(mid)},{F(yb)} {F(xb)},{F(yb)} L{F(xb)},{F(yb + t)} C{F(mid)},{F(yb + t)} {F(mid)},{F(ya + t)} {F(xa)},{F(ya + t)} Z";
     }
 }

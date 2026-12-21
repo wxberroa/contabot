@@ -95,7 +95,7 @@ else
     private string? _currency;
 
     private string MonthLabel => System.Globalization.CultureInfo.CurrentCulture.TextInfo.ToTitleCase(
-        new DateTime(_year, _monthNumber, 1).ToString("MMMM yyyy", System.Globalization.CultureInfo.CurrentCulture));
+        new DateTime(_year, _monthNumber, 1, 0, 0, 0, DateTimeKind.Unspecified).ToString("MMMM yyyy", System.Globalization.CultureInfo.CurrentCulture));
 
     protected override async Task OnInitializedAsync()
     {
