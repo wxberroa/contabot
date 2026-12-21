@@ -1344,5 +1344,12 @@
   "No se pudo leer el recibo: prueba con una foto más nítida y de frente.": "The receipt could not be read: try a sharper, head-on photo.",
   "La respuesta no tiene el formato esperado.": "The response does not have the expected format.",
   "Conectar un asistente de IA (MCP)": "Connect an AI assistant (MCP)",
-  "Contabot habla MCP: Claude, Cursor y otros asistentes pueden consultar tus cuentas, movimientos y resúmenes, y registrar gastos, con el mismo token. Cada herramienta exige su permiso, así que un token de solo lectura nunca podrá crear nada.": "Contabot speaks MCP: Claude, Cursor and other assistants can read your accounts, transactions and summaries, and log expenses, with the same token. Every tool requires its own scope, so a read-only token can never create anything."
+  "Contabot habla MCP: Claude, Cursor y otros asistentes pueden consultar tus cuentas, movimientos y resúmenes, y registrar gastos, con el mismo token. Cada herramienta exige su permiso, así que un token de solo lectura nunca podrá crear nada.": "Contabot speaks MCP: Claude, Cursor and other assistants can read your accounts, transactions and summaries, and log expenses, with the same token. Every tool requires its own scope, so a read-only token can never create anything.",
+  "Informe anual": "Annual report",
+  "Informe anual · Contabot": "Annual report · Contabot",
+  "Descargar (CSV)": "Download (CSV)",
+  "No hay ingresos ni gastos este año en esta moneda.": "There is no income or spending this year in this currency.",
+  "Ingresos y gastos por categoría y mes": "Income and spending by category and month",
+  "Sin movimientos": "No transactions",
+  "Las transferencias entre tus cuentas no cuentan. El CSV trae las mismas filas, listo para una hoja de cálculo o para tu contador.": "Transfers between your accounts do not count. The CSV has the same rows, ready for a spreadsheet or your accountant."
 }
