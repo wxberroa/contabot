@@ -16,9 +16,15 @@
         <div class="day">@DayLabel(t.Date)</div>
     }
     previous = t.Date;
-    <div class="td @(OnEdit.HasDelegate ? "clickable" : null)" @onclick="() => OnEdit.InvokeAsync(t)">
+    <div class="td @(OnEdit.HasDelegate || Selecting ? "clickable" : null) @(Selecting && Selected.Contains(t.Id) ? "picked" : null)"
+         @onclick="() => Activate(t)">
         <span class="c-date mono">@t.Date.ToString(Fmt.DayMonth, Es)</span>
         <span class="c-desc">
+            @if (Selecting)
+            {
+                <input class="pick" type="checkbox" checked="@Selected.Contains(t.Id)" aria-label="@T["Seleccionar movimiento"]"
+                       @onclick="() => OnToggle.InvokeAsync(t)" @onclick:stopPropagation="true" />
+            }
             @Title(t)
             <span class="sub m-only">@(t.Type == TransactionType.Transfer ? $"{t.SourceName} → {t.DestinationName}" : Counterpart(t))@(t.CategoryName is { } c ? $" · {c}" : null)</span>
         </span>
@@ -86,6 +92,12 @@
     [Parameter] public EventCallback<TransactionDto> OnReceipts { get; set; }
     /// <summary>Corregir el movimiento: lápiz en la fila (escritorio) y toque en la fila (móvil).</summary>
     [Parameter] public EventCallback<TransactionDto> OnEdit { get; set; }
+    /// <summary>Modo selección: cada fila lleva una casilla y tocarla marca o desmarca en vez de abrir la edición.</summary>
+    [Parameter] public bool Selecting { get; set; }
+    [Parameter] public IReadOnlySet<TransactionId> Selected { get; set; } = new HashSet<TransactionId>();
+    [Parameter] public EventCallback<TransactionDto> OnToggle { get; set; }
+
+    private Task Activate(TransactionDto t) => Selecting ? OnToggle.InvokeAsync(t) : OnEdit.InvokeAsync(t);
 
     private static string DayLabel(DateOnly d)
     {

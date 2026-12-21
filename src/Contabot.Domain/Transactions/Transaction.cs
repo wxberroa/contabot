@@ -167,6 +167,8 @@ public interface ITransactionRepository
     /// <summary>Huellas de los movimientos entre dos fechas (ambas incluidas).</summary>
     Task<IReadOnlyList<TransactionKey>> ListKeysAsync(DateOnly from, DateOnly to, CancellationToken ct = default);
     Task<Transaction?> GetAsync(TransactionId id, CancellationToken ct = default);
+    /// <summary>Varios movimientos a la vez (los que no existan se omiten).</summary>
+    Task<IReadOnlyList<Transaction>> ListAsync(IReadOnlyCollection<TransactionId> ids, CancellationToken ct = default);
     /// <summary>Los movimientos que generó un movimiento recurrente.</summary>
     Task<IReadOnlyList<Transaction>> ListByRecurringAsync(Guid recurringId, CancellationToken ct = default);
     /// <summary>
