@@ -1,0 +1,38 @@
+{
+  "name": "Contabot",
+  "slug": "contabot",
+  "categories": [23],
+  "date_created": "2026-12-20",
+  "type": "ct",
+  "updateable": true,
+  "privileged": false,
+  "interface_port": 8080,
+  "documentation": "https://github.com/wxberroa/contabot#readme",
+  "website": "https://github.com/wxberroa/contabot",
+  "repository": "https://github.com/wxberroa/contabot",
+  "architectures": ["amd64"],
+  "platforms": ["pve"],
+  "logo": "https://raw.githubusercontent.com/wxberroa/contabot/main/assets/icon.svg",
+  "description": "Self-hosted personal and family finance manager. Tracks accounts, credit cards, loans, budgets and net worth, keeps debts as negative balances and has a native Android companion app.",
+  "install_methods": [
+    {
+      "type": "default",
+      "script": "ct/contabot.sh",
+      "config_path": "/etc/contabot/contabot.env",
+      "resources": {
+        "cpu": 2,
+        "ram": 1024,
+        "hdd": 8,
+        "os": "debian",
+        "version": "13"
+      }
+    }
+  ],
+  "default_credentials": null,
+  "notes": [
+    {
+      "text": "The first visit to the web interface creates the administrator account. The database password is in /etc/contabot/contabot.env.",
+      "type": "info"
+    }
+  ]
+}
