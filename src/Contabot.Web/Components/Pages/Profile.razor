@@ -183,6 +183,14 @@ else
             @T.Html("Para crear movimientos añade <code>Idempotency-Key: &lt;valor único&gt;</code>: si la herramienta reintenta, no se duplica. Si tu rol cambia o tu usuario se elimina, tus tokens pierden esos permisos al instante. Documentación completa de la API: <a href=\"api/openapi.json\" target=\"_blank\" rel=\"noopener\" class=\"link\">/api/openapi.json</a>.")
         </p>
     </div>
+
+    <div class="box">
+        <h2>@T["Conectar un asistente de IA (MCP)"]</h2>
+        <p class="muted lead">@T["Contabot habla MCP: Claude, Cursor y otros asistentes pueden consultar tus cuentas, movimientos y resúmenes, y registrar gastos, con el mismo token. Cada herramienta exige su permiso, así que un token de solo lectura nunca podrá crear nada."]</p>
+        <pre class="code">claude mcp add --transport http contabot \
+     @(Navigation.BaseUri)mcp \
+     --header "Authorization: Bearer ctb_…"</pre>
+    </div>
 }
 
 @code {

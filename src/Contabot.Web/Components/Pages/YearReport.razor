@@ -1,0 +1,133 @@
+@page "/informe"
+@using Contabot.Application.Planning
+@implements IDisposable
+@inject ICategoryYearReports Reports
+@inject IBudgetQueries Budgets
+@inject IFinanceQueries Finance
+@inject TimeProvider Clock
+@inject AppEvents Events
+
+<PageTitle>@T["Informe anual · Contabot"]</PageTitle>
+
+<div class="ph">
+    <h1>@T["Informe anual"] <span class="sub inline">@_year</span></h1>
+</div>
+
+<PlanTabs />
+
+@if (_report is null)
+{
+    <Skeleton />
+}
+else
+{
+    var r = _report;
+    <div class="chips" role="group" aria-label="@T["Año"]">
+        <button type="button" class="chip" @onclick="() => Move(-1)" aria-label="@T["Año anterior"]">@T["‹ Anterior"]</button>
+        <button type="button" class="chip" @onclick="() => Move(1)" aria-label="@T["Año siguiente"]">@T["Siguiente ›"]</button>
+        @if (_currencies.Count > 1)
+        {
+            <span class="chips-lbl">@T["Ver en"]</span>
+            @foreach (var code in _currencies)
+            {
+                var c = code;
+                <button type="button" class="chip @(c == r.Currency ? "on" : null)" aria-pressed="@(c == r.Currency)" @onclick="() => SelectCurrency(c)">@Fmt.Symbol(c) · @c</button>
+            }
+        }
+        <a class="chip" href="@ExportUrl" download>@T["Descargar (CSV)"]</a>
+    </div>
+
+    <section class="strip" aria-label="@T["Resumen del año"]">
+        <div class="cell"><div class="lbl">@T["Ingresos"]</div><div class="val mono pos">@Fmt.Money(r.IncomeTotal, r.Currency)</div></div>
+        <div class="cell"><div class="lbl">@T["Gastos"]</div><div class="val mono">@Fmt.Money(r.ExpenseTotal, r.Currency)</div></div>
+        <div class="cell last"><div class="lbl">@T["Ahorro"]</div><div class="val mono @(r.IncomeTotal - r.ExpenseTotal < 0 ? "neg" : null)">@Fmt.Money(r.IncomeTotal - r.ExpenseTotal, r.Currency)</div></div>
+    </section>
+
+    @if (r.IsEmpty)
+    {
+        <div class="empty edge">@T["No hay ingresos ni gastos este año en esta moneda."]</div>
+    }
+    else
+    {
+        <div class="plan-wrap">
+            <table class="plan-grid">
+                <caption class="sr">@T["Ingresos y gastos por categoría y mes"]</caption>
+                <thead>
+                    <tr>
+                        <th scope="col"></th>
+                        @for (var m = 1; m <= 12; m++)
+                        {
+                            <th scope="col">@System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.GetAbbreviatedMonthName(m)</th>
+                        }
+                        <th scope="col">@T["Año"]</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @Block("Ingresos", r.Income, r.Currency)
+                    @Block("Gastos", r.Expenses, r.Currency)
+                </tbody>
+            </table>
+        </div>
+        <p class="note">@T["Las transferencias entre tus cuentas no cuentan. El CSV trae las mismas filas, listo para una hoja de cálculo o para tu contador."]</p>
+    }
+}
+
+@code {
+    private CategoryYearReport? _report;
+    private IReadOnlyList<string> _currencies = [];
+    private int _year;
+    private string? _currency;
+
+    private string ExportUrl => $"exportar/informe-anual.csv?year={_year}&currency={Uri.EscapeDataString(_report?.Currency ?? string.Empty)}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _year = Clock.GetLocalNow().Year;
+        Events.DataChanged += OnDataChanged;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        _currencies = await Budgets.CurrenciesAsync();
+        if (_currency is null || !_currencies.Contains(_currency))
+            _currency = (await Finance.GetDashboardAsync(new DateOnly(_year, 1, 1))).Currency;
+        _report = await Reports.GetAsync(_year, _currency);
+    }
+
+    private void OnDataChanged() => _ = InvokeAsync(async () => { await Load(); StateHasChanged(); });
+
+    private async Task Move(int years)
+    {
+        _year += years;
+        await Load();
+    }
+
+    private async Task SelectCurrency(string code)
+    {
+        _currency = code;
+        await Load();
+    }
+
+    private RenderFragment Block(string title, IReadOnlyList<CategoryYearRow> rows, string currency) => __builder =>
+    {
+        <tr class="grp"><th scope="rowgroup" colspan="14">@T[title]</th></tr>
+        @if (rows.Count == 0)
+        {
+            <tr><th scope="row" colspan="14" class="sub">@T["Sin movimientos"]</th></tr>
+        }
+        @foreach (var row in rows)
+        {
+            <tr>
+                <th scope="row">@(row.Uncategorized ? T[CategoryYearReportBuilder.NoCategory] : row.Name)</th>
+                @foreach (var amount in row.Months)
+                {
+                    <td class="mono">@(amount == 0 ? "·" : Fmt.Money(amount, currency))</td>
+                }
+                <td class="mono tot">@Fmt.Money(row.Total, currency)</td>
+            </tr>
+        }
+    };
+
+    public void Dispose() => Events.DataChanged -= OnDataChanged;
+}

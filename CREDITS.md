@@ -31,6 +31,9 @@ Las licencias se comprobaron en los metadatos oficiales de cada paquete (NuGet) 
 | MailKit | 5.1.1 | MIT | <https://github.com/jstedfast/MailKit> · Jeffrey Stedfast (envío por SMTP, con STARTTLS y SSL) |
 | PdfPig | 0.1.16 | Apache-2.0 | <https://github.com/UglyToad/PdfPig> · UglyToad y colaboradores (lee el texto de los estados de cuenta en PDF, también con contraseña, en el servidor) |
 | MimeKit.Core (transitiva) | 5.1.1 | MIT | <https://github.com/jstedfast/MimeKit> · Jeffrey Stedfast (composición del correo) |
+| Microsoft.AspNetCore.Authentication.OpenIdConnect | 11.0.1 | MIT | <https://github.com/dotnet/aspnetcore> · Microsoft (entrar con un proveedor OpenID Connect: Authentik, Keycloak, Authelia…) |
+| Microsoft.IdentityModel.* y System.IdentityModel.Tokens.Jwt (transitivas) | 8.19.x | MIT | <https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet> · Microsoft (validación de los tokens del proveedor) |
+| Microsoft.Bcl.Cryptography (transitiva, fijada) | 11.0.1 | MIT | <https://github.com/dotnet/runtime> · Microsoft (se fija una versión sin vulnerabilidades conocidas) |
 | Microsoft.AspNetCore.OpenApi | 11.0.1 | MIT | <https://github.com/dotnet/aspnetcore> · Microsoft (documento OpenAPI de la API) |
 | Microsoft.OpenApi (transitiva) | 3.11.x | MIT | <https://github.com/microsoft/OpenAPI.NET> · Microsoft |
 | Microsoft.EntityFrameworkCore.Design (solo desarrollo) | 11.0.1 | MIT | Microsoft |

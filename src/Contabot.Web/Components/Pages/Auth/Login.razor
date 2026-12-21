@@ -7,6 +7,7 @@
 @inject NavigationManager Navigation
 @inject ILogger<Login> Logger
 @inject Microsoft.AspNetCore.Http.IHttpContextAccessor Http
+@inject Contabot.Web.Services.OidcSettings Oidc
 
 <PageTitle>@T["Entrar"] · Contabot</PageTitle>
 
@@ -16,9 +17,9 @@
 <EditForm Model="Input!" FormName="login" OnValidSubmit="SignIn" method="post" class="auth-form">
     <DataAnnotationsValidator />
 
-    @if (_error is not null)
+    @if (_error is not null || OidcError is not null)
     {
-        <div class="auth-error" role="alert">@_error</div>
+        <div class="auth-error" role="alert">@(_error ?? OidcError)</div>
     }
 
     <label for="email">@T["Correo"]</label>
@@ -36,13 +37,35 @@
     <button type="submit" class="auth-button">@T["Entrar"] <Ico Name="arrow" Size="18" /></button>
 </EditForm>
 
+@if (Oidc.Enabled)
+{
+    <div class="auth-alt">
+        <div class="or">@T["o"]</div>
+        <a class="auth-button alt" href="@OidcUrl" data-enhance-nav="false">@T.F("Entrar con {0}", Oidc.DisplayName)</a>
+    </div>
+}
+
 <p class="auth-fine">@T["¿Sin acceso? Pídele a quien administra Contabot que te cree un usuario."]</p>
 
 @code {
     [SupplyParameterFromForm] private LoginInput? Input { get; set; }
     [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
 
+    [SupplyParameterFromQuery] private string? Error { get; set; }
+
     private string? _error;
+
+    private string OidcUrl => $"{Contabot.Web.Services.OidcLogin.StartPath}?returnUrl={Uri.EscapeDataString(ReturnUrl ?? "/")}";
+
+    private string? OidcError => Error switch
+    {
+        null => null,
+        "oidc-unknownuser" => T["Tu correo no tiene usuario en Contabot. Pídele a quien administra que te cree uno con ese correo."],
+        "oidc-emailnotverified" => T["El proveedor no ha verificado tu correo, así que no se puede usar para entrar."],
+        "oidc-lockedout" => T["Demasiados intentos. Espera unos minutos e inténtalo de nuevo."],
+        "oidc-noemail" => T["El proveedor no envió tu correo. Activa el permiso «email» para Contabot."],
+        _ => T["No se pudo completar el acceso con el proveedor. Inténtalo de nuevo."],
+    };
 
     protected override async Task OnInitializedAsync()
     {

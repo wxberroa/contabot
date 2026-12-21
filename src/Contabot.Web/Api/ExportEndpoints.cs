@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using Contabot.Application.Abstractions;
 using Contabot.Application.Respaldo;
+using Contabot.Application.Planning;
 using Contabot.Application.Queries;
 using Microsoft.AspNetCore.Mvc;
 using Contabot.Domain.Transactions;
@@ -41,6 +42,17 @@ public static class ExportEndpoints
 
             var name = $"contabot-movimientos-{clock.GetLocalNow():yyyyMMdd}.csv";
             return Results.File(Encoding.UTF8.GetBytes(sb.ToString()), "text/csv; charset=utf-8", name);
+        });
+
+        // Informe anual por categoría (CSV con los doce meses), para la declaración o el contador.
+        app.MapGet("/exportar/informe-anual.csv", async (int? year, string? currency, ICategoryYearReports reports, IFinanceQueries finance,
+            TimeProvider clock, CancellationToken ct) =>
+        {
+            var y = year is >= 1900 and <= 2200 ? year.Value : clock.GetLocalNow().Year;
+            var code = string.IsNullOrWhiteSpace(currency) ? (await finance.GetDashboardAsync(new DateOnly(y, 1, 1), null, ct)).Currency : currency.Trim();
+            var report = await reports.GetAsync(y, code, ct);
+            return Results.File(Encoding.UTF8.GetBytes(CategoryYearReportBuilder.ToCsv(report)), "text/csv; charset=utf-8",
+                $"contabot-informe-{y}-{code}.csv");
         });
 
         // Respaldo completo (todo, con usuarios y tokens), cifrado con una contraseña. POST con antiforgery para que
