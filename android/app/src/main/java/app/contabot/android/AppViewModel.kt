@@ -11,6 +11,8 @@ import app.contabot.android.data.Api
 import app.contabot.android.data.AppUpdate
 import app.contabot.android.data.Call
 import app.contabot.android.lock.AppLock
+import app.contabot.android.data.OfflineRules
+import app.contabot.android.data.OfflineTx
 import app.contabot.android.data.Budgets
 import app.contabot.android.data.Category
 import app.contabot.android.data.ChatModels
@@ -198,10 +200,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // -- escritura ---------------------------------------------------------------------------------------------------
 
+    private val offlineQueue = OfflineTxQueue.get(app)
+
+    /** Movimientos creados sin conexión que aún no llegaron a Contabot. */
+    var offlineTxs by mutableStateOf(offlineQueue.all()); private set
+
+    init { offlineQueue.onChange = { offlineTxs = offlineQueue.all() } }
+
+    /** Reintenta ya el envío de lo guardado sin conexión (y rehabilita lo rechazado para que se vuelva a probar). */
+    fun retryOffline() { offlineQueue.retryRejected(); SyncWorker.enqueue(getApplication()) }
+
+    fun discardOffline(id: String) = offlineQueue.remove(id)
+
     fun save(draft: TxDraft, onDone: (Boolean) -> Unit) {
         val api = api() ?: return onDone(false)
         viewModelScope.launch {
-            val r = io { api.save(draft) }
+            // La clave se fija antes de enviar: si luego hay que guardar sin conexión, es la misma y el servidor no duplica.
+            val key = java.util.UUID.randomUUID().toString()
+            val r = io { api.save(draft, key) }
+            if (OfflineRules.shouldQueue(draft, r)) {
+                offlineQueue.add(OfflineTx(key, System.currentTimeMillis(), draft, (r as Call.Failed).message))
+                SyncWorker.enqueue(getApplication())
+                offline = true
+                message = "Sin conexión: el movimiento queda en el teléfono y se enviará solo"
+                return@launch onDone(true)
+            }
             val ok = handle(r)
             if (ok && r is Call.Ok) { message = if (draft.id == null) "Movimiento guardado" else "Movimiento actualizado"; reloadAfterChange(api) }
             else if (r is Call.Failed) message = r.message
@@ -268,7 +291,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 check is ServerCheck.Failed -> connectError = check.message
                 accountsCall!!.isFailure -> connectError = accountsCall.exceptionOrNull()?.message ?: "No se pudo validar el token."
                 else -> {
-                    if (store.server != null && store.server != server) PaymentQueue.get(getApplication()).clear()
+                    if (store.server != null && store.server != server) { PaymentQueue.get(getApplication()).clear(); offlineQueue.clear() }
                     store.connect(server, tokenText)
                     // Si solo hay una cuenta tuya, se propone como predeterminada para los pagos del móvil.
                     accountsCall.getOrNull()?.singleOrNull { it.kind != "Expense" && it.kind != "Revenue" }
@@ -284,6 +307,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun disconnect() {
         PaymentQueue.get(getApplication()).clearPendingAndReview()
+        offlineQueue.clear()
         AlertLog(getApplication()).clear()
         AlertsWorker.sync(getApplication(), false)
         store.disconnect()
