@@ -44,6 +44,7 @@ Las licencias se comprobaron en los metadatos oficiales de cada paquete (NuGet) 
 |---|---|---|---|
 | Kotlin (compilador y biblioteca estándar) | 2.5.0 | Apache-2.0 | <https://kotlinlang.org/> · JetBrains |
 | AndroidX Core KTX | 1.20.0 | Apache-2.0 | <https://developer.android.com/jetpack/androidx> · Google |
+| AndroidX Biometric (`biometric`) | 1.1.0 | Apache-2.0 | <https://developer.android.com/jetpack/androidx/releases/biometric> · Google (huella o cara para desbloquear la app) |
 | AndroidX WorkManager (`work-runtime-ktx`) | 2.12.0 | Apache-2.0 | <https://developer.android.com/jetpack/androidx/releases/work> · Google (cola de envío con reintentos) |
 | Jetpack Compose (BOM `2026.12.00`: `ui`, `foundation`, `material3`) | 1.13.x / 1.5.x | Apache-2.0 | <https://developer.android.com/jetpack/compose> · Google (interfaz nativa; `material3` solo para hoja inferior, selector de fecha y tirar-para-actualizar) |
 | AndroidX Activity Compose | 1.10.1 | Apache-2.0 | <https://developer.android.com/jetpack/androidx/releases/activity> · Google |

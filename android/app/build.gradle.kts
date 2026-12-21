@@ -58,6 +58,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.3")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.3")
     implementation("androidx.core:core-ktx:1.20.0")
+    implementation("androidx.biometric:biometric:1.1.0")           // huella o cara para desbloquear
     implementation("androidx.work:work-runtime-ktx:2.12.0")        // cola con reintentos y red
     implementation("com.journeyapps:zxing-android-embedded:4.3.0") // escáner de QR (ZXing, Apache-2.0)
     // Avisos en tiempo real desde tu servidor: cliente SignalR de Java (MIT; trae OkHttp, RxJava, Gson y SLF4J).

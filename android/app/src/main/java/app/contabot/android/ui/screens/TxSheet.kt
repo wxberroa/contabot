@@ -105,9 +105,9 @@ fun TxSheet(vm: AppViewModel, editing: Tx?, onDismiss: () -> Unit) {
                     singleLine = true,
                     textStyle = Type.mono(Type.amount).copy(color = when (type) { TxType.Expense -> c.neg; TxType.Income -> c.acc; TxType.Transfer -> c.t1 }, textAlign = TextAlign.Center),
                     cursorBrush = SolidColor(c.acc), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    decorationBox = { inner -> Box(contentAlignment = Alignment.Center) { if (amountText.isEmpty()) Money("0,00", Type.amount, c.t3); inner() } },
+                    decorationBox = { inner -> Box(contentAlignment = Alignment.Center) { if (amountText.isEmpty()) Money("0,00", Type.amount, c.t3, reveal = true); inner() } },
                 )
-                if (currency.isNotEmpty()) Money(" " + Fmt.symbol(currency), Type.title, c.t3, Modifier.padding(bottom = 10.dp))
+                if (currency.isNotEmpty()) Money(" " + Fmt.symbol(currency), Type.title, c.t3, Modifier.padding(bottom = 10.dp), reveal = true)
             }
 
             PickerRow(if (type == TxType.Income) "Ingresa en" else "Desde", account?.let { "${it.name} · ${it.currency}" } ?: "Elige una cuenta") { picking = "account" }

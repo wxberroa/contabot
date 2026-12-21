@@ -10,6 +10,11 @@ import app.contabot.android.data.Account
 import app.contabot.android.data.Api
 import app.contabot.android.data.AppUpdate
 import app.contabot.android.data.Call
+import app.contabot.android.lock.AppLock
+import app.contabot.android.widget.SummaryWidget
+import app.contabot.android.widget.WidgetSnapshot
+import app.contabot.android.data.OfflineRules
+import app.contabot.android.data.OfflineTx
 import app.contabot.android.data.Budgets
 import app.contabot.android.data.Category
 import app.contabot.android.data.ChatModels
@@ -104,7 +109,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun loadAccounts(api: Api) { accounts = accounts.copy(loading = true); accounts = result(accounts, io { api.accounts() }) }
     private suspend fun loadCategories(api: Api) { categories = categories.copy(loading = true); categories = result(categories, io { api.categories() }) }
-    private suspend fun loadSummary(api: Api) { summary = summary.copy(loading = true); summary = result(summary, io { api.summary(currency = currency) }) }
+    private suspend fun loadSummary(api: Api) {
+        summary = summary.copy(loading = true); summary = result(summary, io { api.summary(currency = currency) })
+        // El widget enseña lo último que vio la app, sin esperar a su propio turno.
+        summary.data?.let { s -> store.widgetSnapshot = WidgetSnapshot.of(s, System.currentTimeMillis()).encode(); SummaryWidget.refresh(getApplication()) }
+    }
     /** Presupuestos y próximos pagos: viven del permiso «Leer el resumen», igual que el resumen. */
     private suspend fun loadPlanning(api: Api) {
         budgets = budgets.copy(loading = true); upcoming = upcoming.copy(loading = true)
@@ -197,10 +206,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // -- escritura ---------------------------------------------------------------------------------------------------
 
+    private val offlineQueue = OfflineTxQueue.get(app)
+
+    /** Movimientos creados sin conexión que aún no llegaron a Contabot. */
+    var offlineTxs by mutableStateOf(offlineQueue.all()); private set
+
+    init { offlineQueue.onChange = { offlineTxs = offlineQueue.all() } }
+
+    /** Reintenta ya el envío de lo guardado sin conexión (y rehabilita lo rechazado para que se vuelva a probar). */
+    fun retryOffline() { offlineQueue.retryRejected(); SyncWorker.enqueue(getApplication()) }
+
+    fun discardOffline(id: String) = offlineQueue.remove(id)
+
     fun save(draft: TxDraft, onDone: (Boolean) -> Unit) {
         val api = api() ?: return onDone(false)
         viewModelScope.launch {
-            val r = io { api.save(draft) }
+            // La clave se fija antes de enviar: si luego hay que guardar sin conexión, es la misma y el servidor no duplica.
+            val key = java.util.UUID.randomUUID().toString()
+            val r = io { api.save(draft, key) }
+            if (OfflineRules.shouldQueue(draft, r)) {
+                offlineQueue.add(OfflineTx(key, System.currentTimeMillis(), draft, (r as Call.Failed).message))
+                SyncWorker.enqueue(getApplication())
+                offline = true
+                message = "Sin conexión: el movimiento queda en el teléfono y se enviará solo"
+                return@launch onDone(true)
+            }
             val ok = handle(r)
             if (ok && r is Call.Ok) { message = if (draft.id == null) "Movimiento guardado" else "Movimiento actualizado"; reloadAfterChange(api) }
             else if (r is Call.Failed) message = r.message
@@ -267,7 +297,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 check is ServerCheck.Failed -> connectError = check.message
                 accountsCall!!.isFailure -> connectError = accountsCall.exceptionOrNull()?.message ?: "No se pudo validar el token."
                 else -> {
-                    if (store.server != null && store.server != server) PaymentQueue.get(getApplication()).clear()
+                    if (store.server != null && store.server != server) { PaymentQueue.get(getApplication()).clear(); offlineQueue.clear() }
                     store.connect(server, tokenText)
                     // Si solo hay una cuenta tuya, se propone como predeterminada para los pagos del móvil.
                     accountsCall.getOrNull()?.singleOrNull { it.kind != "Expense" && it.kind != "Revenue" }
@@ -283,6 +313,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun disconnect() {
         PaymentQueue.get(getApplication()).clearPendingAndReview()
+        offlineQueue.clear()
         AlertLog(getApplication()).clear()
         AlertsWorker.sync(getApplication(), false)
         store.disconnect()
@@ -292,6 +323,58 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun resetData() {
         chatTurns.clear(); attachment = null; attachError = null; reconUnchecked.clear(); proposalStatus.clear(); proposalError.clear(); chatBusy = false; chatModels = null; chatModel = null; update = null; accounts = Res(); categories = Res(); summary = Res(); budgets = Res(); upcoming = Res(); transactions = Res(); txMore = false; txSearch = ""; stats = Res(); accountTx = Res(); accountMore = false; currency = null; offline = false
     }
+
+    // -- bloqueo con PIN y saldos ocultos -----------------------------------------------------------------------------
+
+    var pinEnabled by mutableStateOf(store.pinEnabled); private set
+    /** La app arranca bloqueada si hay PIN; se vuelve a bloquear al volver tras [AppLock.GRACE_MS] fuera. */
+    var locked by mutableStateOf(store.pinEnabled); private set
+    var biometric by mutableStateOf(store.biometricEnabled); private set
+    var hideBalances by mutableStateOf(store.hideBalances); private set
+    private var leftAt: Long? = null
+
+    fun appLeft(now: Long) { leftAt = now }
+
+    fun appReturned(now: Long) {
+        val left = leftAt ?: return
+        leftAt = null
+        if (AppLock.shouldLock(pinEnabled, left, now)) locked = true
+    }
+
+    /** Segundos que faltan para poder volver a probar el PIN (0 = ya se puede). */
+    fun pinWaitSeconds(now: Long): Int = ((store.pinLockedUntil - now + 999) / 1000).toInt().coerceAtLeast(0)
+
+    /** true si el PIN es correcto y abre; falso suma un fallo (y desde el quinto impone una espera). */
+    fun unlockWithPin(pin: String, now: Long): Boolean {
+        if (pinWaitSeconds(now) > 0) return false
+        if (AppLock.verify(pin, store.pinData)) { store.pinFailures = 0; store.pinLockedUntil = 0; locked = false; return true }
+        store.pinFailures += 1
+        store.pinLockedUntil = now + AppLock.lockoutMs(store.pinFailures)
+        return false
+    }
+
+    fun unlockWithBiometric() { store.pinFailures = 0; store.pinLockedUntil = 0; locked = false }
+
+    fun setPin(pin: String): Boolean {
+        if (!AppLock.isValidPin(pin)) return false
+        store.pinData = AppLock.create(pin); store.pinFailures = 0; store.pinLockedUntil = 0
+        pinEnabled = true
+        SummaryWidget.refresh(getApplication())
+        return true
+    }
+
+    /** Quitar el PIN exige conocerlo: quien tenga el teléfono desbloqueado no puede desactivarlo sin él. */
+    fun removePin(pin: String): Boolean {
+        if (!AppLock.verify(pin, store.pinData)) return false
+        store.pinData = null; store.biometricEnabled = false
+        pinEnabled = false; biometric = false; locked = false
+        SummaryWidget.refresh(getApplication())
+        return true
+    }
+
+    fun enableBiometric(on: Boolean) { store.biometricEnabled = on; biometric = on }
+
+    fun enableHideBalances(on: Boolean) { store.hideBalances = on; hideBalances = on; SummaryWidget.refresh(getApplication()) }
 
     fun setTheme(mode: String) { store.themeMode = mode; themeMode = mode }
 

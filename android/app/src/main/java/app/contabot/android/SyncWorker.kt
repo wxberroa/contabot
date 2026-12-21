@@ -1,6 +1,7 @@
 package app.contabot.android
 
 import android.content.Context
+import app.contabot.android.data.OfflineRules
 import androidx.work.BackoffPolicy
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -44,6 +45,17 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
                     return Result.failure()
                 }
                 is IngestResult.Retry -> { queue.update(payment.id) { it.copy(message = result.message) }; retry = true }
+            }
+        }
+        // Movimientos creados a mano sin conexión: se envían con su propia clave de idempotencia.
+        val offline = OfflineTxQueue.get(applicationContext)
+        val tx = app.contabot.android.data.Api(server, token)
+        for (item in offline.pending()) {
+            when (val outcome = OfflineRules.outcome(tx.save(item.draft, item.id))) {
+                is OfflineRules.Outcome.Sent -> offline.remove(item.id)
+                is OfflineRules.Outcome.Rejected -> offline.update(item.id) { it.copy(rejected = true, message = outcome.message) }
+                is OfflineRules.Outcome.Retry -> { offline.update(item.id) { it.copy(message = outcome.message) }; retry = true }
+                is OfflineRules.Outcome.Stop -> { offline.update(item.id) { it.copy(message = outcome.message) }; return Result.failure() }
             }
         }
         return if (retry) Result.retry() else Result.success()

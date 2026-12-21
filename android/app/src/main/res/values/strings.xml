@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_description">Patrimonio y gasto del mes, con un botón para añadir un movimiento</string>
+    <string name="widget_add">Añadir movimiento</string>
+</resources>

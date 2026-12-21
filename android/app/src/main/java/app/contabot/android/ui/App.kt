@@ -89,8 +89,16 @@ fun ContabotApp(vm: AppViewModel, linkServer: String = "", linkToken: String = "
             val window = (view.context as android.app.Activity).window
             WindowCompat.getInsetsController(window, view).apply { isAppearanceLightStatusBars = !c.dark; isAppearanceLightNavigationBars = !c.dark }
         }
-        Box(Modifier.fillMaxSize().background(c.bg)) {
-            if (!vm.connected) ConnectScreen(vm, linkServer, linkToken) else Shell(vm)
+        // Con PIN, la pantalla no se ve en «recientes» ni se puede capturar.
+        SideEffect {
+            val window = (view.context as android.app.Activity).window
+            if (vm.pinEnabled) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        androidx.compose.runtime.CompositionLocalProvider(LocalHideBalances provides vm.hideBalances) {
+            Box(Modifier.fillMaxSize().background(c.bg)) {
+                if (!vm.connected) ConnectScreen(vm, linkServer, linkToken) else Shell(vm)
+                if (vm.connected && vm.locked) LockScreen(vm)
+            }
         }
     }
 }
@@ -111,6 +119,7 @@ private fun Shell(vm: AppViewModel) {
         when (route) {
             null -> {}
             Route.Home -> { tab = Tab.Home; overlay = null; vm.routeHandled() }
+            Route.New -> { if (vm.canWrite) editor = Editor.New; vm.routeHandled() }
             is Route.Account -> { overlay = Overlay.Account(route.id); vm.routeHandled() }
             is Route.Transaction -> txs?.firstOrNull { it.id == route.id }?.let { tab = Tab.Transactions; overlay = null; editor = Editor.Edit(it); vm.routeHandled() }
         }

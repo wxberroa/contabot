@@ -7,6 +7,7 @@ class RouteTest {
     @Test fun `rutas conocidas`() {
         assertEquals(Route.Account("abc"), Route.parse("account/abc"))
         assertEquals(Route.Transaction("t1"), Route.parse("tx/t1"))
+        assertEquals(Route.New, Route.parse("new"))
         assertEquals(Route.Home, Route.parse("budgets"))
         assertEquals(Route.Home, Route.parse("upcoming"))
     }
