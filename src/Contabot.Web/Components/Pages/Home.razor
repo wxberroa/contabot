@@ -1,4 +1,5 @@
 @page "/"
+@using Contabot.Application.Planning
 @implements IDisposable
 @inject IFinanceQueries Queries
 @inject IUpcomingQueries Upcoming
@@ -7,6 +8,8 @@
 @inject AppEvents Events
 @inject IDialogService DialogService
 @inject UserSession Session
+@inject Contabot.Application.Planning.IHomeLayouts Layouts
+@inject ICurrentActor Actors
 
 <PageTitle>@T["Resumen · Contabot"]</PageTitle>
 
@@ -71,6 +74,8 @@ else
 
     var mine = _accounts.Where(a => a.Currency == s.Currency && a.IsActive).ToList();
     var cards = mine.Where(a => a.Kind == AccountKind.CreditCard).ToList();
+
+    RenderFragment blkCards = @<text>
     @if (cards.Count > 0)
     {
         <section class="wallet-sec" aria-labelledby="h-cards">
@@ -80,7 +85,8 @@ else
             </div>
         </section>
     }
-
+    </text>;
+    RenderFragment blkAccounts = @<text>
     <div class="cols">
         <section class="pane" aria-labelledby="h-acc">
             <div class="pane-h"><span class="lbl" id="h-acc">@T["Cuentas"]</span><a href="cuentas">@T["Ver todas"]</a></div>
@@ -119,7 +125,8 @@ else
             }
         </section>
     </div>
-
+    </text>;
+    RenderFragment blkUpcoming = @<text>
     @if (_upcoming.Count > 0 || _fixedLeft is not null)
     {
         <section class="pane" aria-labelledby="h-up">
@@ -148,7 +155,8 @@ else
             }
         </section>
     }
-
+    </text>;
+    RenderFragment blkForecast = @<text>
     @if (_flow is { Events.Count: > 0 } fl)
     {
         var low = fl.Lowest;
@@ -164,7 +172,8 @@ else
             </div>
         </section>
     }
-
+    </text>;
+    RenderFragment blkRecent = @<text>
     <section class="pane" aria-labelledby="h-tx">
         <div class="pane-h"><span class="lbl" id="h-tx">@T["Últimos movimientos"]</span><a href="movimientos">@T["Ver todos"]</a></div>
     </section>
@@ -176,6 +185,54 @@ else
     {
         <div class="tbl ro"><TransactionRows Items="_recent" ShowDays="true" /></div>
     }
+    </text>;
+
+    var blocks = new Dictionary<string, RenderFragment>
+    {
+        [HomeLayout.Cards] = blkCards, [HomeLayout.Accounts] = blkAccounts, [HomeLayout.Upcoming] = blkUpcoming,
+        [HomeLayout.Forecast] = blkForecast, [HomeLayout.Recent] = blkRecent,
+    };
+
+    <div class="ph sub-h">
+        <span></span>
+        <div class="tools">
+            @if (_editing)
+            {
+                <button class="btn text" type="button" @onclick="ResetLayout">@T["Restablecer"]</button>
+                <button class="btn" type="button" @onclick="() => _editing = false">@T["Listo"]</button>
+            }
+            else
+            {
+                <button class="btn text" type="button" @onclick="() => _editing = true">@T["Personalizar"]</button>
+            }
+        </div>
+    </div>
+
+    @foreach (var id in _layout.Order)
+    {
+        var hidden = _layout.IsHidden(id);
+        if (hidden && !_editing) { continue; }
+        var key = id;
+        @if (_editing)
+        {
+            <div class="blk edit @(hidden ? "off" : null) @(_over == key ? "over" : null)" draggable="true"
+                 @ondragstart="() => _drag = key" @ondragend="() => { _drag = null; _over = null; }"
+                 @ondragover="() => _over = key" @ondragover:preventDefault @ondrop="() => Drop(key)">
+                <div class="blk-bar">
+                    <span class="grip" aria-hidden="true"><Ico Name="grip" Size="16" /></span>
+                    <b>@T[HomeLayout.LabelOf(key)]</b>
+                    <button type="button" class="btn-sm text" @onclick="() => Shift(key, -1)" disabled="@(_layout.IndexOf(key) == 0)" aria-label="@T["Subir"]">↑</button>
+                    <button type="button" class="btn-sm text" @onclick="() => Shift(key, 1)" disabled="@(_layout.IndexOf(key) == _layout.Order.Count - 1)" aria-label="@T["Bajar"]">↓</button>
+                    <button type="button" class="btn-sm text" @onclick="() => Toggle(key)">@(hidden ? T["Mostrar"] : T["Ocultar"])</button>
+                </div>
+                @blocks[key]
+            </div>
+        }
+        else
+        {
+            @blocks[key]
+        }
+    }
 }
 
 @code {
@@ -186,6 +243,24 @@ else
     private IReadOnlyList<UpcomingPayment> _upcoming = [];
     private FixedLeft? _fixedLeft;
     private CashFlowOverview? _flow;
+    private HomeLayout _layout = HomeLayout.Default;
+    private bool _editing;
+    private string? _drag, _over, _userId;
+
+    private async Task SaveLayout()
+    {
+        if (_userId is not null) await Layouts.SaveAsync(_userId, _layout);
+    }
+
+    private async Task Shift(string id, int delta) { _layout = _layout.Move(id, delta); await SaveLayout(); }
+    private async Task Toggle(string id) { _layout = _layout.Toggle(id); await SaveLayout(); }
+    private async Task ResetLayout() { _layout = HomeLayout.Default; await SaveLayout(); }
+
+    private async Task Drop(string target)
+    {
+        if (_drag is { } dragged && dragged != target) { _layout = _layout.MoveTo(dragged, _layout.IndexOf(target)); await SaveLayout(); }
+        _drag = null; _over = null;
+    }
 
     private string DueLabel(UpcomingPayment p)
     {
@@ -213,6 +288,8 @@ else
     protected override async Task OnInitializedAsync()
     {
         Events.DataChanged += OnDataChanged;
+        _userId = (await Actors.GetAsync()).UserId;
+        if (_userId is not null) _layout = await Layouts.GetAsync(_userId);
         await Load();
     }
 

@@ -1,0 +1,132 @@
+@page "/calendario"
+@using Contabot.Application.Planning
+@implements IDisposable
+@inject ISpendingCalendars Calendars
+@inject IBudgetQueries Budgets
+@inject IFinanceQueries Finance
+@inject TimeProvider Clock
+@inject AppEvents Events
+
+<PageTitle>@T["Calendario de gastos · Contabot"]</PageTitle>
+
+<div class="ph">
+    <h1>@T["Calendario de gastos"] <span class="sub inline">@MonthLabel</span></h1>
+    <div class="tools"><a class="btn text" href="estadisticas">@T["Estadísticas"]</a></div>
+</div>
+
+@if (_month is null)
+{
+    <Skeleton />
+}
+else
+{
+    var m = _month;
+    var first = new DateOnly(m.Year, m.Month, 1);
+    var culture = System.Globalization.CultureInfo.CurrentCulture;
+    var offset = ((int)first.DayOfWeek - (int)culture.DateTimeFormat.FirstDayOfWeek + 7) % 7;
+    <div class="chips" role="group" aria-label="@T["Mes"]">
+        <button type="button" class="chip" @onclick="() => Move(-1)" aria-label="@T["Mes anterior"]">@T["‹ Anterior"]</button>
+        <button type="button" class="chip" @onclick="() => Move(1)" aria-label="@T["Mes siguiente"]">@T["Siguiente ›"]</button>
+        @if (_currencies.Count > 1)
+        {
+            <span class="chips-lbl">@T["Ver en"]</span>
+            @foreach (var code in _currencies)
+            {
+                var c = code;
+                <button type="button" class="chip @(c == m.Currency ? "on" : null)" aria-pressed="@(c == m.Currency)" @onclick="() => SelectCurrency(c)">@Fmt.Symbol(c) · @c</button>
+            }
+        }
+    </div>
+
+    <section class="strip" aria-label="@T["Resumen del mes"]">
+        <div class="cell"><div class="lbl">@T["Gastado"]</div><div class="val mono">@Fmt.Money(m.Total, m.Currency)</div>
+            <span class="sub">@T.F("{0} días con gastos", m.ActiveDays)</span></div>
+        <div class="cell"><div class="lbl">@T["Promedio por día"]</div><div class="val mono">@Fmt.Money(m.DailyAverage, m.Currency)</div></div>
+        <div class="cell last"><div class="lbl">@T["Día más caro"]</div>
+            @if (m.Peak is { } peak)
+            {
+                <div class="val mono">@Fmt.Money(peak.Spent, m.Currency)</div>
+                <span class="sub">@peak.Date.ToString("dddd d", culture)</span>
+            }
+            else
+            {
+                <div class="val mono">—</div>
+            }
+        </div>
+    </section>
+
+    @if (m.Total == 0)
+    {
+        <div class="empty edge">@T["No hay gastos este mes en esta moneda."]</div>
+    }
+    else
+    {
+        <div class="heat" role="grid" aria-label="@T["Gasto por día"]">
+            @for (var i = 0; i < 7; i++)
+            {
+                var day = (DayOfWeek)(((int)culture.DateTimeFormat.FirstDayOfWeek + i) % 7);
+                <span class="heat-h" role="columnheader">@culture.DateTimeFormat.GetAbbreviatedDayName(day)</span>
+            }
+            @for (var i = 0; i < offset; i++)
+            {
+                <span class="heat-c blank" aria-hidden="true"></span>
+            }
+            @foreach (var d in m.Days)
+            {
+                <span class="heat-c" data-level="@d.Level" role="gridcell"
+                      title="@(d.Spent > 0 ? T.F("{0}: {1} ({2} gastos)", d.Date.ToString("d MMM", culture), Fmt.Money(d.Spent, m.Currency), d.Count) : d.Date.ToString("d MMM", culture))">
+                    <b>@d.Date.Day</b>
+                    @if (d.Spent > 0) { <span class="mono">@Fmt.Num(d.Spent, m.Currency)</span> }
+                </span>
+            }
+        </div>
+        <div class="heat-key" aria-hidden="true">
+            <span class="sub">@T["Menos"]</span>
+            @for (var l = 0; l <= SpendingCalendarBuilder.Levels; l++) { <i class="heat-c" data-level="@l"></i> }
+            <span class="sub">@T["Más"]</span>
+        </div>
+    }
+}
+
+@code {
+    private SpendingMonth? _month;
+    private IReadOnlyList<string> _currencies = [];
+    private int _year, _monthNumber;
+    private string? _currency;
+
+    private string MonthLabel => System.Globalization.CultureInfo.CurrentCulture.TextInfo.ToTitleCase(
+        new DateTime(_year, _monthNumber, 1, 0, 0, 0, DateTimeKind.Unspecified).ToString("MMMM yyyy", System.Globalization.CultureInfo.CurrentCulture));
+
+    protected override async Task OnInitializedAsync()
+    {
+        var today = Clock.GetLocalNow();
+        (_year, _monthNumber) = (today.Year, today.Month);
+        Events.DataChanged += OnDataChanged;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        _currencies = await Budgets.CurrenciesAsync();
+        if (_currency is null || !_currencies.Contains(_currency))
+            _currency = (await Finance.GetDashboardAsync(new DateOnly(_year, _monthNumber, 1))).Currency;
+        _month = await Calendars.GetAsync(_year, _monthNumber, _currency);
+    }
+
+    private void OnDataChanged() => _ = InvokeAsync(async () => { await Load(); StateHasChanged(); });
+
+    private async Task Move(int months)
+    {
+        var next = new DateOnly(_year, _monthNumber, 1).AddMonths(months);
+        (_year, _monthNumber) = (next.Year, next.Month);
+        await Load();
+    }
+
+    private async Task SelectCurrency(string code)
+    {
+        _currency = code;
+        await Load();
+    }
+
+    public void Dispose() => Events.DataChanged -= OnDataChanged;
+}

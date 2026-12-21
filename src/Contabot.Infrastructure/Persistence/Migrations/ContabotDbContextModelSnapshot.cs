@@ -17,7 +17,7 @@ partial class ContabotDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221130353_TransactionTrash";
+    public override string LastMigrationId => "20261221180628_AccountHolder";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -42,6 +42,11 @@ partial class ContabotDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasMaxLength(3)
                     .HasColumnType("character varying(3)");
+
+                b.Property<string>("HolderId")
+                    .HasMaxLength(450)
+                    .HasColumnType("character varying(450)")
+                    .HasColumnName("holder_id");
 
                 b.Property<Guid?>("InstitutionId")
                     .HasColumnType("uuid");
