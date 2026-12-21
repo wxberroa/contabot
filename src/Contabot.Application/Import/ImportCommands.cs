@@ -10,7 +10,8 @@ using Contabot.Domain.Transactions;
 namespace Contabot.Application.Import;
 
 /// <summary>Lee el CSV y resume lo que contiene, sin tocar nada. <paramref name="AccountId"/> solo en formato genérico.</summary>
-public sealed record PreviewImportCommand(string Csv, ImportFormat Format, AccountId? AccountId = null);
+public sealed record PreviewImportCommand(
+    string Csv, ImportFormat Format, AccountId? AccountId = null, ImportPreset Preset = ImportPreset.Auto, ImportMapping? Mapping = null);
 
 public sealed record ImportPreview(
     int Rows, int Expenses, int Incomes, int Transfers, int Skipped,
@@ -23,7 +24,8 @@ public sealed record ImportPreview(
 /// categorías; omite las filas ya existentes (misma fecha, importe, cuentas y descripción), de modo que repetir la
 /// importación no duplica nada.
 /// </summary>
-public sealed record ImportTransactionsCommand(string Csv, ImportFormat Format, AccountId? AccountId = null);
+public sealed record ImportTransactionsCommand(
+    string Csv, ImportFormat Format, AccountId? AccountId = null, ImportPreset Preset = ImportPreset.Auto, ImportMapping? Mapping = null);
 
 public sealed record ImportResult(
     int Imported, int Duplicates, int Skipped,
@@ -37,7 +39,7 @@ internal sealed class PreviewImportHandler(IAccountRepository accounts)
         var name = await ImportSupport.GenericAccountNameAsync(accounts, c.Format, c.AccountId, ct);
         if (name.IsFailure) return name.Error!;
 
-        var parsed = ImportParser.Parse(c.Csv, c.Format, name.Value);
+        var parsed = ImportParser.Parse(c.Csv, c.Format, name.Value, c.Preset, c.Mapping);
         var movements = parsed.Rows.Where(r => r.Kind != ImportKind.Opening).ToList();
 
         var names = parsed.Rows.SelectMany(r => new[] { r.Own }.Concat(r.Kind == ImportKind.Transfer ? [r.Other!] : []))
@@ -67,7 +69,7 @@ internal sealed class ImportTransactionsHandler(
             var generic = await ImportSupport.GenericAccountNameAsync(accounts, c.Format, c.AccountId, ct);
             if (generic.IsFailure) return generic.Error!;
 
-            var parsed = ImportParser.Parse(c.Csv, c.Format, generic.Value);
+            var parsed = ImportParser.Parse(c.Csv, c.Format, generic.Value, c.Preset, c.Mapping);
             var movements = parsed.Rows.Where(r => r.Kind != ImportKind.Opening).ToList();
             if (movements.Count == 0)
                 return Error.Validation(parsed.Errors.Count > 0

@@ -53,7 +53,7 @@
         else
         {
         <div class="note gap">
-            @T.Html("Columnas reconocidas: <b>fecha</b> e <b>importe</b> (obligatorias; negativo = gasto, positivo = ingreso), y opcionalmente <b>descripción</b>, <b>comercio</b> y <b>categoría</b>. Admite coma, punto y coma o tabulador.")
+            @T.Html("Columnas reconocidas: <b>fecha</b> e <b>importe</b> (obligatorias; negativo = gasto, positivo = ingreso), y opcionalmente <b>descripción</b>, <b>comercio</b> y <b>categoría</b>. Admite coma, punto y coma o tabulador. Si el archivo viene de YNAB, Mint o Actual Budget, o tiene otras columnas, elige su origen o las columnas a mano al subirlo.")
         </div>
         }
         <div class="field">
@@ -66,6 +66,37 @@
                 }
             </select>
         </div>
+    }
+
+    @if (_format == ImportFormat.Generic && _headers.Count > 0)
+    {
+        <div class="field">
+            <label for="i-preset">@T["Origen del archivo"]</label>
+            <select id="i-preset" class="in" value="@_preset" @onchange="OnPresetChanged">
+                <option value="@ImportPreset.Auto">@(_detected is { } d ? T.F("Reconocer automáticamente (parece {0})", PresetName(d)) : T["Reconocer automáticamente"])</option>
+                <option value="@ImportPreset.Ynab">@PresetName(ImportPreset.Ynab)</option>
+                <option value="@ImportPreset.Mint">@PresetName(ImportPreset.Mint)</option>
+                <option value="@ImportPreset.Actual">@PresetName(ImportPreset.Actual)</option>
+                <option value="@ImportPreset.Custom">@T["Elegir las columnas a mano"]</option>
+            </select>
+        </div>
+        @if (_preset == ImportPreset.Custom)
+        {
+            <div class="map-grid">
+                @Pick("m-date", T["Columna de la fecha"], _custom.Date, v => _custom = _custom with { Date = v }, true)
+                @Pick("m-amount", T["Columna del importe"], _custom.Amount, v => _custom = _custom with { Amount = v }, false)
+                @Pick("m-out", T["Columna de salidas (si van separadas)"], _custom.Outflow, v => _custom = _custom with { Outflow = v }, false)
+                @Pick("m-in", T["Columna de entradas (si van separadas)"], _custom.Inflow, v => _custom = _custom with { Inflow = v }, false)
+                @Pick("m-type", T["Columna cargo/abono (si el importe es siempre positivo)"], _custom.TypeColumn, v => _custom = _custom with { TypeColumn = v }, false)
+                @Pick("m-desc", T["Columna de la descripción"], _custom.Description, v => _custom = _custom with { Description = v }, false)
+                @Pick("m-payee", T["Columna del comercio"], _custom.Payee, v => _custom = _custom with { Payee = v }, false)
+                @Pick("m-cat", T["Columna de la categoría"], _custom.Category, v => _custom = _custom with { Category = v }, false)
+            </div>
+            <label class="check">
+                <input type="checkbox" checked="@_custom.MonthFirst" @onchange="e => { _custom = _custom with { MonthFirst = (bool)e.Value! }; Reset(); }" />
+                @T["Las fechas vienen como mes/día/año"]
+            </label>
+        }
     }
 
     <div class="field top">
@@ -148,6 +179,10 @@
     private ImportResult? _result;
     private bool _busy;
     private int _generation;
+    private IReadOnlyList<string> _headers = [];
+    private ImportPreset _preset = ImportPreset.Auto;
+    private ImportPreset? _detected;
+    private ImportMapping _custom = new(null, null);
 
     protected override async Task OnInitializedAsync() =>
         _accounts = (await Queries.GetOwnAccountsAsync()).Where(a => a.IsActive).ToList();
@@ -175,11 +210,15 @@
             await stream.CopyToAsync(buffer);
             _csv = Decode(buffer.ToArray());
             _fileName = e.File.Name;
+            _headers = ImportParser.Headers(_csv);
+            _detected = ImportPresets.Detect(_headers);
+            _custom = ImportPresets.Resolve(ImportPreset.Auto, _headers, null);
         }
         catch (IOException)
         {
             Snackbar.Add(T.F("El archivo es demasiado grande (máximo {0}).", Fmt.Size((int)MaxBytes)), Severity.Error);
             _csv = _fileName = null;
+            _headers = [];
         }
         finally
         {
@@ -199,6 +238,36 @@
         }
     }
 
+    private static string PresetName(ImportPreset preset) => preset switch
+    {
+        ImportPreset.Ynab => "YNAB",
+        ImportPreset.Mint => "Mint",
+        ImportPreset.Actual => "Actual Budget",
+        _ => string.Empty,
+    };
+
+    private void OnPresetChanged(ChangeEventArgs e)
+    {
+        _preset = Enum.TryParse<ImportPreset>(e.Value?.ToString(), out var p) ? p : ImportPreset.Auto;
+        // Al pasar a elegir a mano se parte de lo que ya se entiende del archivo.
+        if (_preset == ImportPreset.Custom) _custom = ImportPresets.Resolve(_detected ?? ImportPreset.Auto, _headers, null);
+        Reset();
+    }
+
+    private RenderFragment Pick(string id, string label, string? value, Action<string?> set, bool required) => __builder =>
+    {
+        <div class="field">
+            <label for="@id">@label</label>
+            <select id="@id" class="in" value="@value" @onchange="e => { set(string.IsNullOrEmpty(e.Value?.ToString()) ? null : e.Value!.ToString()); Reset(); }">
+                <option value="">@(required ? T["Elegir columna…"] : T["(ninguna)"])</option>
+                @foreach (var h in _headers)
+                {
+                    <option value="@h" selected="@(string.Equals(h, value, StringComparison.OrdinalIgnoreCase))">@h</option>
+                }
+            </select>
+        </div>
+    };
+
     private AccountId? Selected => _format != ImportFormat.Firefly && _account is { } a ? new AccountId(a) : null;
 
     private async Task Analyze()
@@ -206,7 +275,7 @@
         if (_csv is null || _busy) return;
         _busy = true;
         _result = null;
-        var result = await Preview.HandleAsync(new PreviewImportCommand(_csv, _format, Selected));
+        var result = await Preview.HandleAsync(new PreviewImportCommand(_csv, _format, Selected, _preset, _preset == ImportPreset.Custom ? _custom : null));
         _busy = false;
 
         if (result.IsFailure) { _preview = null; Snackbar.Add(T.Err(result.Error!), Severity.Error); return; }
@@ -217,7 +286,7 @@
     {
         if (_csv is null || _busy) return;
         _busy = true;
-        var result = await Importer.HandleAsync(new ImportTransactionsCommand(_csv, _format, Selected));
+        var result = await Importer.HandleAsync(new ImportTransactionsCommand(_csv, _format, Selected, _preset, _preset == ImportPreset.Custom ? _custom : null));
         _busy = false;
 
         if (result.IsFailure) { Snackbar.Add(T.Err(result.Error!), Severity.Error); return; }
