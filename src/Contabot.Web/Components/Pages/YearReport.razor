@@ -61,9 +61,7 @@ else
                     @foreach (var node in flow.Nodes)
                     {
                         <rect x="@Num(node.X)" y="@Num(node.Y)" width="12" height="@Num(Math.Max(node.Height, 1))" rx="2" class="sk-node sk-@node.Kind.ToString().ToLowerInvariant()" />
-                        <text x="@Num(node.IsSource ? node.X - 8 : node.X + 20)" y="@Num(node.Y + node.Height / 2)" text-anchor="@(node.IsSource ? "end" : "start")" dominant-baseline="middle" class="sk-label">
-                            @T[node.Label]<tspan class="sk-amt" x="@Num(node.IsSource ? node.X - 8 : node.X + 20)" dy="1.25em">@Fmt.Money(node.Amount, r.Currency)</tspan>
-                        </text>
+                        @Label(node, r.Currency)
                     }
                 </svg>
             </figure>
@@ -107,6 +105,16 @@ else
             var (sources, sinks) = Sankey.FromReport(_report);
             return Sankey.Layout(sources, sinks, 150, 600, FlowHeight - 20);
         }
+    }
+
+    /// <summary>Las etiquetas se arman a mano: la etiqueta SVG «text» choca con la pseudoetiqueta «text» de Razor.</summary>
+    private MarkupString Label(SankeyNode node, string currency)
+    {
+        var enc = System.Text.Encodings.Web.HtmlEncoder.Default;
+        var x = Num(node.IsSource ? node.X - 8 : node.X + 20);
+        return new MarkupString(
+            $"<text x=\"{x}\" y=\"{Num(node.Y + node.Height / 2 - 6)}\" text-anchor=\"{(node.IsSource ? "end" : "start")}\" class=\"sk-label\">{enc.Encode(T[node.Label])}" +
+            $"<tspan class=\"sk-amt\" x=\"{x}\" dy=\"1.3em\">{enc.Encode(Fmt.Money(node.Amount, currency))}</tspan></text>");
     }
 
     private static string Num(double v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);

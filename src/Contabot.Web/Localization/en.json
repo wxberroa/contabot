@@ -1378,5 +1378,11 @@
   "A dónde fue tu dinero": "Where your money went",
   "Diagrama del flujo de tu dinero: de los ingresos a las categorías de gasto y al ahorro": "Money flow diagram: from income to spending categories and savings",
   "Otras": "Other",
-  "Ahorros previos o deudas": "Previous savings or debts"
+  "Ahorros previos o deudas": "Previous savings or debts",
+  "Restablecer": "Reset",
+  "Personalizar": "Customize",
+  "Subir": "Move up",
+  "Bajar": "Move down",
+  "Mostrar": "Show",
+  "Cuentas y gasto por categoría": "Accounts and spending by category"
 }

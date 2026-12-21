@@ -263,6 +263,26 @@ public partial class ApiHostTests(ApiHost host) : IClassFixture<ApiHost>
     }
 
     [RequiresDatabaseFact]
+    public async Task El_orden_del_resumen_se_guarda_por_persona_y_el_de_fabrica_no_deja_fila()
+    {
+        await using var scope = host.Services.CreateAsyncScope();
+        var layouts = scope.ServiceProvider.GetRequiredService<Contabot.Application.Planning.IHomeLayouts>();
+
+        Assert.Equal(Contabot.Application.Planning.HomeLayout.AllBlocks, (await layouts.GetAsync("persona-1")).Order);
+
+        var custom = Contabot.Application.Planning.HomeLayout.Default.MoveTo("recent", 0).Toggle("forecast");
+        await layouts.SaveAsync("persona-1", custom);
+        var back = await layouts.GetAsync("persona-1");
+        Assert.Equal(custom.Order, back.Order);
+        Assert.True(back.IsHidden("forecast"));
+        Assert.Equal(Contabot.Application.Planning.HomeLayout.AllBlocks, (await layouts.GetAsync("persona-2")).Order);
+
+        await layouts.SaveAsync("persona-1", custom.MoveTo("recent", 1).Toggle("forecast").MoveTo("recent", 4).MoveTo("recent", 4));
+        await layouts.SaveAsync("persona-1", Contabot.Application.Planning.HomeLayout.Default);
+        Assert.Equal(Contabot.Application.Planning.HomeLayout.AllBlocks, (await layouts.GetAsync("persona-1")).Order);
+    }
+
+    [RequiresDatabaseFact]
     public async Task Un_token_de_solo_lectura_no_puede_escribir()
     {
         var c = host.Client(host.ReadOnlyToken);
