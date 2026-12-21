@@ -34,7 +34,7 @@ Three ideas shape the whole product:
 - **Paying a debt is a transfer, not an expense.** Paying the card or amortising the loan moves money between your own accounts, so it is **never counted twice** as spending.
 - **You own the data.** One .NET app + PostgreSQL on your server, an installer for Debian/Ubuntu and Proxmox, a Docker image, and a native Android app that talks to *your* server only.
 
-> The interface is currently in **Spanish** (the screenshots below show it). The API, the code and this documentation are in English.
+> The interface is available in **Spanish and English** (you pick the language when you first open the app, and can switch any time); the screenshots below show the Spanish one. The API, the code and this documentation are in English.
 
 Inspired by the data model of [Firefly III](https://github.com/firefly-iii/firefly-iii) (see [CREDITS.md](CREDITS.md)).
 
@@ -81,6 +81,7 @@ A native app (Jetpack Compose, no WebView) that follows the same visual language
 - **Loans** with monthly payment, term and rate, and a “% paid” progress bar.
 - **Opening balance with a date**: every account records when and with how much it starts; earlier movements are rejected and the history of a filtered account ends with an “Opening balance” line.
 - Edit what you created, **close** an account (it leaves the dashboard and forms, history is kept) and reopen it. Optional account number / IBAN.
+- **Categories you control**: create, rename, recolor and delete them from *Settings → Categories* (with how many transactions, budgets and rules use each), or on the spot with “+ New category” while adding a transaction, a recurring item or a rule. Deleting one leaves its transactions uncategorized. The same is available in the Android app and through the API (`categories:write`).
 - **Financial institutions** (banks, card issuers, lenders) assigned to accounts; renaming one updates all its accounts.
 - **Multi-currency**, each currency written the way it is written at home (`1.234,56 €`, `RD$1,234.56`, `US$20.00`). No conversion between currencies: the dashboard works in one currency at a time.
 
@@ -99,7 +100,7 @@ A native app (Jetpack Compose, no WebView) that follows the same visual language
 - **Loans**: original amount, start date, term or end date, annual rate, installment and payment day; amortization table, a comparison with what the original schedule expected, and a “what if I pay X extra each month?” simulator (months and interest saved).
 - **Cash-flow forecast**: your available money (checking, savings, cash) projected day by day for 30–180 days from recurring items, card due dates and loan installments, with an alert when it would go below zero. It is a floor, not a prediction: day-to-day spending is not included.
 - **Savings goals**: a target amount and optional date, measured by an account balance or by contributions you log, with the monthly amount to set aside.
-- **Settings** (one entry in the sidebar, five tabs): account and security, users, notifications, artificial intelligence, and data.
+- **Settings** (one entry in the sidebar): account and security, users, notifications, artificial intelligence, data, categories, currencies and financial institutions.
 - **Full backup and restore** (admins): one `.ctbk` file with *everything* — accounts, transactions, recurring items, budgets, goals, rules, currencies, institutions, receipts, notification channels (secrets included), users with their password hashes and roles, and API tokens. It is encrypted (AES-256-GCM, key from your passphrase via PBKDF2), so without the passphrase nobody can read it. Restoring replaces everything in one transaction (all or nothing) and works with a backup from the same or an older Contabot version (new columns take their defaults; a backup from a newer version is rejected). A new table is picked up automatically. Transactions can also be exported on their own as a Firefly-III-style CSV.
 - **Statistics** for 3, 6 or 12 months: average savings, savings rate, change versus the previous period, income vs. expenses, net savings per month, net worth, category breakdown with sparklines, plain-language readings (“What your numbers say”) and a **micro-spending** section (“ant spending”) with automatic or custom threshold, yearly projection, repeat-merchant ranking and day-of-week distribution. Charts are pure SVG, with no charting library.
 - **Notifications** (admins): e-mail (SMTP, or a trusted relay), Telegram, signed webhooks (HMAC-SHA256) and an **Android app channel** that pushes alerts to your phone in real time over SignalR (no Google services). Each alert has its own switch: payment reminders for recurring items, **card due dates** (5, 3, 1 days before and the same day), **budgets** at 80 % and 100 %, and a **weekly summary**. Secrets are stored encrypted.
@@ -151,7 +152,7 @@ dotnet run --project src/Contabot.Web
 docker compose up -d --build    # http://localhost:8080
 ```
 
-On first run migrations are applied and starter categories are created (disable with `Database:MigrateOnStartup=false`). Opening the app with no users leads to a one-time setup screen, then a short guided welcome: pick your default currency and add your first accounts.
+On first run migrations are applied and base currencies are created (disable with `Database:MigrateOnStartup=false`). Opening the app with no users leads to a one-time setup screen, then a short guided welcome: pick your language and default currency and add your first accounts. When the welcome finishes, a starter set of categories is created **in the language you picked**; they are yours to edit.
 
 ### Install on a server
 
@@ -305,7 +306,7 @@ The `release` workflow runs the tests and builds the signed APK, the Docker imag
 - **Audit trail only in logs** (token issue/revocation, writes through the API); a persistent, queryable log is pending. 2FA (TOTP) is also pending.
 - **Receipts live in PostgreSQL** (`bytea`): one backup covers everything, but the database grows with them. If you accumulate thousands of invoices, consider moving them to disk or object storage (reads are already isolated behind `IReceiptQueries`). Receipts are managed from the web only; the API does not expose them yet.
 - **One currency at a time** on the dashboard; there is no conversion between currencies.
-- Pending: categorisation rules, and loan instalments split into principal + interest from the UI.
+- Pending: loan instalments split into principal + interest from the UI.
 - **Cookie keys are unencrypted on disk**: in Docker they live in the `contabot-keys` volume (`/keys`) so that restarting does not sign everyone out; whoever can read the volume can read the keys. Fine on a single machine; for anything more serious, encrypt them (certificate or secret store).
 - The `libgssapi_krb5.so.2` warning at Docker start-up is harmless (Npgsql probes Kerberos and we do not use it).
 
