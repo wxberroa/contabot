@@ -41,7 +41,7 @@ public sealed class Account : AggregateRoot<AccountId>
     public FinancialInstitutionId? InstitutionId { get; private set; }
 
     /// <summary>
-    /// Persona titular de la cuenta (id de usuario). Es solo informativo: en una casa todos ven todo según su rol, y el titular
+    /// Persona titular de la cuenta (id de usuario). Es solo informativo: en una casa cada quien ve lo suyo y lo común según su rol, y el titular
     /// dice de quién es cada cuenta. Sin vínculo con la tabla de usuarios, que vive en otro contexto; si el usuario se elimina,
     /// la lectura ya no encuentra su nombre y la cuenta queda sin titular visible.
     /// </summary>
