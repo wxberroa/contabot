@@ -101,7 +101,7 @@ public sealed class McpServer(IReadOnlyList<McpTool> tools, string serverVersion
         if (!granted.Contains(tool.Scope)) return Error(id, InvalidParams, $"Herramienta desconocida: {tool.Name}");
 
         var arguments = parameters.TryGetProperty("arguments", out var a) && a.ValueKind == JsonValueKind.Object
-            ? a : JsonDocument.Parse("{}").RootElement;
+            ? a : JsonElement.Parse("{}");
 
         McpToolResult outcome;
         try { outcome = await tool.Run(arguments, ct); }

@@ -55,7 +55,7 @@ public static class CategoryYearReportBuilder
     /// <summary>CSV para una hoja de cálculo o un contador: una fila por categoría con los doce meses y el total.</summary>
     public static string ToCsv(CategoryYearReport report)
     {
-        var sb = new StringBuilder("﻿type,category,");
+        var sb = new StringBuilder("\uFEFFtype,category,");
         for (var m = 1; m <= 12; m++) sb.Append($"{report.Year}-{m:00},");
         sb.Append("total,currency_code\r\n");
 
@@ -92,12 +92,14 @@ public sealed class CategoryYearReports(IFinanceQueries finance) : ICategoryYear
     public async Task<CategoryYearReport> GetAsync(int year, string currency, CancellationToken ct = default)
     {
         var all = new List<TransactionDto>();
-        for (var skip = 0; ; skip += Page)
+        var skip = 0;
+        while (true)
         {
             var rows = await finance.GetTransactionsAsync(
                 new TransactionFilter(new DateOnly(year, 1, 1), new DateOnly(year, 12, 31), Take: Page, Skip: skip), ct);
             all.AddRange(rows);
             if (rows.Count < Page) break;
+            skip += Page;
         }
         return CategoryYearReportBuilder.Build(year, currency, all);
     }
