@@ -31,6 +31,7 @@ public sealed class ApiHost : WebApplicationFactory<Program>, IAsyncLifetime
     public string FullToken { get; private set; } = string.Empty;
     public string ReadOnlyToken { get; private set; } = string.Empty;
     public string CategoriesToken { get; private set; } = string.Empty;   // propio: el límite de 60 peticiones por minuto es por token
+    public string McpToken { get; private set; } = string.Empty;          // propio por el mismo límite de peticiones
     public FakeAi Ai { get; } = new();
 
     public sealed class FakeAi : IAiClient
@@ -87,6 +88,7 @@ public sealed class ApiHost : WebApplicationFactory<Program>, IAsyncLifetime
         var issue = sp.GetRequiredService<ICommandHandler<IssueApiTokenCommand, IssuedApiTokenResult>>();
         FullToken = (await issue.HandleAsync(new IssueApiTokenCommand("todo", Enum.GetValues<ApiScope>().Select(ApiScopeNames.Of).ToList(), 30))).Value.PlainText;
         CategoriesToken = (await issue.HandleAsync(new IssueApiTokenCommand("categorias", ["categories:read", "categories:write"], 30))).Value.PlainText;
+        McpToken = (await issue.HandleAsync(new IssueApiTokenCommand("mcp", ["accounts:read", "categories:read", "transactions:read", "transactions:write", "summary:read", "stats:read"], 30))).Value.PlainText;
         ReadOnlyToken = (await issue.HandleAsync(new IssueApiTokenCommand("lectura", ["accounts:read", "transactions:read"], 30))).Value.PlainText;
     }
 
@@ -146,6 +148,84 @@ public partial class ApiHostTests(ApiHost host) : IClassFixture<ApiHost>
         }
         Assert.Equal(HttpStatusCode.NotFound, (await c.GetAsync($"/api/v1/accounts/{Guid.NewGuid()}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await c.GetAsync($"/api/v1/transactions/{Guid.NewGuid()}")).StatusCode);
+    }
+
+    private async Task<JsonElement> Mcp(HttpClient c, string method, string? parameters = null)
+    {
+        var message = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"" + method + "\"" + (parameters is null ? "" : ",\"params\":" + parameters) + "}";
+        var r = await c.PostAsync("/mcp", Body(message));
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        return await Json(r);
+    }
+
+    private static string McpText(JsonElement reply) => reply.GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString()!;
+
+    [RequiresDatabaseFact]
+    public async Task El_servidor_mcp_exige_token_y_solo_ofrece_las_herramientas_del_permiso()
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized, (await host.Client(null).PostAsync("/mcp", Body("{}"))).StatusCode);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await host.Client(host.McpToken).GetAsync("/mcp")).StatusCode);
+
+        var names = (await Mcp(host.Client(host.ReadOnlyToken), "tools/list")).GetProperty("result").GetProperty("tools")
+            .EnumerateArray().Select(t => t.GetProperty("name").GetString()!).ToArray();
+        Assert.Equal(["list_accounts", "list_transactions"], names);
+
+        var denied = await Mcp(host.Client(host.ReadOnlyToken), "tools/call", """{"name":"create_transaction","arguments":{}}""");
+        Assert.True(denied.TryGetProperty("error", out _));
+
+        var accepted = await host.Client(host.McpToken).PostAsync("/mcp", Body("""{"jsonrpc":"2.0","method":"notifications/initialized"}"""));
+        Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
+
+        var tooBig = new StringContent(new string('x', 70_000), Encoding.UTF8, "application/json");
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await host.Client(host.McpToken).PostAsync("/mcp", tooBig)).StatusCode);
+    }
+
+    [RequiresDatabaseFact]
+    public async Task Un_asistente_consulta_y_registra_movimientos_por_mcp()
+    {
+        var c = host.Client(host.McpToken);
+        Assert.Equal(8, (await Mcp(c, "tools/list")).GetProperty("result").GetProperty("tools").GetArrayLength());
+        var account = await NewAccount(Full(), "Cuenta MCP", "checking", 1000);
+
+        var created = await Mcp(c, "tools/call", $$$"""{"name":"create_transaction","arguments":{"type":"expense","date":"2026-01-10","amount":"250.5","accountId":"{{{account}}}","payee":"Colmado MCP"}}""");
+        Assert.False(created.GetProperty("result").GetProperty("isError").GetBoolean());
+        Assert.False(JsonElement.Parse(McpText(created)).GetProperty("replayed").GetBoolean());
+
+        var accounts = await Mcp(c, "tools/call", """{"name":"list_accounts"}""");
+        Assert.Contains("Cuenta MCP", McpText(accounts));
+
+        var transactions = await Mcp(c, "tools/call", $$$"""{"name":"list_transactions","arguments":{"accountId":"{{{account}}}","from":"2026-01-01","take":"5"}}""");
+        Assert.Contains("Colmado MCP", McpText(transactions));
+
+        foreach (var tool in new[] { "list_categories", "get_summary", "get_budgets", "get_upcoming", "get_stats" })
+        {
+            var reply = await Mcp(c, "tools/call", $$"""{"name":"{{tool}}"}""");
+            Assert.False(reply.GetProperty("result").GetProperty("isError").GetBoolean(), $"{tool}: {McpText(reply)}");
+        }
+        Assert.False((await Mcp(c, "tools/call", """{"name":"get_summary","arguments":{"month":"2026-01","currency":"DOP"}}""")).GetProperty("result").GetProperty("isError").GetBoolean());
+        Assert.False((await Mcp(c, "tools/call", """{"name":"get_budgets","arguments":{"month":"2026-01","currency":"DOP"}}""")).GetProperty("result").GetProperty("isError").GetBoolean());
+        Assert.False((await Mcp(c, "tools/call", """{"name":"get_upcoming","arguments":{"days":30}}""")).GetProperty("result").GetProperty("isError").GetBoolean());
+        Assert.False((await Mcp(c, "tools/call", """{"name":"get_stats","arguments":{"months":3,"currency":"DOP"}}""")).GetProperty("result").GetProperty("isError").GetBoolean());
+    }
+
+    [RequiresDatabaseFact]
+    public async Task Los_errores_de_una_herramienta_mcp_llegan_como_texto_para_el_asistente()
+    {
+        var c = host.Client(host.McpToken);
+        foreach (var args in new[]
+        {
+            """{"type":"otro","date":"2026-01-10","amount":1,"accountId":"00000000-0000-0000-0000-000000000000"}""",
+            """{"type":"expense","amount":1,"accountId":"00000000-0000-0000-0000-000000000000"}""",
+            """{"type":"expense","date":"2026-01-10","accountId":"00000000-0000-0000-0000-000000000000"}""",
+            """{"type":"expense","date":"2026-01-10","amount":1}""",
+            """{"type":"expense","date":"2026-01-10","amount":1,"accountId":"00000000-0000-0000-0000-000000000000"}""",
+        })
+        {
+            var reply = await Mcp(c, "tools/call", "{\"name\":\"create_transaction\",\"arguments\":" + args + "}");
+            Assert.True(reply.GetProperty("result").GetProperty("isError").GetBoolean(), args);
+        }
+        Assert.True((await Mcp(c, "tools/call", """{"name":"get_summary","arguments":{"month":"enero"}}""")).GetProperty("result").GetProperty("isError").GetBoolean());
+        Assert.True((await Mcp(c, "tools/call", """{"name":"get_budgets","arguments":{"month":"enero"}}""")).GetProperty("result").GetProperty("isError").GetBoolean());
     }
 
     [RequiresDatabaseFact]

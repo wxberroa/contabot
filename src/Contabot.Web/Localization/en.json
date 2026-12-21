@@ -1348,5 +1348,7 @@
   "Tu correo no tiene usuario en Contabot. Pídele a quien administra que te cree uno con ese correo.": "Your e-mail has no user in Contabot. Ask whoever runs it to create one with that e-mail.",
   "El proveedor no ha verificado tu correo, así que no se puede usar para entrar.": "The provider has not verified your e-mail, so it cannot be used to sign in.",
   "El proveedor no envió tu correo. Activa el permiso «email» para Contabot.": "The provider did not send your e-mail. Enable the “email” scope for Contabot.",
-  "No se pudo completar el acceso con el proveedor. Inténtalo de nuevo.": "Sign-in with the provider could not be completed. Try again."
+  "No se pudo completar el acceso con el proveedor. Inténtalo de nuevo.": "Sign-in with the provider could not be completed. Try again.",
+  "Conectar un asistente de IA (MCP)": "Connect an AI assistant (MCP)",
+  "Contabot habla MCP: Claude, Cursor y otros asistentes pueden consultar tus cuentas, movimientos y resúmenes, y registrar gastos, con el mismo token. Cada herramienta exige su permiso, así que un token de solo lectura nunca podrá crear nada.": "Contabot speaks MCP: Claude, Cursor and other assistants can read your accounts, transactions and summaries, and log expenses, with the same token. Every tool requires its own scope, so a read-only token can never create anything."
 }
