@@ -50,6 +50,11 @@ public sealed class Transaction : AggregateRoot<TransactionId>
 
     public TransactionType Type { get; private set; }
 
+    /// <summary>Cuándo se envió a la papelera; null si está activo. Un movimiento en la papelera no cuenta en saldos ni informes.</summary>
+    public DateTimeOffset? DeletedAt { get; private set; }
+
+    public bool IsTrashed => DeletedAt is not null;
+
     private Transaction() { }
 
     public static Transaction Record(
@@ -152,6 +157,11 @@ public sealed class Transaction : AggregateRoot<TransactionId>
     /// <summary>Marca el movimiento como ocurrencia de un movimiento recurrente.</summary>
     public void LinkToRecurring(Guid recurringId) => RecurringId = recurringId;
 
+    /// <summary>Lo envía a la papelera (reversible hasta que se vacíe o caduque).</summary>
+    public void MoveToTrash(DateTimeOffset now) => DeletedAt ??= now;
+
+    public void Restore() => DeletedAt = null;
+
     public void Recategorize(CategoryId? categoryId) => CategoryId = categoryId;
 
     public void Redescribe(string? description) => Description = (description ?? string.Empty).Trim();
@@ -167,6 +177,10 @@ public interface ITransactionRepository
     /// <summary>Huellas de los movimientos entre dos fechas (ambas incluidas).</summary>
     Task<IReadOnlyList<TransactionKey>> ListKeysAsync(DateOnly from, DateOnly to, CancellationToken ct = default);
     Task<Transaction?> GetAsync(TransactionId id, CancellationToken ct = default);
+    /// <summary>Los movimientos de la papelera que indiques, o todos si no indicas ninguno.</summary>
+    Task<IReadOnlyList<Transaction>> ListTrashedAsync(IReadOnlyCollection<TransactionId>? ids = null, CancellationToken ct = default);
+    /// <summary>Los de la papelera enviados antes de <paramref name="cutoff"/>.</summary>
+    Task<IReadOnlyList<Transaction>> ListTrashedBeforeAsync(DateTimeOffset cutoff, CancellationToken ct = default);
     /// <summary>Varios movimientos a la vez (los que no existan se omiten).</summary>
     Task<IReadOnlyList<Transaction>> ListAsync(IReadOnlyCollection<TransactionId> ids, CancellationToken ct = default);
     /// <summary>Los movimientos que generó un movimiento recurrente.</summary>

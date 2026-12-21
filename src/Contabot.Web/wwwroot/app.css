@@ -1101,6 +1101,7 @@ ul.plain { margin: 0; padding-left: 18px; color: var(--t2); display: grid; gap: 
 .btn.on { background: var(--bg2); color: var(--t1); }
 .bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 24px 12px; border-bottom: 1px solid var(--line); }
 .bulk .in { width: auto; min-width: 180px; height: 30px; font-size: 12px; }
+.bulk-note { font-size: 12px; color: var(--t3); }
 .bulk-n { font-size: 12px; font-weight: 600; color: var(--t2); margin-right: 4px; font-variant-numeric: tabular-nums; }
 .td .pick { width: 18px; height: 18px; margin: 0 10px 0 0; vertical-align: -3px; accent-color: var(--acc); cursor: pointer; }
 .td.picked { background: var(--bg1); box-shadow: inset 2px 0 0 var(--acc); }

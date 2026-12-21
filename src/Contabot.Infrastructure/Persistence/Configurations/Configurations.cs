@@ -97,7 +97,10 @@ internal sealed class TransactionConfiguration : IEntityTypeConfiguration<Transa
         b.MapMoney(x => x.Amount, "amount", "currency");
         b.Property(x => x.DestinationAmount).HasColumnName("destination_amount").HasPrecision(18, 2);
         b.Property(x => x.RecurringId).HasColumnName("recurring_id");
+        b.Property(x => x.DeletedAt).HasColumnName("deleted_at");
         b.Ignore(x => x.DomainEvents);
+        b.Ignore(x => x.IsTrashed);
+        b.HasQueryFilter(x => x.DeletedAt == null); // la papelera queda fuera de todo salvo de su propia lista
 
         // Los agregados se referencian solo por Id: sin propiedades de navegación.
         b.HasOne<Account>().WithMany().HasForeignKey(x => x.SourceAccountId).OnDelete(DeleteBehavior.Restrict);
@@ -109,6 +112,7 @@ internal sealed class TransactionConfiguration : IEntityTypeConfiguration<Transa
         b.HasIndex(x => x.DestinationAccountId);
         b.HasIndex(x => x.GroupId);
         b.HasIndex(x => x.RecurringId);
+        b.HasIndex(x => x.DeletedAt);
     }
 }
 

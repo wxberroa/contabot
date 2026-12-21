@@ -774,7 +774,6 @@
   "Todas": "All",
   "No hay movimientos con estos filtros.": "No transactions match these filters.",
   "Comprobantes": "Receipts",
-  "¿Eliminar «{0}» por {1}?": "Delete “{0}” for {1}?",
   "Configuración inicial · Contabot": "Initial setup · Contabot",
   "Bienvenido a Contabot": "Welcome to Contabot",
   "Crea tu acceso de administrador. Después elegirás tu moneda y añadirás tus primeras cuentas: son dos minutos.": "Create your administrator access. Then you will choose your currency and add your first accounts: it takes two minutes.",
@@ -1256,7 +1255,18 @@
   "Cambiar categoría a…": "Change category to…",
   "Aplicar": "Apply",
   "{0} movimientos actualizados.": "{0} transactions updated.",
-  "¿Eliminar {0} movimientos seleccionados?": "Delete {0} selected transactions?",
   "Seleccionar movimiento": "Select transaction",
-  "Selecciona al menos un movimiento.": "Select at least one transaction."
+  "Selecciona al menos un movimiento.": "Select at least one transaction.",
+  "Papelera": "Trash",
+  "Restaurar": "Restore",
+  "Eliminar para siempre": "Delete forever",
+  "Vaciar papelera": "Empty trash",
+  "Lo que lleva más de {0} días aquí se borra del todo.": "Anything here for more than {0} days is deleted for good.",
+  "La papelera está vacía.": "The trash is empty.",
+  "{0} movimientos recuperados.": "{0} transactions restored.",
+  "¿Eliminar para siempre {0} movimientos? No se pueden recuperar.": "Delete {0} transactions forever? They cannot be recovered.",
+  "¿Vaciar la papelera? Se borra todo para siempre.": "Empty the trash? Everything is deleted forever.",
+  "¿Mover a la papelera {0} movimientos seleccionados?": "Move {0} selected transactions to the trash?",
+  "A la papelera": "Move to trash",
+  "¿Mover «{0}» por {1} a la papelera?": "Move “{0}” for {1} to the trash?"
 }
