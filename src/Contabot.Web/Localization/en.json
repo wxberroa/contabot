@@ -1374,5 +1374,9 @@
   "Gasto por día": "Spending per day",
   "{0}: {1} ({2} gastos)": "{0}: {1} ({2} expenses)",
   "Menos": "Less",
-  "Más": "More"
+  "Más": "More",
+  "A dónde fue tu dinero": "Where your money went",
+  "Diagrama del flujo de tu dinero: de los ingresos a las categorías de gasto y al ahorro": "Money flow diagram: from income to spending categories and savings",
+  "Otras": "Other",
+  "Ahorros previos o deudas": "Previous savings or debts"
 }

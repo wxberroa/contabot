@@ -1146,3 +1146,15 @@ ul.plain { margin: 0; padding-left: 18px; color: var(--t2); display: grid; gap: 
 .heat-key { display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding: 12px 24px 0; }
 .heat-key .heat-c { min-height: 0; width: 16px; height: 16px; padding: 0; border-radius: 4px; }
 @media (max-width: 640px) { .heat { gap: 4px; padding-inline: 12px; } .heat-c { min-height: 52px; padding: 4px 5px; } .heat-c .mono { display: none; } }
+
+/* Diagrama de flujo (Sankey) del informe anual. */
+.sankey { margin: 0; padding: 4px 24px 8px; }
+.sankey svg { width: 100%; height: auto; display: block; overflow: visible; }
+.sk-link { fill-opacity: .22; transition: fill-opacity .15s var(--ease); }
+.sk-link:hover { fill-opacity: .42; }
+.sk-expense { fill: var(--t2); }
+.sk-income, .sk-saving { fill: var(--acc); }
+.sk-deficit { fill: var(--neg); }
+.sk-label { fill: var(--t1); font-size: 12px; }
+.sk-amt { fill: var(--t3); font-size: 11px; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .sk-link { transition: none; } }

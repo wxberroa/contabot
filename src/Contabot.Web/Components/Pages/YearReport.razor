@@ -49,6 +49,25 @@ else
     }
     else
     {
+        @if (Flow is { IsEmpty: false } flow)
+        {
+            <div class="ph sub-h"><h2>@T["A dónde fue tu dinero"]</h2></div>
+            <figure class="sankey">
+                <svg viewBox="0 0 760 @FlowHeight" role="img" aria-label="@T["Diagrama del flujo de tu dinero: de los ingresos a las categorías de gasto y al ahorro"]">
+                    @foreach (var link in flow.Links)
+                    {
+                        <path d="@link.Path" class="sk-link sk-@link.Kind.ToString().ToLowerInvariant()"><title>@T[link.From] → @T[link.To]: @Fmt.Money(link.Amount, r.Currency)</title></path>
+                    }
+                    @foreach (var node in flow.Nodes)
+                    {
+                        <rect x="@Num(node.X)" y="@Num(node.Y)" width="12" height="@Num(Math.Max(node.Height, 1))" rx="2" class="sk-node sk-@node.Kind.ToString().ToLowerInvariant()" />
+                        <text x="@Num(node.IsSource ? node.X - 8 : node.X + 20)" y="@Num(node.Y + node.Height / 2)" text-anchor="@(node.IsSource ? "end" : "start")" dominant-baseline="middle" class="sk-label">
+                            @T[node.Label]<tspan class="sk-amt" x="@Num(node.IsSource ? node.X - 8 : node.X + 20)" dy="1.25em">@Fmt.Money(node.Amount, r.Currency)</tspan>
+                        </text>
+                    }
+                </svg>
+            </figure>
+        }
         <div class="plan-wrap">
             <table class="plan-grid">
                 <caption class="sr">@T["Ingresos y gastos por categoría y mes"]</caption>
@@ -77,6 +96,20 @@ else
     private IReadOnlyList<string> _currencies = [];
     private int _year;
     private string? _currency;
+
+    private const double FlowHeight = 340;
+
+    private SankeyDiagram? Flow
+    {
+        get
+        {
+            if (_report is null) return null;
+            var (sources, sinks) = Sankey.FromReport(_report);
+            return Sankey.Layout(sources, sinks, 150, 600, FlowHeight - 20);
+        }
+    }
+
+    private static string Num(double v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 
     private string ExportUrl => $"exportar/informe-anual.csv?year={_year}&currency={Uri.EscapeDataString(_report?.Currency ?? string.Empty)}";
 
