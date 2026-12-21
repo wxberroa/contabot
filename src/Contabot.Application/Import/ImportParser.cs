@@ -38,7 +38,15 @@ public static class ImportParser
 {
     public const int MaxRows = 20_000;
 
-    public static ParsedImport Parse(string csv, ImportFormat format, string? genericAccountName = null)
+    /// <summary>Los nombres de columna de la primera fila del CSV (vacío si no hay archivo legible).</summary>
+    public static IReadOnlyList<string> Headers(string csv)
+    {
+        var table = Csv.Parse(csv);
+        return table.Count == 0 ? [] : [.. table[0].Select(h => h.Trim()).Where(h => h.Length > 0)];
+    }
+
+    public static ParsedImport Parse(string csv, ImportFormat format, string? genericAccountName = null,
+        ImportPreset preset = ImportPreset.Auto, ImportMapping? mapping = null)
     {
         if (format == ImportFormat.Ofx) return OfxParser.Parse(csv, genericAccountName);
 
@@ -50,7 +58,7 @@ public static class ImportParser
         var header = table[0].Select(Normalize).ToList();
         return format == ImportFormat.Firefly
             ? ParseFirefly(table, header)
-            : ParseGeneric(table, header, genericAccountName);
+            : ParseGeneric(table, header, genericAccountName, ImportPresets.Resolve(preset, table[0].Select(h => h.Trim()).ToList(), mapping));
     }
 
     // ---- Firefly III -----------------------------------------------------------------------------------------------
@@ -133,23 +141,18 @@ public static class ImportParser
 
     // ---- CSV genérico ----------------------------------------------------------------------------------------------
 
-    private static readonly string[] DateNames = ["fecha", "date", "fecha operacion", "fecha valor", "fecha de operacion"];
-    private static readonly string[] DescriptionNames = ["descripcion", "description", "concepto", "detalle", "movimiento"];
-    private static readonly string[] AmountNames = ["importe", "amount", "monto", "cantidad"];
-    private static readonly string[] PayeeNames = ["comercio", "beneficiario", "payee", "destinatario", "merchant", "origen", "contraparte"];
-    private static readonly string[] CategoryNames = ["categoria", "category"];
-
-    private static ParsedImport ParseGeneric(List<string[]> table, List<string> header, string? accountName)
+    private static ParsedImport ParseGeneric(List<string[]> table, List<string> header, string? accountName, ImportMapping map)
     {
         if (string.IsNullOrWhiteSpace(accountName))
             return new ParsedImport([], [new ImportError(1, Tr.T("Elige la cuenta a la que pertenecen los movimientos."))], 0);
 
-        int Find(string[] names) => header.FindIndex(h => names.Contains(h));
-        var (dateCol, descCol, amountCol) = (Find(DateNames), Find(DescriptionNames), Find(AmountNames));
-        if (dateCol < 0 || amountCol < 0)
+        int Find(string? name) => string.IsNullOrWhiteSpace(name) ? -1 : header.IndexOf(Normalize(name));
+        var (dateCol, amountCol) = (Find(map.Date), Find(map.Amount));
+        var (outCol, inCol, typeCol) = (Find(map.Outflow), Find(map.Inflow), Find(map.TypeColumn));
+        if (dateCol < 0 || (amountCol < 0 && outCol < 0 && inCol < 0))
             return new ParsedImport([], [new ImportError(1,
                 Tr.T("Faltan columnas: hacen falta al menos «fecha» e «importe» (y opcionalmente descripción, comercio y categoría)."))], 0);
-        var (payeeCol, categoryCol) = (Find(PayeeNames), Find(CategoryNames));
+        var (descCol, payeeCol, categoryCol) = (Find(map.Description), Find(map.Payee), Find(map.Category));
 
         static string At(string[] row, int col) => col >= 0 && col < row.Length ? row[col].Trim() : string.Empty;
 
@@ -159,8 +162,9 @@ public static class ImportParser
         {
             var line = n + 1;
             var r = table[n];
-            if (!TryDate(At(r, dateCol), out var date)) { errors.Add(new(line, Tr.T("Fecha no válida."))); continue; }
-            if (!TryAmount(At(r, amountCol), out var amount) || amount == 0) { errors.Add(new(line, Tr.T("Importe no válido."))); continue; }
+            if (!TryDate(At(r, dateCol), out var date, map.MonthFirst)) { errors.Add(new(line, Tr.T("Fecha no válida."))); continue; }
+            if (!TrySignedAmount(r, (amountCol, outCol, inCol, typeCol), out var amount) || amount == 0)
+            { errors.Add(new(line, Tr.T("Importe no válido."))); continue; }
 
             var payee = NullIfEmpty(At(r, payeeCol));
             var description = At(r, descCol);
@@ -171,19 +175,51 @@ public static class ImportParser
         return new ParsedImport(rows, errors, 0);
     }
 
+    private static readonly string[] DebitWords = ["debit", "debito", "cargo", "gasto", "expense", "withdrawal", "retiro"];
+    private static readonly string[] CreditWords = ["credit", "credito", "abono", "ingreso", "income", "deposit", "deposito"];
+
+    /// <summary>Importe con signo: negativo = gasto. Según el archivo viene firmado, en salidas/entradas o con una columna de tipo.</summary>
+    private static bool TrySignedAmount(string[] row, (int Amount, int Outflow, int Inflow, int Type) col, out decimal value)
+    {
+        static string At(string[] r, int c) => c >= 0 && c < r.Length ? r[c].Trim() : string.Empty;
+        value = 0;
+
+        if (col.Outflow >= 0 || col.Inflow >= 0)
+        {
+            var hasOut = TryAmount(At(row, col.Outflow), out var outflow);
+            var hasIn = TryAmount(At(row, col.Inflow), out var inflow);
+            if (!hasOut && !hasIn) return false;
+            value = Math.Abs(inflow) - Math.Abs(outflow);
+            return true;
+        }
+
+        if (!TryAmount(At(row, col.Amount), out var amount)) return false;
+        if (col.Type >= 0)
+        {
+            var kind = Normalize(At(row, col.Type));
+            if (DebitWords.Any(kind.Contains)) amount = -Math.Abs(amount);
+            else if (CreditWords.Any(kind.Contains)) amount = Math.Abs(amount);
+            else return false;
+        }
+        value = amount;
+        return true;
+    }
+
     // ---- Utilidades ------------------------------------------------------------------------------------------------
 
     private static readonly string[] DateFormats =
         ["yyyy-MM-dd", "dd/MM/yyyy", "d/M/yyyy", "dd-MM-yyyy", "d-M-yyyy", "dd.MM.yyyy", "yyyy/MM/dd", "dd/MM/yy"];
 
-    public static bool TryDate(string? text, out DateOnly date)
+    private static readonly string[] MonthFirstFormats = ["yyyy-MM-dd", "MM/dd/yyyy", "M/d/yyyy", "MM-dd-yyyy", "M-d-yyyy", "MM/dd/yy", "M/d/yy"];
+
+    public static bool TryDate(string? text, out DateOnly date, bool monthFirst = false)
     {
         date = default;
         var t = text?.Trim();
         if (string.IsNullOrEmpty(t)) return false;
         // Fecha con hora y zona (ISO 8601): se queda con el día tal como viene escrito, sin convertir de zona.
         if (t.Length > 10 && (t[10] == 'T' || t[10] == ' ')) t = t[..10];
-        return DateOnly.TryParseExact(t, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out date);
+        return DateOnly.TryParseExact(t, monthFirst ? MonthFirstFormats : DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out date);
     }
 
     /// <summary>Acepta «12,50», «12.50», «1.234,56», «1,234.56» y «-12,50».</summary>
@@ -210,7 +246,7 @@ public static class ImportParser
     private static string? NullIfEmpty(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
     /// <summary>Minúsculas y sin tildes: «Descripción» = «descripcion».</summary>
-    private static string Normalize(string s)
+    internal static string Normalize(string s)
     {
         var decomposed = s.Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD);
         return new string(decomposed.Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark).ToArray());

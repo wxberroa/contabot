@@ -1141,6 +1141,30 @@ public sealed class FinanceFlowTests : IAsyncLifetime
     }
 
     [RequiresDatabaseFact]
+    public async Task Importar_con_el_preset_de_mint_deja_los_gastos_y_los_ingresos_en_la_cuenta()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var open = sp.GetRequiredService<ICommandHandler<OpenAccountCommand, AccountId>>();
+        var preview = sp.GetRequiredService<ICommandHandler<PreviewImportCommand, ImportPreview>>();
+        var import = sp.GetRequiredService<ICommandHandler<ImportTransactionsCommand, ImportResult>>();
+        var queries = sp.GetRequiredService<IFinanceQueries>();
+        var card = (await open.HandleAsync(new OpenAccountCommand("Visa", AccountKind.Checking, "EUR", 100m))).Value;
+
+        var csv = "\"Date\",\"Description\",\"Original Description\",\"Amount\",\"Transaction Type\",\"Category\"\n" +
+                  "\"3/4/2027\",\"Cafe\",\"CAFE\",\"4.50\",\"debit\",\"Coffee\"\n" +
+                  "\"3/5/2027\",\"Paga\",\"ACME\",\"50.00\",\"credit\",\"Income\"\n";
+
+        var seen = (await preview.HandleAsync(new PreviewImportCommand(csv, ImportFormat.Generic, card, ImportPreset.Mint))).Value;
+        Assert.Equal((2, 1, 1), (seen.Rows, seen.Expenses, seen.Incomes));
+
+        var done = (await import.HandleAsync(new ImportTransactionsCommand(csv, ImportFormat.Generic, card, ImportPreset.Mint))).Value;
+        Assert.Equal(2, done.Imported);
+        Assert.Equal(100m - 4.5m + 50m, (await queries.GetOwnAccountsAsync()).Single().SignedBalance);
+        Assert.Contains(await queries.GetTransactionsAsync(new TransactionFilter(AccountId: card)), t => t.Date == new DateOnly(2027, 3, 4));
+    }
+
+    [RequiresDatabaseFact]
     public async Task Estadisticas_agregan_por_mes_categoria_y_detectan_microgastos_sobre_postgres()
     {
         await using var scope = _root.CreateAsyncScope();
