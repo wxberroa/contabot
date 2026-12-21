@@ -64,9 +64,15 @@ fun Modifier.pressable(onClick: () -> Unit, enabled: Boolean = true, role: Role 
 fun T(text: String, style: TextStyle = Type.body, color: Color = CTheme.c.t1, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE, align: androidx.compose.ui.text.style.TextAlign? = null) =
     MText(text, modifier, color = color, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, textAlign = align)
 
+/** Con «Ocultar saldos» activo, todo importe se dibuja como puntos. Los campos para escribir un importe lo desactivan. */
+val LocalHideBalances = androidx.compose.runtime.compositionLocalOf { false }
+
+const val HIDDEN_MONEY = "••••"
+
 /** Importe: cifras tabulares. */
 @Composable
-fun Money(text: String, style: TextStyle = Type.bodyStrong, color: Color = CTheme.c.t1, modifier: Modifier = Modifier, align: androidx.compose.ui.text.style.TextAlign? = null) {
+fun Money(shown: String, style: TextStyle = Type.bodyStrong, color: Color = CTheme.c.t1, modifier: Modifier = Modifier, align: androidx.compose.ui.text.style.TextAlign? = null, reveal: Boolean = false) {
+    val text = if (LocalHideBalances.current && !reveal) HIDDEN_MONEY else shown
     // Un importe nunca se corta: si no cabe en su sitio, la cifra se encoge hasta que quepa.
     var scale by remember(text) { androidx.compose.runtime.mutableFloatStateOf(1f) }
     val mono = Type.mono(style)

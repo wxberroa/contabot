@@ -10,6 +10,7 @@ import app.contabot.android.data.Account
 import app.contabot.android.data.Api
 import app.contabot.android.data.AppUpdate
 import app.contabot.android.data.Call
+import app.contabot.android.lock.AppLock
 import app.contabot.android.data.Budgets
 import app.contabot.android.data.Category
 import app.contabot.android.data.ChatModels
@@ -292,6 +293,56 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun resetData() {
         chatTurns.clear(); attachment = null; attachError = null; reconUnchecked.clear(); proposalStatus.clear(); proposalError.clear(); chatBusy = false; chatModels = null; chatModel = null; update = null; accounts = Res(); categories = Res(); summary = Res(); budgets = Res(); upcoming = Res(); transactions = Res(); txMore = false; txSearch = ""; stats = Res(); accountTx = Res(); accountMore = false; currency = null; offline = false
     }
+
+    // -- bloqueo con PIN y saldos ocultos -----------------------------------------------------------------------------
+
+    var pinEnabled by mutableStateOf(store.pinEnabled); private set
+    /** La app arranca bloqueada si hay PIN; se vuelve a bloquear al volver tras [AppLock.GRACE_MS] fuera. */
+    var locked by mutableStateOf(store.pinEnabled); private set
+    var biometric by mutableStateOf(store.biometricEnabled); private set
+    var hideBalances by mutableStateOf(store.hideBalances); private set
+    private var leftAt: Long? = null
+
+    fun appLeft(now: Long) { leftAt = now }
+
+    fun appReturned(now: Long) {
+        val left = leftAt ?: return
+        leftAt = null
+        if (AppLock.shouldLock(pinEnabled, left, now)) locked = true
+    }
+
+    /** Segundos que faltan para poder volver a probar el PIN (0 = ya se puede). */
+    fun pinWaitSeconds(now: Long): Int = ((store.pinLockedUntil - now + 999) / 1000).toInt().coerceAtLeast(0)
+
+    /** true si el PIN es correcto y abre; falso suma un fallo (y desde el quinto impone una espera). */
+    fun unlockWithPin(pin: String, now: Long): Boolean {
+        if (pinWaitSeconds(now) > 0) return false
+        if (AppLock.verify(pin, store.pinData)) { store.pinFailures = 0; store.pinLockedUntil = 0; locked = false; return true }
+        store.pinFailures += 1
+        store.pinLockedUntil = now + AppLock.lockoutMs(store.pinFailures)
+        return false
+    }
+
+    fun unlockWithBiometric() { store.pinFailures = 0; store.pinLockedUntil = 0; locked = false }
+
+    fun setPin(pin: String): Boolean {
+        if (!AppLock.isValidPin(pin)) return false
+        store.pinData = AppLock.create(pin); store.pinFailures = 0; store.pinLockedUntil = 0
+        pinEnabled = true
+        return true
+    }
+
+    /** Quitar el PIN exige conocerlo: quien tenga el teléfono desbloqueado no puede desactivarlo sin él. */
+    fun removePin(pin: String): Boolean {
+        if (!AppLock.verify(pin, store.pinData)) return false
+        store.pinData = null; store.biometricEnabled = false
+        pinEnabled = false; biometric = false; locked = false
+        return true
+    }
+
+    fun enableBiometric(on: Boolean) { store.biometricEnabled = on; biometric = on }
+
+    fun enableHideBalances(on: Boolean) { store.hideBalances = on; hideBalances = on }
 
     fun setTheme(mode: String) { store.themeMode = mode; themeMode = mode }
 

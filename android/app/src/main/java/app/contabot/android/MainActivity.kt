@@ -2,20 +2,20 @@ package app.contabot.android
 
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.fragment.app.FragmentActivity
 import app.contabot.android.ui.ContabotApp
 
 /**
  * Contabot Android: interfaz nativa (Jetpack Compose) sobre la API v1 del servidor de cada persona, más la lectura de
  * pagos desde las notificaciones. Ya no hay WebView: todo se dibuja aquí con los tokens de diseño de la web.
  */
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private val vm: AppViewModel by viewModels()
 
     // contabot://connect?server=…&token=… (desde el navegador o la cámara) rellena los datos y conecta.
@@ -36,8 +36,14 @@ class MainActivity : ComponentActivity() {
         handleRoute(intent)
     }
 
+    override fun onStop() {
+        super.onStop()
+        vm.appLeft(System.currentTimeMillis())
+    }
+
     override fun onResume() {
         super.onResume()
+        vm.appReturned(System.currentTimeMillis())
         if (vm.connected) { SyncWorker.enqueue(this); SyncWorker.schedulePeriodic(this); AlertsWorker.sync(this, vm.store.alertsEnabled && AlertsWorker.canNotify(this)); LiveService.sync(this, vm.store.liveEnabled) }
     }
 
