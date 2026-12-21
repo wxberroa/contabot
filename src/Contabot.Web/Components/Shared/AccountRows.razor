@@ -67,6 +67,7 @@ else
         if (a.InstitutionName is { } bank) parts.Add(bank);
         parts.Add(Fmt.Kind(a.Kind));
         if (a.AccountNumber is { Length: > 0 } n) parts.Add(Fmt.MaskedNumber(n));
+        if (a.HolderName is { Length: > 0 } holder) parts.Add(holder);
         if (a.Kind is AccountKind.Loan or AccountKind.Mortgage)
         {
             if (a.MonthlyPayment is { } fee) parts.Add(T.F("cuota {0}", Fmt.Money(fee, a.Currency)));

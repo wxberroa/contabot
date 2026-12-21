@@ -2,6 +2,8 @@
 @using Contabot.Application.Accounts
 @inject ICommandHandler<EditAccountCommand, AccountId> Edit
 @inject ICommandHandler<SetAccountActiveCommand, AccountId> SetActive
+@inject ICommandHandler<SetAccountHolderCommand, AccountId> SetHolder
+@inject Contabot.Application.Users.IUserDirectory Users
 @inject IInstitutionQueries InstitutionQueries
 @inject IDialogService DialogService
 @inject ISnackbar Snackbar
@@ -16,6 +18,19 @@
             <input id="x-name" class="in" type="text" maxlength="80" @bind="_name" @bind:event="oninput" />
         </div>
         <InstitutionPicker Choice="_institution" Items="_institutions" Prefix="x" />
+        @if (_people.Count > 1)
+        {
+            <div class="field">
+                <label for="x-holder">@T["Titular"]</label>
+                <select id="x-holder" class="in" @bind="_holder">
+                    <option value="">@T["Sin titular"]</option>
+                    @foreach (var person in _people)
+                    {
+                        <option value="@person.Id">@person.DisplayName</option>
+                    }
+                </select>
+            </div>
+        }
         @if (Fmt.NumberLabel(Account.Kind) is { } numberLabel)
         {
             <div class="field">
@@ -85,6 +100,8 @@
     private DateOnly? _openingDate;
     private int _statementDay = 1, _graceDays = CreditCardTerms.TypicalGraceDays;
     private bool _saving;
+    private IReadOnlyList<Contabot.Application.Users.UserDto> _people = [];
+    private string _holder = string.Empty;
 
     private bool IsDebt => Account.Group == AccountGroup.Liability;
     private DateOnly Today => DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
@@ -100,6 +117,8 @@
         _statementDay = Account.StatementDay ?? 1;
         _graceDays = Account.GraceDays ?? CreditCardTerms.TypicalGraceDays;
         _loan = LoanFields.LoanForm.From(Account);
+        _people = await Users.ListAsync();
+        _holder = Account.HolderId ?? string.Empty;
         _institutions = await InstitutionQueries.ListAsync(); // una consulta cada vez: ver InstitutionPicker
     }
 
@@ -132,6 +151,8 @@
             Account.Id, _name, opening.Value, _openingDate, Fmt.NumberLabel(Account.Kind) is null ? null : _number,
             limit, _statementDay, _graceDays, fee, _loan.TermMonths, rate,
             _institution.ExistingId, _institution.NameToCreate, principal, _loan.Start, _loan.PaymentDay));
+        if (result.IsSuccess && _people.Count > 1 && (Account.HolderId ?? string.Empty) != _holder)
+            result = await SetHolder.HandleAsync(new SetAccountHolderCommand(Account.Id, _holder.Length == 0 ? null : _holder));
         _saving = false;
 
         if (result.IsFailure) { Snackbar.Add(T.Err(result.Error!), Severity.Error); return; }

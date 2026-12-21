@@ -243,6 +243,26 @@ public partial class ApiHostTests(ApiHost host) : IClassFixture<ApiHost>
     }
 
     [RequiresDatabaseFact]
+    public async Task El_titular_de_una_cuenta_se_asigna_se_ve_en_la_api_y_se_quita()
+    {
+        var account = await NewAccount(Full(), "Cuenta con titular", "checking", 10);
+        await using var scope = host.Services.CreateAsyncScope();
+        var set = scope.ServiceProvider.GetRequiredService<ICommandHandler<Contabot.Application.Accounts.SetAccountHolderCommand, Contabot.Domain.Accounts.AccountId>>();
+        var user = await scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>().FindByEmailAsync("api@example.com");
+
+        Assert.True((await set.HandleAsync(new(new(account), user!.Id))).IsSuccess);
+        var shown = await Json(await Full().GetAsync($"/api/v1/accounts/{account}"));
+        Assert.Equal(user.Id, shown.GetProperty("holderId").GetString());
+        Assert.Equal("Prueba", shown.GetProperty("holder").GetString());
+
+        Assert.True((await set.HandleAsync(new(new(account), null))).IsSuccess);
+        Assert.Equal(JsonValueKind.Null, (await Json(await Full().GetAsync($"/api/v1/accounts/{account}"))).GetProperty("holderId").ValueKind);
+
+        Assert.True((await set.HandleAsync(new(new(account), "no-existe"))).IsFailure);
+        Assert.True((await set.HandleAsync(new(new(Guid.NewGuid()), null))).IsFailure);
+    }
+
+    [RequiresDatabaseFact]
     public async Task Un_token_de_solo_lectura_no_puede_escribir()
     {
         var c = host.Client(host.ReadOnlyToken);

@@ -29,7 +29,9 @@ public sealed record AccountDto(
     string? AccountNumber = null,
     decimal? LoanOriginalPrincipal = null,
     DateOnly? LoanStartDate = null,
-    int? LoanPaymentDay = null);
+    int? LoanPaymentDay = null,
+    string? HolderId = null,
+    string? HolderName = null);
 
 public sealed record CategoryDto(CategoryId Id, string Name, string? Color);
 

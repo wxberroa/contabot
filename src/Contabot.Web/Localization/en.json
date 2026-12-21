@@ -1357,5 +1357,10 @@
   "No hay ingresos ni gastos este año en esta moneda.": "There is no income or spending this year in this currency.",
   "Ingresos y gastos por categoría y mes": "Income and spending by category and month",
   "Sin movimientos": "No transactions",
-  "Las transferencias entre tus cuentas no cuentan. El CSV trae las mismas filas, listo para una hoja de cálculo o para tu contador.": "Transfers between your accounts do not count. The CSV has the same rows, ready for a spreadsheet or your accountant."
+  "Las transferencias entre tus cuentas no cuentan. El CSV trae las mismas filas, listo para una hoja de cálculo o para tu contador.": "Transfers between your accounts do not count. The CSV has the same rows, ready for a spreadsheet or your accountant.",
+  "Titular": "Holder",
+  "Sin titular": "No holder",
+  "Solo tus cuentas tienen titular.": "Only your accounts have a holder.",
+  "Los comercios y las fuentes de ingreso no tienen titular.": "Merchants and income sources have no holder.",
+  "El titular no es válido.": "The holder is not valid."
 }
