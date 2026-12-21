@@ -33,6 +33,12 @@ public sealed class McpToolbox(
 
     private DateOnly Today => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
 
+    private const string TString = "string";
+    private const string TInteger = "integer";
+    private const string AccountKey = "accountId";
+    private const string CategoryKey = "categoryId";
+    private const string CurrencyKey = "currency";
+
     public IReadOnlyList<McpTool> Build() =>
     [
         new("list_accounts",
@@ -42,34 +48,34 @@ public sealed class McpToolbox(
         new("list_transactions",
             "Lista movimientos, del más reciente al más antiguo. Filtra por fechas (AAAA-MM-DD), cuenta, categoría o texto; take máx. 200 (por defecto 50).",
             ApiScope.TransactionsRead,
-            Schema(("from", "string", "Fecha inicial AAAA-MM-DD"), ("to", "string", "Fecha final AAAA-MM-DD"),
-                ("accountId", "string", "Id de la cuenta"), ("categoryId", "string", "Id de la categoría"),
-                ("search", "string", "Texto a buscar en la descripción o el comercio"), ("take", "integer", "Cuántos devolver (1-200)"),
-                ("skip", "integer", "Cuántos saltar")),
+            Schema(("from", TString, "Fecha inicial AAAA-MM-DD"), ("to", TString, "Fecha final AAAA-MM-DD"),
+                (AccountKey, TString, "Id de la cuenta"), (CategoryKey, TString, "Id de la categoría"),
+                ("search", TString, "Texto a buscar en la descripción o el comercio"), ("take", TInteger, "Cuántos devolver (1-200)"),
+                ("skip", TInteger, "Cuántos saltar")),
             ListTransactionsAsync),
         new("get_summary",
             "Resumen de un mes en una divisa: activos, deudas, patrimonio, ingresos, gastos y gasto por categoría.",
-            ApiScope.SummaryRead, Schema(("month", "string", "Mes AAAA-MM (por defecto el actual)"), ("currency", "string", "Código de divisa, p. ej. USD")),
+            ApiScope.SummaryRead, Schema(("month", TString, "Mes AAAA-MM (por defecto el actual)"), (CurrencyKey, TString, "Código de divisa, p. ej. USD")),
             GetSummaryAsync),
         new("get_budgets",
             "Presupuestos de un mes: límite, gastado y porcentaje por categoría.",
-            ApiScope.SummaryRead, Schema(("month", "string", "Mes AAAA-MM (por defecto el actual)"), ("currency", "string", "Código de divisa")),
+            ApiScope.SummaryRead, Schema(("month", TString, "Mes AAAA-MM (por defecto el actual)"), (CurrencyKey, TString, "Código de divisa")),
             GetBudgetsAsync),
         new("get_upcoming",
             "Próximos pagos: recurrentes que tocan y fechas límite de tarjetas.",
-            ApiScope.SummaryRead, Schema(("days", "integer", "Ventana en días (1-90, por defecto 14)")), GetUpcomingAsync),
+            ApiScope.SummaryRead, Schema(("days", TInteger, "Ventana en días (1-90, por defecto 14)")), GetUpcomingAsync),
         new("get_stats",
             "Estadísticas de los últimos meses: ingresos, gastos, ahorro, patrimonio, categorías y gastos hormiga.",
-            ApiScope.StatsRead, Schema(("months", "integer", "Meses (1-24, por defecto 6)"), ("currency", "string", "Código de divisa")),
+            ApiScope.StatsRead, Schema(("months", TInteger, "Meses (1-24, por defecto 6)"), (CurrencyKey, TString, "Código de divisa")),
             GetStatsAsync),
         new("create_transaction",
             "Registra un movimiento. type: expense, income o transfer. amount siempre positivo. accountId es tu cuenta " +
             "(origen del gasto/transferencia, destino del ingreso); las transferencias necesitan targetAccountId (pagar una tarjeta es una transferencia a ella).",
             ApiScope.TransactionsWrite,
             Schema(required: ["type", "date", "amount", "accountId"],
-                ("type", "string", "expense | income | transfer"), ("date", "string", "Fecha AAAA-MM-DD"), ("amount", "number", "Importe positivo"),
-                ("accountId", "string", "Id de tu cuenta"), ("description", "string", "Descripción"), ("payee", "string", "Comercio o fuente"),
-                ("targetAccountId", "string", "Solo transferencias: cuenta destino"), ("categoryId", "string", "Id de la categoría")),
+                ("type", TString, "expense | income | transfer"), ("date", TString, "Fecha AAAA-MM-DD"), ("amount", "number", "Importe positivo"),
+                (AccountKey, TString, "Id de tu cuenta"), ("description", TString, "Descripción"), ("payee", TString, "Comercio o fuente"),
+                ("targetAccountId", TString, "Solo transferencias: cuenta destino"), (CategoryKey, TString, "Id de la categoría")),
             CreateTransactionAsync, ReadOnly: false),
     ];
 
@@ -87,8 +93,8 @@ public sealed class McpToolbox(
     {
         var filter = new TransactionFilter(
             Date(args, "from"), Date(args, "to"),
-            Guid(args, "accountId") is { } a ? new AccountId(a) : null,
-            Guid(args, "categoryId") is { } c ? new CategoryId(c) : null,
+            Guid(args, AccountKey) is { } a ? new AccountId(a) : null,
+            Guid(args, CategoryKey) is { } c ? new CategoryId(c) : null,
             Text(args, "search"), Math.Clamp(Int(args, "take") ?? 50, 1, 200), Skip: Math.Max(Int(args, "skip") ?? 0, 0));
         return Json((await finance.GetTransactionsAsync(filter, ct)).Select(ApiTransaction.From));
     }
@@ -96,13 +102,13 @@ public sealed class McpToolbox(
     private async Task<McpToolResult> GetSummaryAsync(JsonElement args, CancellationToken ct)
     {
         if (!TryMonth(args, out var first, out var failure)) return failure!;
-        return Json(ApiSummary.From(await finance.GetDashboardAsync(first, Text(args, "currency"), ct), first));
+        return Json(ApiSummary.From(await finance.GetDashboardAsync(first, Text(args, CurrencyKey), ct), first));
     }
 
     private async Task<McpToolResult> GetBudgetsAsync(JsonElement args, CancellationToken ct)
     {
         if (!TryMonth(args, out var first, out var failure)) return failure!;
-        var code = Text(args, "currency") ?? (await finance.GetDashboardAsync(first, null, ct)).Currency;
+        var code = Text(args, CurrencyKey) ?? (await finance.GetDashboardAsync(first, null, ct)).Currency;
         return Json(ApiBudgets.From(await budgets.GetAsync(first, code, ct)));
     }
 
@@ -110,7 +116,7 @@ public sealed class McpToolbox(
         Json(ApiUpcoming.From(await upcoming.GetAsync(Today, Math.Clamp(Int(args, "days") ?? 14, 1, 90), ct)));
 
     private async Task<McpToolResult> GetStatsAsync(JsonElement args, CancellationToken ct) =>
-        Json(await stats.GetAsync(new StatsRequest(Today, Math.Clamp(Int(args, "months") ?? 6, 1, 24), Text(args, "currency"), null, null), ct));
+        Json(await stats.GetAsync(new StatsRequest(Today, Math.Clamp(Int(args, "months") ?? 6, 1, 24), Text(args, CurrencyKey), null, null), ct));
 
     private async Task<McpToolResult> CreateTransactionAsync(JsonElement args, CancellationToken ct)
     {
@@ -118,12 +124,12 @@ public sealed class McpToolbox(
             return Fail("type debe ser expense, income o transfer.");
         if (Date(args, "date") is not { } date) return Fail("date es obligatorio con el formato AAAA-MM-DD.");
         if (Decimal(args, "amount") is not { } amount) return Fail("amount es obligatorio y debe ser un número.");
-        if (Guid(args, "accountId") is not { } account) return Fail("accountId es obligatorio (usa list_accounts).");
+        if (Guid(args, AccountKey) is not { } account) return Fail("accountId es obligatorio (usa list_accounts).");
 
         var result = await record.HandleAsync(new RecordTransactionCommand(
             type, date, amount, new AccountId(account), Text(args, "description"), Text(args, "payee"),
             Guid(args, "targetAccountId") is { } t ? new AccountId(t) : null,
-            Guid(args, "categoryId") is { } c ? new CategoryId(c) : null, null, null), ct);
+            Guid(args, CategoryKey) is { } c ? new CategoryId(c) : null, null, null), ct);
 
         return result.IsFailure
             ? Fail(Loc.OfError(result.Error!))
@@ -180,7 +186,7 @@ public sealed class McpToolbox(
         foreach (var (name, type, description) in properties)
             props[name] = new JsonObject { ["type"] = type, ["description"] = description };
         var schema = new JsonObject { ["type"] = "object", ["properties"] = props };
-        if (required.Length > 0) schema["required"] = new JsonArray(required.Select(r => (JsonNode)JsonValue.Create(r)!).ToArray());
+        if (required.Length > 0) schema["required"] = new JsonArray(required.Select(r => (JsonNode)JsonValue.Create(r)).ToArray());
         return schema;
     }
 }

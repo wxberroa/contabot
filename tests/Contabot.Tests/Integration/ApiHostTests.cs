@@ -150,7 +150,7 @@ public partial class ApiHostTests(ApiHost host) : IClassFixture<ApiHost>
         Assert.Equal(HttpStatusCode.NotFound, (await c.GetAsync($"/api/v1/transactions/{Guid.NewGuid()}")).StatusCode);
     }
 
-    private async Task<JsonElement> Mcp(HttpClient c, string method, string? parameters = null)
+    private static async Task<JsonElement> Mcp(HttpClient c, string method, string? parameters = null)
     {
         var message = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"" + method + "\"" + (parameters is null ? "" : ",\"params\":" + parameters) + "}";
         var r = await c.PostAsync("/mcp", Body(message));
