@@ -1085,3 +1085,14 @@ ul.plain { margin: 0; padding-left: 18px; color: var(--t2); display: grid; gap: 
 .swatch.pick:hover { transform: scale(1.1); }
 .swatch.pick.on { box-shadow: 0 0 0 2px var(--bg2), 0 0 0 4px var(--t1); }
 @media (max-width: 720px) { .th.ct, .td.ct { grid-template-columns: minmax(0, 1fr) auto; } .td.ct .c-x { display: none; } }
+
+/* Plan anual: cuadrícula previsto/real por mes o trimestre */
+.plan-wrap { overflow-x: auto; border-top: 1px solid var(--line); margin-top: 8px; }
+.plan-grid { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.plan-grid th, .plan-grid td { padding: 8px 12px; text-align: right; white-space: nowrap; font-weight: 400; }
+.plan-grid thead th { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--t3); font-weight: 500; padding-top: 12px; }
+.plan-grid th:first-child, .plan-grid td:first-child { text-align: left; position: sticky; left: 0; background: var(--bg); }
+.plan-grid .grp th { padding-top: 20px; color: var(--t1); font-size: 14px; font-weight: 600; text-align: left; }
+.plan-grid .plan td, .plan-grid .plan th { color: var(--t3); }
+.plan-grid tbody tr:not(.grp) { border-bottom: 1px solid var(--line); }
+.plan-grid .tot { font-weight: 600; border-left: 1px solid var(--line2); }

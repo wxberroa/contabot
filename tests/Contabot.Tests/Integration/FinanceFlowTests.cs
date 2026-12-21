@@ -767,6 +767,49 @@ public sealed class FinanceFlowTests : IAsyncLifetime
     }
 
     [RequiresDatabaseFact]
+    public async Task El_plan_anual_compara_lo_previsto_con_lo_real_por_mes()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var open = sp.GetRequiredService<ICommandHandler<OpenAccountCommand, AccountId>>();
+        var record = sp.GetRequiredService<ICommandHandler<RecordTransactionCommand, RecordedTransaction>>();
+        var createCategory = sp.GetRequiredService<ICommandHandler<CreateCategoryCommand, CategoryId>>();
+        var set = sp.GetRequiredService<ICommandHandler<SetBudgetCommand, BudgetId>>();
+        var createRecurring = sp.GetRequiredService<ICommandHandler<CreateRecurringCommand, RecurringTransactionId>>();
+        var plans = sp.GetRequiredService<IYearPlanQueries>();
+
+        var bank = (await open.HandleAsync(new OpenAccountCommand("Banco", AccountKind.Checking, "EUR", 5000m))).Value;
+        var food = (await createCategory.HandleAsync(new CreateCategoryCommand("Comida", null))).Value;
+        var home = (await createCategory.HandleAsync(new CreateCategoryCommand("Casa", null))).Value;
+        await set.HandleAsync(new SetBudgetCommand(food, 200m, "EUR"));
+        await set.HandleAsync(new SetBudgetCommand(food, 300m, "EUR", OnlyMonth: new DateOnly(2027, 12, 1)));
+        await createRecurring.HandleAsync(new CreateRecurringCommand(
+            TransactionType.Income, 2500m, bank, Frequency.Monthly, new DateOnly(2027, 1, 28), Description: "Nómina", Payee: "Empresa"));
+        await createRecurring.HandleAsync(new CreateRecurringCommand(
+            TransactionType.Expense, 700m, bank, Frequency.Monthly, new DateOnly(2027, 1, 3), Description: "Alquiler", Payee: "Casero", CategoryId: home));
+
+        await record.HandleAsync(new RecordTransactionCommand(TransactionType.Expense, new DateOnly(2027, 3, 4), 90m, bank, Payee: "Super", CategoryId: food));
+        await record.HandleAsync(new RecordTransactionCommand(TransactionType.Expense, new DateOnly(2027, 3, 9), 12m, bank, Payee: "Kiosco"));
+        await record.HandleAsync(new RecordTransactionCommand(TransactionType.Income, new DateOnly(2027, 3, 28), 2600m, bank, Payee: "Empresa"));
+        await record.HandleAsync(new RecordTransactionCommand(TransactionType.Expense, new DateOnly(2026, 3, 4), 999m, bank, Payee: "Otro año", CategoryId: food));
+
+        var plan = await plans.GetAsync(2027, "EUR");
+        Assert.Equal((2027, "EUR", 12), (plan.Year, plan.Currency, plan.Months.Count));
+        Assert.Equal(200m + 700m, plan.Months[0].PlannedExpense);                  // presupuesto + alquiler (Casa no tiene presupuesto)
+        Assert.Equal(300m + 700m, plan.Months[11].PlannedExpense);                 // diciembre con su propio límite
+        Assert.Equal(2500m, plan.Months[0].PlannedIncome);
+        Assert.Equal((102m, 2600m), (plan.Months[2].ActualExpense, plan.Months[2].ActualIncome));
+        Assert.Equal(0m, plan.Months[0].ActualExpense);                           // solo cuenta el año pedido
+
+        Assert.Equal(["Casa", "Comida", "Sin categoría"], plan.Categories.Select(c => c.Name).ToArray());
+        Assert.Equal((11 * 200m + 300m, 90m), (plan.Categories[1].Planned, plan.Categories[1].Actual));
+        Assert.Equal(12m, plan.Categories[2].Actual);
+
+        var empty = await plans.GetAsync(2027, "USD");
+        Assert.Equal(0m, empty.Total.PlannedExpense + empty.Total.ActualExpense);
+    }
+
+    [RequiresDatabaseFact]
     public async Task Un_presupuesto_compara_el_limite_con_lo_gastado_del_mes()
     {
         await using var scope = _root.CreateAsyncScope();

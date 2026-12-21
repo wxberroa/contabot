@@ -58,6 +58,12 @@ public interface IBudgetQueries
     Task<IReadOnlyList<string>> CurrenciesAsync(CancellationToken ct = default);
 }
 
+public interface IYearPlanQueries
+{
+    /// <summary>El plan del año en una moneda: previsto (presupuestos y recurrentes) frente a lo real.</summary>
+    Task<Contabot.Application.Planning.YearPlan> GetAsync(int year, string currency, CancellationToken ct = default);
+}
+
 public sealed record RuleDto(CategoryRuleId Id, string Pattern, CategoryId CategoryId, string CategoryName);
 
 public interface ICategoryRuleQueries
