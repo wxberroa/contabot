@@ -7,6 +7,7 @@ using Contabot.Infrastructure.Persistence;
 using Contabot.Web.Components;
 using Contabot.Infrastructure.Identity;
 using Contabot.Web.Api;
+using Contabot.Web.Api.Mcp;
 using Contabot.Web.Services;
 using Contabot.Domain.Security;
 using System.Text.Json;
@@ -81,7 +82,7 @@ builder.Services.AddOpenApi("v1", o => o.AddDocumentTransformer((doc, _, _) =>
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    static bool IsApi(HttpContext c) => c.Request.Path.StartsWithSegments("/api");
+    static bool IsApi(HttpContext c) => c.Request.Path.StartsWithSegments("/api") || c.Request.Path.StartsWithSegments(McpEndpoints.Path);
     static string? PublicIdOf(HttpContext c) =>
         ApiToken.TryParse(c.Request.Headers.Authorization.ToString().Replace("Bearer ", "", StringComparison.OrdinalIgnoreCase).Trim(),
             out var id, out _) ? id : null;
@@ -107,6 +108,7 @@ if (builder.Configuration.GetValue("Hosting:ForwardedHeaders", false))
         o.KnownIPNetworks.Clear();
         o.KnownProxies.Clear();
     });
+builder.Services.AddScoped<Contabot.Web.Api.Mcp.McpToolbox>();
 builder.Services.AddScoped<AppEvents>();
 builder.Services.AddScoped<Loc>();
 Contabot.Application.Abstractions.Tr.Provider = Loc.OfF;   // textos que genera la aplicación (avisos, lecturas, importaciones)
@@ -165,7 +167,7 @@ if (!app.Environment.IsDevelopment())
 }
 // Las páginas de error son para la interfaz. En /api el código HTTP original debe llegar intacto:
 // re-ejecutar un POST contra /not-found convertía un 403 en un 400 HTML.
-app.UseWhen(ctx => !ctx.Request.Path.StartsWithSegments("/api"),
+app.UseWhen(ctx => !ctx.Request.Path.StartsWithSegments("/api") && !ctx.Request.Path.StartsWithSegments(McpEndpoints.Path),
     web => web.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true));
 if (builder.Configuration.GetValue("Hosting:HttpsRedirection", true))
     app.UseHttpsRedirection();
@@ -184,6 +186,7 @@ app.UseAntiforgery();
 
 app.MapStaticAssets().AllowAnonymous();
 app.MapContabotApi();
+app.MapContabotMcp();
 app.MapHub<Contabot.Web.Api.LiveHub>("/api/v1/live");
 app.MapReceiptFiles();
 app.MapExports();
