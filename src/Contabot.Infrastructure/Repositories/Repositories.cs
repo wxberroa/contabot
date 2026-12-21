@@ -187,6 +187,9 @@ internal sealed class BudgetRepository(ContabotDbContext db) : IBudgetRepository
     public Task<Budget?> FindAsync(CategoryId categoryId, Currency currency, CancellationToken ct = default) =>
         db.Budgets.FirstOrDefaultAsync(b => b.CategoryId == categoryId && b.Limit.Currency == currency, ct);
 
+    public async Task<IReadOnlyList<Budget>> ListAsync(Currency currency, CancellationToken ct = default) =>
+        await db.Budgets.Where(b => b.Limit.Currency == currency).ToListAsync(ct);
+
     public void Add(Budget budget) => db.Budgets.Add(budget);
     public void Remove(Budget budget) => db.Budgets.Remove(budget);
 }

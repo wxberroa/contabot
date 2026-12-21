@@ -5,6 +5,8 @@
 @inject IBudgetQueries Queries
 @inject IFinanceQueries Finance
 @inject ICommandHandler<DeleteBudgetCommand, BudgetId> Delete
+@inject ICommandHandler<ClearBudgetMonthCommand, BudgetId> ClearMonth
+@inject ICommandHandler<CopyBudgetMonthCommand, int> CopyMonth
 @inject IDialogService DialogService
 @inject ISnackbar Snackbar
 @inject TimeProvider Clock
@@ -35,6 +37,10 @@ else
     <div class="chips" role="group" aria-label="@T["Mes"]">
         <button type="button" class="chip" @onclick="() => Move(-1)" aria-label="@T["Mes anterior"]">@T["‹ Anterior"]</button>
         <button type="button" class="chip" @onclick="() => Move(1)" disabled="@(_month >= ThisMonth)" aria-label="@T["Mes siguiente"]">@T["Siguiente ›"]</button>
+        @if (Session.CanWrite && o.Budgets.Count > 0)
+        {
+            <button type="button" class="chip" @onclick="CopyPrevious" title="@T["Deja los límites de este mes iguales a los del mes anterior"]">@T["Copiar del mes anterior"]</button>
+        }
         @if (_currencies.Count > 1)
         {
             <span class="chips-lbl">@T["Ver en"]</span>
@@ -63,11 +69,21 @@ else
             @foreach (var b in o.Budgets)
             {
                 var line = b;
-                var pct = line.Limit <= 0 ? 0 : (double)(line.Spent / line.Limit);
+                var pct = line.Available <= 0 ? (line.Spent > 0 ? 1 : 0) : (double)(line.Spent / line.Available);
                 <div class="td bg @(line.IsOver ? "over" : null)">
                     <span>
                         @line.Category
-                        <span class="sub">@Fmt.Money(line.Spent, o.Currency) de @Fmt.Money(line.Limit, o.Currency)</span>
+                        <span class="sub">
+                            @Fmt.Money(line.Spent, o.Currency) de @Fmt.Money(line.Available, o.Currency)
+                            @if (line.Carry != 0)
+                            {
+                                <text> · @(line.Carry > 0 ? T.F("incluye {0} del mes anterior", Fmt.Money(line.Carry, o.Currency)) : T.F("descuenta {0} del mes anterior", Fmt.Abs(line.Carry, o.Currency)))</text>
+                            }
+                            @if (line.MonthOverride)
+                            {
+                                <text> · @T["límite solo de este mes"]</text>
+                            }
+                        </span>
                     </span>
                     <span class="c-x">
                         <span class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100"
@@ -80,6 +96,10 @@ else
                     </span>
                     <span class="acts">
                         <button class="btn btn-sm text" type="button" @onclick="() => OpenDialog(line)">@T["Cambiar"]</button>
+                        @if (line.MonthOverride)
+                        {
+                            <button class="btn btn-sm text" type="button" @onclick="() => ResetMonth(line)">@T["Volver al habitual"]</button>
+                        }
                         <button class="btn btn-sm text danger" type="button" @onclick="() => Remove(line)">@T["Quitar"]</button>
                     </span>
                 </div>
@@ -170,10 +190,28 @@ else
             { x => x.Currency, _overview.Currency },
             { x => x.Categories, categories },
             { x => x.Line, line },
+            { x => x.Month, _month },
         };
         var dialog = await DialogService.ShowAsync<BudgetDialog>(T["Presupuesto"], parameters,
             new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
         if (await dialog.Result is { Canceled: false }) Events.NotifyDataChanged();
+    }
+
+    private async Task CopyPrevious()
+    {
+        if (_overview is null) return;
+        var result = await CopyMonth.HandleAsync(new CopyBudgetMonthCommand(_overview.Currency, _month.AddMonths(-1), _month));
+        if (result.IsFailure) { Snackbar.Add(T.Err(result.Error!), Severity.Error); return; }
+        Snackbar.Add(result.Value == 0 ? T["Este mes ya tenía los mismos límites que el anterior."] : T.F("Límites copiados del mes anterior ({0}).", result.Value), Severity.Success);
+        if (result.Value > 0) Events.NotifyDataChanged();
+    }
+
+    private async Task ResetMonth(BudgetLine line)
+    {
+        if (line.Id is not { } id) return;
+        var result = await ClearMonth.HandleAsync(new ClearBudgetMonthCommand(id, _month));
+        if (result.IsFailure) Snackbar.Add(T.Err(result.Error!), Severity.Error);
+        else Events.NotifyDataChanged();
     }
 
     private async Task Remove(BudgetLine line)

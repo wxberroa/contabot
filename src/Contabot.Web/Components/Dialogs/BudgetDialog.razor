@@ -18,6 +18,11 @@
             <input id="b-limit" class="in mono" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" autofocus
                    @bind="_limitText" @bind:event="oninput" @onkeydown="OnKey" />
         </div>
+        @if (Line?.Id is not null)
+        {
+            <label class="chk"><input type="checkbox" @bind="_onlyMonth" /> @T.F("Solo para {0}", MonthLabel)</label>
+        }
+        <label class="chk"><input type="checkbox" @bind="_rollover" /> @T["Arrastrar al mes siguiente lo que sobre o se pase"]</label>
         <div class="note">@T.F("El límite se repite cada mes. Solo cuentan los gastos de esa categoría en {0}.", Currency)</div>
     </DialogContent>
     <DialogActions>
@@ -35,6 +40,12 @@
     [Parameter, EditorRequired] public IReadOnlyList<CategoryDto> Categories { get; set; } = [];
     /// <summary>Si se indica, se cambia su límite (o se presupuesta la categoría que aún no lo tenía).</summary>
     [Parameter] public BudgetLine? Line { get; set; }
+    /// <summary>Mes que se está viendo (día 1): al elegir «solo este mes», el límite vale únicamente para él.</summary>
+    [Parameter] public DateOnly Month { get; set; }
+
+    private bool _onlyMonth;
+    private bool _rollover;
+    private string MonthLabel => Month.ToString("MMMM yyyy", System.Globalization.CultureInfo.CurrentCulture);
 
     private Guid? _category;
     private string? _limitText;
@@ -43,6 +54,7 @@
     protected override void OnInitialized()
     {
         _category = Line?.CategoryId.Value ?? Categories.FirstOrDefault()?.Id.Value;
+        _rollover = Line?.Rollover ?? false;
         if (Line is { Limit: > 0 } l)
             _limitText = l.Limit.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture);
     }
@@ -59,7 +71,7 @@
         if (!Fmt.TryParseAmount(_limitText, out var limit) || limit <= 0) { Snackbar.Add(T["Indica un límite mayor que cero."], Severity.Warning); return; }
 
         _saving = true;
-        var result = await Set.HandleAsync(new SetBudgetCommand(new CategoryId(category), limit, Currency));
+        var result = await Set.HandleAsync(new SetBudgetCommand(new CategoryId(category), limit, Currency, _rollover, _onlyMonth ? Month : null));
         _saving = false;
 
         if (result.IsFailure) { Snackbar.Add(T.Err(result.Error!), Severity.Error); return; }

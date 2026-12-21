@@ -1210,5 +1210,16 @@
   "Intereses y comisiones": "Interest and fees",
   "Otros": "Other",
   "Nueva categoría…": "New category…",
-  "Crear, editar y eliminar categorías": "Create, edit and delete categories"
+  "Crear, editar y eliminar categorías": "Create, edit and delete categories",
+  "Solo para {0}": "Only for {0}",
+  "Arrastrar al mes siguiente lo que sobre o se pase": "Carry what is left over (or overspent) into the next month",
+  "Copiar del mes anterior": "Copy from last month",
+  "Deja los límites de este mes iguales a los del mes anterior": "Makes this month's limits the same as last month's",
+  "incluye {0} del mes anterior": "includes {0} from last month",
+  "descuenta {0} del mes anterior": "minus {0} from last month",
+  "límite solo de este mes": "limit for this month only",
+  "Volver al habitual": "Back to the usual limit",
+  "Este mes ya tenía los mismos límites que el anterior.": "This month already had the same limits as last month.",
+  "Límites copiados del mes anterior ({0}).": "Limits copied from last month ({0}).",
+  "Elige dos meses distintos.": "Pick two different months."
 }

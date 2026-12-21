@@ -138,11 +138,16 @@ public sealed record ApiCurrency(string Code, string Name, string Symbol, int De
 /// <param name="Language">Idioma elegido por su dueño en el perfil (<c>es</c>, <c>en</c>…), o <c>null</c> si no eligió ninguno: el cliente usa entonces el del dispositivo.</param>
 public sealed record ApiTokenInfo(string Name, IReadOnlyList<string> Scopes, string? Language = null);
 
-/// <param name="Percent">Porcentaje del límite ya gastado (puede pasar de 100).</param>
-public sealed record ApiBudgetLine(Guid CategoryId, string Category, decimal Limit, decimal Spent, decimal Remaining, decimal Percent)
+/// <param name="Limit">Límite que vale ese mes (puede ser propio del mes).</param>
+/// <param name="Carry">Lo que se arrastra de meses anteriores si el presupuesto tiene arrastre (negativo si se pasó).</param>
+/// <param name="Remaining">Lo que queda: límite + arrastre − gastado.</param>
+/// <param name="Percent">Porcentaje de lo disponible (límite + arrastre) ya gastado (puede pasar de 100).</param>
+public sealed record ApiBudgetLine(Guid CategoryId, string Category, decimal Limit, decimal Spent, decimal Remaining, decimal Percent,
+    decimal Carry = 0m, bool Rollover = false)
 {
     public static ApiBudgetLine From(BudgetLine b) =>
-        new(b.CategoryId.Value, b.Category, b.Limit, b.Spent, b.Remaining, b.Limit > 0 ? Math.Round(b.Spent * 100 / b.Limit, 1) : 0m);
+        new(b.CategoryId.Value, b.Category, b.Limit, b.Spent, b.Remaining, b.Available > 0 ? Math.Round(b.Spent * 100 / b.Available, 1) : 0m,
+            b.Carry, b.Rollover);
 }
 
 public sealed record ApiUnbudgeted(Guid CategoryId, string Category, decimal Spent);
