@@ -1,10 +1,13 @@
 @using Contabot.Application.Transactions
 @using Contabot.Application.Receipts
+@using Contabot.Application.Ai
 @using Contabot.Domain.Receipts
 @inject IFinanceQueries Queries
 @inject ICommandHandler<RecordTransactionCommand, RecordedTransaction> Record
 @inject ICommandHandler<AttachReceiptCommand, ReceiptId> Attach
 @inject ICommandHandler<EditTransactionCommand, TransactionId> EditTx
+@inject IReceiptScanner Scanner
+@inject IAiQueries AiQueries
 @inject ISnackbar Snackbar
 @inject TimeProvider Clock
 
@@ -116,6 +119,13 @@
                         {
                             <span class="hint">@T["Opcional: foto o PDF del comprobante."]</span>
                         }
+                        @if (_canAi && ReadableReceipt is not null)
+                        {
+                            <button class="btn ghost" type="button" @onclick="ScanReceipt" disabled="@(_scanning || _saving)">
+                                <Ico Name="camera" Size="16" /> @(_scanning ? T["Leyendo el recibo…"] : T["Rellenar con IA"])
+                            </button>
+                            <span class="hint">@T["La foto se envía al proveedor de IA que configuraste. Revisa los datos antes de guardar."]</span>
+                        }
                     </div>
                 </div>
             }
@@ -146,7 +156,7 @@
     private string? _payee;
     private string? _description;
     private DateOnly _date;
-    private bool _saving;
+    private bool _saving, _scanning, _canAi;
     private bool _multiCurrency;
     private string? _rateText, _otherText;
     private readonly List<ReceiptPicker.PickedFile> _receipts = [];
@@ -233,6 +243,7 @@
         _accounts = Editing is null ? own.Where(a => a.IsActive).ToList() : own.ToList();
         _multiCurrency = _accounts.Select(a => a.Currency).Distinct().Count() > 1;
         _categories = await Queries.GetCategoriesAsync();
+        _canAi = Editing is null && (await AiQueries.GetAsync()).CanChat;
         _account = (_accounts.FirstOrDefault(a => a.Group == AccountGroup.Asset) ?? _accounts.FirstOrDefault())?.Id.Value;
 
         if (Editing is { } t) Prefill(t);
@@ -265,6 +276,32 @@
     }
 
     private void AddPending(ReceiptPicker.PickedFile file) => _receipts.Add(file);
+
+    /// <summary>La primera foto que la IA puede leer (JPG, PNG o WebP; no PDF ni HEIC).</summary>
+    private ReceiptPicker.PickedFile? ReadableReceipt =>
+        _receipts.FirstOrDefault(f => ReceiptFormat.Detect(f.Content) is ReceiptFormat.Jpeg or ReceiptFormat.Png or ReceiptFormat.WebP);
+
+    /// <summary>Rellena el formulario con lo que la IA lee en el recibo; la persona lo revisa antes de guardar.</summary>
+    private async Task ScanReceipt()
+    {
+        if (ReadableReceipt is not { } file) return;
+        _scanning = true;
+        var scan = await Scanner.ScanAsync(file.Content);
+        _scanning = false;
+
+        if (!scan.Succeeded) { Snackbar.Add(scan.Error!, Severity.Warning); return; }
+
+        if (scan.Total is { } total) _amountText = total.ToString("0.00", Es);
+        if (scan.Merchant is { } merchant) _payee = merchant;
+        if (scan.Date is { } date) _date = date;
+        if (scan.CategoryId is { } category) _category = category;
+        if (scan.Note is { } note && string.IsNullOrWhiteSpace(_description)) _description = note;
+
+        if (scan.Currency is { } currency && currency != CurrentCurrency)
+            Snackbar.Add(T.F("El recibo parece estar en {0} y la cuenta es en {1}: revisa el importe.", currency, CurrentCurrency), Severity.Warning);
+        else
+            Snackbar.Add(T["Datos leídos del recibo: revísalos antes de guardar."], Severity.Info);
+    }
 
     private async Task Save()
     {

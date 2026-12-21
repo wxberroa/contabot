@@ -151,6 +151,55 @@ public sealed class CategorizeIntegrationTests : IAsyncLifetime
         Assert.Equal(0, _ai.Calls);
     }
 
+    private static readonly byte[] Jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10];
+
+    [RequiresDatabaseFact]
+    public async Task El_escaner_envia_la_foto_y_solo_los_nombres_de_las_categorias_y_devuelve_los_datos_leidos()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var bank = await Bank(sp);
+        var food = await Category(sp, "Alimentación");
+        await Spend(sp, bank, "2026-12-01", 777, "Movimiento secreto");
+
+        _ai.Reply = _ => AiReply.Ok("""{"comercio":"Mercadona","fecha":"2026-12-18","total":45.5,"moneda":"EUR","categoria":"alimentacion"}""");
+        var scan = await Get<IReceiptScanner>(sp).ScanAsync(Jpeg);
+
+        Assert.True(scan.Succeeded, scan.Error);
+        Assert.Equal(("Mercadona", 45.5m, food.Value), (scan.Merchant, scan.Total, scan.CategoryId));
+        var request = _ai.Last!;
+        Assert.Equal("image/jpeg", request.Image!.MediaType);
+        Assert.Equal(Jpeg, request.Image.Data);
+        Assert.Contains("Alimentación", request.User);
+        Assert.Contains("Salud", request.User);
+        Assert.DoesNotContain("777", request.User);                    // ni importes ni movimientos viajan al modelo
+        Assert.DoesNotContain("Movimiento secreto", request.User);
+        Assert.DoesNotContain("Banco", request.User);
+    }
+
+    [RequiresDatabaseFact]
+    public async Task El_escaner_rechaza_formatos_pesos_o_ia_apagada_sin_llamar_al_modelo_y_avisa_si_no_lee_nada()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var scanner = Get<IReceiptScanner>(scope.ServiceProvider);
+
+        var pdf = await scanner.ScanAsync("%PDF-1.7 hola"u8.ToArray());
+        Assert.Contains("JPG, PNG o WebP", pdf.Error);
+        var huge = await scanner.ScanAsync([.. Jpeg, .. new byte[5 * 1024 * 1024]]);
+        Assert.Contains("5 MB", huge.Error);
+        Assert.Equal(0, _ai.Calls);
+
+        _ai.Reply = _ => AiReply.Ok("""{"comercio":null}""");
+        Assert.Contains("nítida", (await scanner.ScanAsync(Jpeg)).Error);
+        _ai.Reply = _ => AiReply.Fail("Sin conexión.");
+        Assert.Equal("Sin conexión.", (await scanner.ScanAsync(Jpeg)).Error);
+
+        _store.Config = AiConfig.Off;
+        var calls = _ai.Calls;
+        Assert.Contains("desactivada", (await scanner.ScanAsync(Jpeg)).Error);
+        Assert.Equal(calls, _ai.Calls);
+    }
+
     [RequiresDatabaseFact]
     public async Task Un_fallo_del_modelo_o_una_respuesta_ilegible_no_rompen_nada()
     {

@@ -326,6 +326,62 @@ public class AiTests
         Assert.DoesNotContain("g-key", request.Url!.ToString());
     }
 
+    private static readonly AiImage Photo = new("image/jpeg", [0xFF, 0xD8, 0xFF, 0x01]);
+
+    private static async Task<(AiReply Reply, string Body)> AskWithPhoto(AiProvider provider, string json)
+    {
+        var (url, served) = Serve(200, json);
+        var store = new MemoryStore { Value = new AiStored(new AiConfig(true, provider, "m1", url, true), "enc:k") };
+        using var sp = Build(store);
+        var reply = await sp.GetRequiredService<IAiClient>().CompleteAsync(new AiRequest("sistema", "lee esto", Image: Photo));
+        return (reply, (await served).Body);
+    }
+
+    [Fact]
+    public async Task Claude_recibe_la_foto_como_parte_de_imagen_base64_antes_del_texto()
+    {
+        var (reply, body) = await AskWithPhoto(AiProvider.Anthropic, """{"content":[{"type":"text","text":"ok"}]}""");
+
+        Assert.True(reply.Succeeded, reply.Error);
+        var content = System.Text.Json.JsonDocument.Parse(body).RootElement.GetProperty("messages")[0].GetProperty("content");
+        Assert.Equal("image", content[0].GetProperty("type").GetString());
+        Assert.Equal("image/jpeg", content[0].GetProperty("source").GetProperty("media_type").GetString());
+        Assert.Equal(Convert.ToBase64String(Photo.Data), content[0].GetProperty("source").GetProperty("data").GetString());
+        Assert.Equal("lee esto", content[1].GetProperty("text").GetString());
+    }
+
+    [Fact]
+    public async Task OpenAI_recibe_la_foto_como_url_de_datos()
+    {
+        var (reply, body) = await AskWithPhoto(AiProvider.OpenAi, """{"choices":[{"message":{"content":"ok"}}]}""");
+
+        Assert.True(reply.Succeeded, reply.Error);
+        var user = System.Text.Json.JsonDocument.Parse(body).RootElement.GetProperty("messages")[1].GetProperty("content");
+        Assert.Equal("lee esto", user[0].GetProperty("text").GetString());
+        Assert.Equal($"data:image/jpeg;base64,{Convert.ToBase64String(Photo.Data)}", user[1].GetProperty("image_url").GetProperty("url").GetString());
+    }
+
+    [Fact]
+    public async Task Gemini_recibe_la_foto_como_inline_data()
+    {
+        var (reply, body) = await AskWithPhoto(AiProvider.Gemini, """{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}""");
+
+        Assert.True(reply.Succeeded, reply.Error);
+        var parts = System.Text.Json.JsonDocument.Parse(body).RootElement.GetProperty("contents")[0].GetProperty("parts");
+        Assert.Equal("image/jpeg", parts[0].GetProperty("inline_data").GetProperty("mime_type").GetString());
+        Assert.Equal("lee esto", parts[1].GetProperty("text").GetString());
+    }
+
+    [Fact]
+    public async Task Sin_foto_el_mensaje_sigue_siendo_solo_texto()
+    {
+        var (url, served) = Serve(200, """{"content":[{"type":"text","text":"ok"}]}""");
+        await Ask(AiProvider.Anthropic, url, "k", 200, "", new MemoryStore());
+
+        var content = System.Text.Json.JsonDocument.Parse((await served).Body).RootElement.GetProperty("messages")[0].GetProperty("content");
+        Assert.Equal(System.Text.Json.JsonValueKind.String, content.ValueKind);
+    }
+
     [Fact]
     public async Task Un_servidor_local_sin_clave_no_envia_autorizacion()
     {
