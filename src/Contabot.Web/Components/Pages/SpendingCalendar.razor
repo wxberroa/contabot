@@ -39,7 +39,7 @@ else
         }
     </div>
 
-    <section class="strip" aria-label="@T["Resumen del mes"]">
+    <section class="strip cf-strip" aria-label="@T["Resumen del mes"]">
         <div class="cell"><div class="lbl">@T["Gastado"]</div><div class="val mono">@Fmt.Money(m.Total, m.Currency)</div>
             <span class="sub">@T.F("{0} días con gastos", m.ActiveDays)</span></div>
         <div class="cell"><div class="lbl">@T["Promedio por día"]</div><div class="val mono">@Fmt.Money(m.DailyAverage, m.Currency)</div></div>

@@ -23,7 +23,7 @@
     }
 
     <label for="email">@T["Correo"]</label>
-    <InputText id="email" @bind-Value="Input!.Email" type="email" autocomplete="username" placeholder="tu@correo.com" autofocus />
+    <InputText id="email" @bind-Value="Input!.Email" type="email" autocomplete="username" placeholder="@T["tu@correo.com"]" autofocus />
     <LocValidationMessage For="() => Input!.Email" class="auth-field-error" />
 
     <label for="password">@T["Contraseña"]</label>

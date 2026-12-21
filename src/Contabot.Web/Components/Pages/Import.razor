@@ -156,9 +156,9 @@
     <div class="pane" role="status">
         <div class="note gap">
             <b>@(r.Imported == 1 ? T.F("{0} movimiento importado", r.Imported) : T.F("{0} movimientos importados", r.Imported))</b>.
-            @if (r.Duplicates > 0) { <text> @T.F("{0} ya existían y se omitieron.", r.Duplicates)</text> }
-            @if (r.CreatedAccounts.Count > 0) { <text> @T.Html("Cuentas creadas: {0} (revisa su tipo en <a class=\"link\" href=\"cuentas\">Cuentas</a>).", string.Join(", ", r.CreatedAccounts))</text> }
-            @if (r.CreatedCategories > 0) { <text> @T.F("Categorías nuevas: {0}.", r.CreatedCategories)</text> }
+            @if (r.Duplicates > 0) { @(" ")@T.F("{0} ya existían y se omitieron.", r.Duplicates) }
+            @if (r.CreatedAccounts.Count > 0) { @(" ")@T.Html("Cuentas creadas: {0} (revisa su tipo en <a class=\"link\" href=\"cuentas\">Cuentas</a>).", string.Join(", ", r.CreatedAccounts)) }
+            @if (r.CreatedCategories > 0) { @(" ")@T.F("Categorías nuevas: {0}.", r.CreatedCategories) }
         </div>
         @if (r.Errors.Count > 0)
         {

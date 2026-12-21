@@ -26,7 +26,7 @@
     <LocValidationMessage For="() => Input!.DisplayName" class="auth-field-error" />
 
     <label for="email">@T["Correo"]</label>
-    <InputText id="email" @bind-Value="Input!.Email" type="email" autocomplete="username" placeholder="tu@correo.com" />
+    <InputText id="email" @bind-Value="Input!.Email" type="email" autocomplete="username" placeholder="@T["tu@correo.com"]" />
     <LocValidationMessage For="() => Input!.Email" class="auth-field-error" />
 
     <label for="password">@T["Contraseña"] <small>@T["· mínimo 10 caracteres; una frase larga vale más que símbolos raros"]</small></label>

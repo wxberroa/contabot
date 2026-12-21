@@ -79,4 +79,23 @@ public sealed class SankeyTests
         Assert.Contains(d.Links, l => l.Kind == SankeyKind.Saving && l.To == Sankey.SavingLabel);
         Assert.Contains(d.Links, l => l.Kind == SankeyKind.Expense && l.To == "Casa");
     }
+
+    [Fact]
+    public void Las_etiquetas_de_categorias_pequenas_no_se_superponen()
+    {
+        var (sources, sinks) = Sankey.FromReport(Report(5000,
+            Row("Vivienda", 2000), Row("C1", 20), Row("C2", 18), Row("C3", 15), Row("C4", 12), Row("C5", 10), Row("C6", 8)));
+        const double maxY = 320;
+        const double minStep = 34;
+        var d = Sankey.Layout(sources, sinks, 150, 588, maxY - 20);
+        var right = d.Nodes.Where(n => !n.IsSource).ToList();
+        var positions = Sankey.LabelPositions(right, minStep, maxY);
+
+        var ys = right.Select(n => positions[n]).Order().ToList();
+        Assert.Equal(right.Count, ys.Count);
+        Assert.True(ys[0] >= minStep / 2 - 0.001);
+        Assert.True(ys[^1] <= maxY - minStep / 2 + 0.001);
+        for (var i = 1; i < ys.Count; i++)
+            Assert.True(ys[i] - ys[i - 1] >= minStep - 0.001);
+    }
 }

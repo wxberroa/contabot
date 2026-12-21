@@ -4,7 +4,7 @@
 <MudDialog>
     <DialogContent>
         <div class="rcpt-head">
-            <span>@T.F("{0} gastos", Day.Count)</span>
+            <span>@(Day.Count == 1 ? T["1 gasto"] : T.F("{0} gastos", Day.Count))</span>
             <span class="mono neg">@Fmt.Money(Day.Spent, Currency)</span>
         </div>
         <ul class="day-list">
