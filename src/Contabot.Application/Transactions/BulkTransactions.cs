@@ -33,10 +33,10 @@ internal sealed class RecategorizeTransactionsHandler(ITransactionRepository tra
         });
 }
 
-/// <summary>Elimina varios movimientos a la vez. Devuelve cuántos eliminó.</summary>
+/// <summary>Envía varios movimientos a la papelera a la vez. Devuelve cuántos envió.</summary>
 public sealed record DeleteTransactionsCommand(IReadOnlyList<TransactionId> Ids);
 
-internal sealed class DeleteTransactionsHandler(ITransactionRepository transactions, IUnitOfWork uow)
+internal sealed class DeleteTransactionsHandler(ITransactionRepository transactions, IUnitOfWork uow, TimeProvider clock)
     : ICommandHandler<DeleteTransactionsCommand, int>
 {
     public Task<Result<int>> HandleAsync(DeleteTransactionsCommand c, CancellationToken ct = default) =>
@@ -45,7 +45,8 @@ internal sealed class DeleteTransactionsHandler(ITransactionRepository transacti
             if (c.Ids.Count == 0) return Error.Validation("Selecciona al menos un movimiento.");
 
             var found = await transactions.ListAsync(c.Ids.Distinct().ToList(), ct);
-            foreach (var t in found) transactions.Remove(t);
+            var now = clock.GetUtcNow();
+            foreach (var t in found) t.MoveToTrash(now);
             if (found.Count > 0) await uow.SaveChangesAsync(ct);
             return found.Count;
         });

@@ -48,7 +48,8 @@ public sealed record TransactionDto(
     string? CategoryName,
     int ReceiptCount,
     decimal? DestinationAmount = null,
-    string? DestinationCurrency = null);
+    string? DestinationCurrency = null,
+    DateTimeOffset? DeletedAt = null);
 
 public sealed record TransactionFilter(
     DateOnly? From = null,
@@ -59,7 +60,8 @@ public sealed record TransactionFilter(
     int Take = 200,
     string? Currency = null,
     TransactionId? Id = null,
-    int Skip = 0);
+    int Skip = 0,
+    bool Trashed = false);
 
 /// <summary>
 /// Estado del último corte de una tarjeta con día de corte y días para pagar configurados.
