@@ -2,7 +2,7 @@
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <!-- Mantener EF Core y extensiones en la misma versión (la línea 10.x es la compatible con net10.0). -->
-    <EfVersion>11.0.1</EfVersion>
+    <EfVersion>10.0.16</EfVersion>
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="$(EfVersion)" />
