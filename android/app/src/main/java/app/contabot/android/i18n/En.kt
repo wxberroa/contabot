@@ -406,5 +406,7 @@ internal object En {
         "El servidor lo rechazó." to "The server rejected it.",
         "Esperando conexión" to "Waiting for a connection",
         "Reintentar ahora" to "Retry now",
+        "Vincula la app" to "Link the app",
+        "Gastado este mes: {0}" to "Spent this month: {0}",
     )
 }
