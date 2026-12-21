@@ -1,0 +1,181 @@
+@page "/deudas"
+@using Contabot.Application.Ai
+@using Contabot.Application.Planning
+@implements IDisposable
+@inject IFinanceQueries Finance
+@inject IAiQueries AiQueries
+@inject IDebtAdvisor Advisor
+@inject AppEvents Events
+
+<PageTitle>@T["Deudas · Contabot"]</PageTitle>
+
+<div class="ph">
+    <h1>@T["Estrategia de deudas"]</h1>
+</div>
+
+<PlanTabs />
+
+@if (!_loaded)
+{
+    <Skeleton />
+}
+else if (_comparison is null)
+{
+    <div class="empty edge">@T["No tienes deudas con saldo pendiente. Las tarjetas, préstamos e hipotecas con saldo aparecen aquí."]</div>
+}
+else
+{
+    var c = _comparison;
+    <div class="chips" role="group" aria-label="@T["Dinero extra"]">
+        @if (_currencies.Count > 1)
+        {
+            <span class="chips-lbl">@T["Ver en"]</span>
+            @foreach (var code in _currencies)
+            {
+                var cc = code;
+                <button type="button" class="chip @(cc == _currency ? "on" : null)" aria-pressed="@(cc == _currency)" @onclick="() => SelectCurrency(cc)">@Fmt.Symbol(cc) · @cc</button>
+            }
+        }
+    </div>
+
+    <div class="pane">
+        <div class="field">
+            <label for="d-extra">@T.F("Dinero extra al mes para acelerar ({0})", _currency!)</label>
+            <input id="d-extra" class="in" type="number" min="0" step="10" inputmode="decimal" @bind="_extra" @bind:after="Recalc" />
+        </div>
+        <p class="hint">@T["Se suma a las cuotas y va a la deuda prioritaria; al saldar una, su cuota pasa a la siguiente."]</p>
+    </div>
+
+    <section class="strip" aria-label="@T["Comparación de estrategias"]">
+        @Strategy(T["Solo cuotas"], c.Minimum, null)
+        @Strategy(T["Bola de nieve"], c.Snowball, c.SavedBySnowball)
+        @Strategy(T["Avalancha"], c.Avalanche, c.SavedByAvalanche)
+    </section>
+
+    <p class="intro">@T["Bola de nieve: la deuda más pequeña primero (ganas motivación al cerrar deudas pronto). Avalancha: la de mayor interés primero (pagas menos intereses)."]</p>
+
+    <div class="plan-wrap">
+        <table class="plan-grid">
+            <thead>
+                <tr><th scope="col">@T["Deuda"]</th><th scope="col" class="r">@T["Saldo"]</th><th scope="col" class="r">@T["Tasa anual"]</th><th scope="col" class="r">@T["Cuota"]</th></tr>
+            </thead>
+            <tbody>
+            @foreach (var d in c.Debts)
+            {
+                <tr>
+                    <th scope="row">@d.Name</th>
+                    <td class="r mono">@Fmt.Money(d.Balance, _currency!)</td>
+                    <td class="r mono">@(d.RateKnown ? $"{d.AnnualRate:0.##} %" : T["sin tasa"])</td>
+                    <td class="r mono">@Fmt.Money(d.MinPayment, _currency!)@(d.MinEstimated ? " *" : null)</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    @if (c.Debts.Any(d => d.MinEstimated || !d.RateKnown))
+    {
+        <p class="hint">@T["* Cuota estimada (3 % del saldo, mínimo 25) porque no está configurada. Sin tasa se simula sin intereses: configúrala en la cuenta para un resultado real."]</p>
+    }
+
+    <div class="cols">
+        <div class="pane"><h2 class="sec-title">@T["Orden con bola de nieve"]</h2>@Order(c.Snowball)</div>
+        <div class="pane"><h2 class="sec-title">@T["Orden con avalancha"]</h2>@Order(c.Avalanche)</div>
+    </div>
+
+    @if (_canAi)
+    {
+        <div class="pane">
+            <div class="dlg-actions">
+                <button class="btn ghost" type="button" @onclick="Evaluate" disabled="@_thinking">@(_thinking ? T["Pensando…"] : T["Evaluar con IA"])</button>
+            </div>
+            <p class="hint">@T["La IA recibe solo tipo, saldo, tasa y cuota de cada deuda (como «Deuda 1, 2…»), nunca nombres de cuentas."]</p>
+            @if (_advice is { } advice)
+            {
+                <div class="note gap" role="status">@(advice.Succeeded ? advice.Text : advice.Error)</div>
+            }
+        </div>
+    }
+}
+
+@code {
+    private bool _loaded, _canAi, _thinking;
+    private IReadOnlyList<AccountDto> _accounts = [];
+    private IReadOnlyList<string> _currencies = [];
+    private string? _currency;
+    private decimal _extra;
+    private DebtComparison? _comparison;
+    private DebtAdvice? _advice;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Events.DataChanged += OnDataChanged;
+        _canAi = (await AiQueries.GetAsync()).CanChat;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        _accounts = await Finance.GetOwnAccountsAsync();
+        _currencies = [.. _accounts.Where(a => a.IsActive && a.Group == AccountGroup.Liability && a.SignedBalance < 0).Select(a => a.Currency).Distinct().Order()];
+        if (_currency is null || !_currencies.Contains(_currency)) _currency = _currencies.FirstOrDefault();
+        _loaded = true;
+        Recalc();
+    }
+
+    private void Recalc()
+    {
+        _advice = null;
+        var debts = _currency is null ? [] : DebtPayoffCalculator.FromAccounts(_accounts, _currency);
+        _comparison = debts.Count == 0 ? null : DebtPayoffCalculator.Compare(debts, _extra);
+    }
+
+    private void SelectCurrency(string code)
+    {
+        _currency = code;
+        Recalc();
+    }
+
+    private async Task Evaluate()
+    {
+        if (_comparison is null || _currency is null) return;
+        _thinking = true;
+        _advice = await Advisor.AdviseAsync(_comparison, _currency);
+        _thinking = false;
+    }
+
+    private void OnDataChanged() => _ = InvokeAsync(async () => { await Load(); StateHasChanged(); });
+
+    private string Duration(int months)
+    {
+        var (years, rest) = Math.DivRem(months, 12);
+        return years == 0 ? T.F("{0} meses", rest) : T.F("{0} años y {1} meses", years, rest);
+    }
+
+    private RenderFragment Strategy(string title, DebtPayoffPlan plan, decimal? saved) => __builder =>
+    {
+        <div class="cell @(plan.Strategy == DebtStrategy.Avalanche ? "last" : null)">
+            <div class="lbl">@title</div>
+            <div class="val mono">@(plan.PaidOff ? Duration(plan.Months) : T["No se salda"])</div>
+            <span class="sub">@T.F("intereses {0}", Fmt.Money(plan.TotalInterest, _currency!))</span>
+            @if (saved is > 0)
+            {
+                <span class="sub pos">@T.F("ahorras {0}", Fmt.Money(saved.Value, _currency!))</span>
+            }
+        </div>
+    };
+
+    private RenderFragment Order(DebtPayoffPlan plan) => __builder =>
+    {
+        <ol class="order">
+            @foreach (var line in plan.Order)
+            {
+                <li>
+                    <b>@line.Name</b>
+                    <span class="sub">@(line.PaidOffMonth == 0 ? T["no se salda"] : T.F("mes {0}", line.PaidOffMonth)) · @T.F("intereses {0}", Fmt.Money(line.InterestPaid, _currency!))</span>
+                </li>
+            }
+        </ol>
+    };
+
+    public void Dispose() => Events.DataChanged -= OnDataChanged;
+}

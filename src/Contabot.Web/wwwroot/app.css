@@ -1107,3 +1107,8 @@ ul.plain { margin: 0; padding-left: 18px; color: var(--t2); display: grid; gap: 
 .td .pick { width: 18px; height: 18px; margin: 0 10px 0 0; vertical-align: -3px; accent-color: var(--acc); cursor: pointer; }
 .td.picked { background: var(--bg1); box-shadow: inset 2px 0 0 var(--acc); }
 @media (max-width: 720px) { .bulk { padding: 8px 16px 12px; } .td .pick { width: 22px; height: 22px; } }
+
+/* ---- Estrategia de deudas ------------------------------------------------------------------- */
+.order { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
+.order li b { font-weight: 600; }
+.order .sub { display: block; }
