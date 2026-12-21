@@ -17,7 +17,7 @@ partial class ContabotDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221051332_BudgetRolloverAndMonthLimits";
+    public override string LastMigrationId => "20261221052304_TransactionRecurringLink";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -543,6 +543,10 @@ partial class ContabotDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("GroupId")
                     .HasColumnType("uuid");
 
+                b.Property<Guid?>("RecurringId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("recurring_id");
+
                 b.Property<Guid>("SourceAccountId")
                     .HasColumnType("uuid");
 
@@ -576,6 +580,8 @@ partial class ContabotDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("DestinationAccountId");
 
                 b.HasIndex("GroupId");
+
+                b.HasIndex("RecurringId");
 
                 b.HasIndex("SourceAccountId");
 

@@ -95,6 +95,41 @@ public class RecurringTransactionTests
     }
 
     [Fact]
+    public void Saltar_la_proxima_avanza_el_calendario_sin_crear_el_movimiento()
+    {
+        var rent = Rent(new DateOnly(2026, 12, 5));
+
+        rent.SkipNext();
+
+        Assert.Equal(new DateOnly(2027, 1, 5), rent.NextDue);
+        Assert.True(rent.IsActive);
+        Assert.Empty(rent.GenerateDue(new DateOnly(2026, 12, 31), _bank, _landlord)); // diciembre ya no se crea
+    }
+
+    [Fact]
+    public void Saltar_la_ultima_ocurrencia_lo_termina_y_uno_pausado_no_se_puede_saltar()
+    {
+        var rent = Rent(new DateOnly(2026, 12, 5), end: new DateOnly(2026, 12, 31));
+        rent.SkipNext();
+        Assert.False(rent.IsActive);
+        Assert.Throws<DomainException>(() => rent.SkipNext());
+
+        var paused = Rent(Day);
+        paused.Pause();
+        Assert.Throws<DomainException>(() => paused.SkipNext());
+    }
+
+    [Fact]
+    public void Los_movimientos_generados_quedan_enlazados_con_su_recurrente()
+    {
+        var rent = Rent(new DateOnly(2026, 11, 5));
+        var created = rent.GenerateDue(new DateOnly(2026, 12, 31), _bank, _landlord);
+
+        Assert.Equal(2, created.Count);
+        Assert.All(created, t => Assert.Equal(rent.Id.Value, t.RecurringId));
+    }
+
+    [Fact]
     public void No_se_puede_reanudar_si_ya_paso_la_fecha_final()
     {
         var rent = Rent(new DateOnly(2026, 1, 5), end: new DateOnly(2026, 6, 5));
