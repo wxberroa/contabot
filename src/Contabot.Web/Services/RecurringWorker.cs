@@ -48,8 +48,8 @@ public sealed class RecurringWorker(IServiceScopeFactory scopes, ILogger<Recurri
 
             var purge = scope.ServiceProvider.GetRequiredService<ICommandHandler<PurgeExpiredTrashCommand, int>>();
             var purged = await purge.HandleAsync(new PurgeExpiredTrashCommand(), ct);
-            if (purged.IsSuccess && purged.Value > 0)
-                logger.LogInformation("Papelera: {Count} movimientos caducados borrados.", purged.Value);
+            var expired = purged.IsSuccess ? purged.Value : 0;
+            if (expired > 0) logger.LogInformation("Papelera: {Count} movimientos caducados borrados.", expired);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { /* apagado */ }
         catch (Exception ex)

@@ -4,7 +4,7 @@ using Contabot.Domain.Transactions;
 
 namespace Contabot.Application.Transactions;
 
-/// <summary>Cuántos días se guarda un movimiento en la papelera antes de borrarse del todo.</summary>
+/// <summary>Cuántos días se guarda un movimiento en la papelera antes de borrarse definitivamente.</summary>
 public static class TrashPolicy
 {
     public const int RetentionDays = 30;
@@ -49,7 +49,7 @@ internal sealed class PurgeTrashHandler(ITransactionRepository transactions, IUn
         });
 }
 
-/// <summary>Borra del todo lo que lleva en la papelera más de <see cref="TrashPolicy.RetentionDays"/> días.</summary>
+/// <summary>Borra definitivamente lo que lleva en la papelera más de <see cref="TrashPolicy.RetentionDays"/> días.</summary>
 public sealed record PurgeExpiredTrashCommand;
 
 internal sealed class PurgeExpiredTrashHandler(ITransactionRepository transactions, IUnitOfWork uow, TimeProvider clock)

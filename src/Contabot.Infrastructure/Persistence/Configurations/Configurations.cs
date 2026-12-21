@@ -100,7 +100,7 @@ internal sealed class TransactionConfiguration : IEntityTypeConfiguration<Transa
         b.Property(x => x.DeletedAt).HasColumnName("deleted_at");
         b.Ignore(x => x.DomainEvents);
         b.Ignore(x => x.IsTrashed);
-        b.HasQueryFilter(x => x.DeletedAt == null); // la papelera queda fuera de todo salvo de su propia lista
+        b.HasQueryFilter(x => x.DeletedAt == null); // la papelera queda fuera de cualquier consulta salvo la de su propia lista
 
         // Los agregados se referencian solo por Id: sin propiedades de navegación.
         b.HasOne<Account>().WithMany().HasForeignKey(x => x.SourceAccountId).OnDelete(DeleteBehavior.Restrict);

@@ -154,25 +154,33 @@ public static class ImportParser
                 Tr.T("Faltan columnas: hacen falta al menos «fecha» e «importe» (y opcionalmente descripción, comercio y categoría)."))], 0);
         var (descCol, payeeCol, categoryCol) = (Find(map.Description), Find(map.Payee), Find(map.Category));
 
-        static string At(string[] row, int col) => col >= 0 && col < row.Length ? row[col].Trim() : string.Empty;
-
         var rows = new List<ImportRow>();
         var errors = new List<ImportError>();
         for (var n = 1; n < table.Count; n++)
         {
-            var line = n + 1;
-            var r = table[n];
-            if (!TryDate(At(r, dateCol), out var date, map.MonthFirst)) { errors.Add(new(line, Tr.T("Fecha no válida."))); continue; }
-            if (!TrySignedAmount(r, (amountCol, outCol, inCol, typeCol), out var amount) || amount == 0)
-            { errors.Add(new(line, Tr.T("Importe no válido."))); continue; }
-
-            var payee = NullIfEmpty(At(r, payeeCol));
-            var description = At(r, descCol);
-            rows.Add(new(line, amount < 0 ? ImportKind.Expense : ImportKind.Income, date,
-                string.IsNullOrWhiteSpace(description) ? payee ?? string.Empty : description,
-                Math.Abs(amount), null, accountName.Trim(), null, payee, null, NullIfEmpty(At(r, categoryCol))));
+            var cols = (dateCol, amountCol, outCol, inCol, typeCol, descCol, payeeCol, categoryCol);
+            var read = ReadGenericRow(n + 1, table[n], cols, map.MonthFirst, accountName.Trim());
+            if (read.Row is { } row) rows.Add(row);
+            else errors.Add(read.Error!);
         }
         return new ParsedImport(rows, errors, 0);
+    }
+
+    private static (ImportRow? Row, ImportError? Error) ReadGenericRow(
+        int line, string[] r, (int Date, int Amount, int Outflow, int Inflow, int Type, int Desc, int Payee, int Category) c,
+        bool monthFirst, string account)
+    {
+        static string At(string[] row, int col) => col >= 0 && col < row.Length ? row[col].Trim() : string.Empty;
+
+        if (!TryDate(At(r, c.Date), out var date, monthFirst)) return (null, new(line, Tr.T("Fecha no válida.")));
+        if (!TrySignedAmount(r, (c.Amount, c.Outflow, c.Inflow, c.Type), out var amount) || amount == 0)
+            return (null, new(line, Tr.T("Importe no válido.")));
+
+        var payee = NullIfEmpty(At(r, c.Payee));
+        var description = At(r, c.Desc);
+        return (new ImportRow(line, amount < 0 ? ImportKind.Expense : ImportKind.Income, date,
+            string.IsNullOrWhiteSpace(description) ? payee ?? string.Empty : description,
+            Math.Abs(amount), null, account, null, payee, null, NullIfEmpty(At(r, c.Category))), null);
     }
 
     private static readonly string[] DebitWords = ["debit", "debito", "cargo", "gasto", "expense", "withdrawal", "retiro"];
