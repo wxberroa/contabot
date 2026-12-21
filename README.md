@@ -97,6 +97,7 @@ A native app (Jetpack Compose, no WebView) that follows the same visual language
 ### Budgets, statistics and alerts
 
 - **Budgets**: a monthly limit per category and currency, with progress, “over by / left” and previous months. A month can have its own limit (“only for December”), **rollover** carries what is left over (or overspent) into the next month, and **Copy from last month** makes this month's limits match the previous one.
+- **Annual plan**: the whole year at a glance — planned vs. actual income, expenses and savings — by **month, quarter or year**, built from your budgets (including per-month limits) and your recurring items, with a per-category breakdown.
 - **Loans**: original amount, start date, term or end date, annual rate, installment and payment day; amortization table, a comparison with what the original schedule expected, and a “what if I pay X extra each month?” simulator (months and interest saved).
 - **Cash-flow forecast**: your available money (checking, savings, cash) projected day by day for 30–180 days from recurring items, card due dates and loan installments, with an alert when it would go below zero. It is a floor, not a prediction: day-to-day spending is not included.
 - **Savings goals**: a target amount and optional date, measured by an account balance or by contributions you log, with the monthly amount to set aside.

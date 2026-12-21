@@ -117,3 +117,36 @@ internal sealed class CategoryRuleQueries(ContabotDbContext db) : ICategoryRuleQ
                orderby c.Name, r.Pattern
                select new RuleDto(r.Id, r.Pattern, c.Id, c.Name)).ToListAsync(ct);
 }
+
+internal sealed class YearPlanQueries(ContabotDbContext db) : IYearPlanQueries
+{
+    public async Task<Contabot.Application.Planning.YearPlan> GetAsync(int year, string currency, CancellationToken ct = default)
+    {
+        var cur = Currency.Of(currency);
+        var from = new DateOnly(year, 1, 1);
+        var to = new DateOnly(year, 12, 31);
+
+        var categories = (await db.Categories.AsNoTracking().ToListAsync(ct))
+            .Select(c => new Contabot.Application.Planning.PlanCategory(c.Id, c.Name, c.Color)).ToList();
+        var budgets = (await db.Budgets.AsNoTracking().Where(b => b.Limit.Currency == cur).ToListAsync(ct))
+            .Select(b => new Contabot.Application.Planning.PlanBudget(b.CategoryId, b.LimitFor)).ToList();
+        var recurring = (await db.RecurringTransactions.AsNoTracking()
+                .Where(r => r.IsActive && r.Amount.Currency == cur && r.Type != TransactionType.Transfer).ToListAsync(ct))
+            .Select(r => new Contabot.Application.Planning.PlanRecurring(r.Type, r.Amount.Amount, r.CategoryId, r.Frequency, r.Anchor, r.EndDate))
+            .ToList();
+
+        var income = await db.Transactions.AsNoTracking()
+            .Where(t => t.Type == TransactionType.Income && t.Amount.Currency == cur && t.Date >= from && t.Date <= to)
+            .GroupBy(t => t.Date.Month)
+            .Select(g => new { Month = g.Key, Total = g.Sum(t => t.Amount.Amount) })
+            .ToDictionaryAsync(x => x.Month, x => x.Total, ct);
+        var expenses = await db.Transactions.AsNoTracking()
+            .Where(t => t.Type == TransactionType.Expense && t.Amount.Currency == cur && t.Date >= from && t.Date <= to)
+            .GroupBy(t => new { t.CategoryId, t.Date.Month })
+            .Select(g => new { g.Key.CategoryId, g.Key.Month, Total = g.Sum(t => t.Amount.Amount) })
+            .ToListAsync(ct);
+
+        return Contabot.Application.Planning.YearPlanCalculator.Build(year, cur.Code, categories, budgets, recurring, income,
+            expenses.ToDictionary(e => (e.CategoryId, e.Month), e => e.Total));
+    }
+}

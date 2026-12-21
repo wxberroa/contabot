@@ -50,6 +50,7 @@ public static class DependencyInjection
         services.AddScoped<ICategoryQueries, CategoryQueries>();
         services.AddScoped<IRecurringQueries, RecurringQueries>();
         services.AddScoped<IBudgetQueries, BudgetQueries>();
+        services.AddScoped<IYearPlanQueries, YearPlanQueries>();
         services.AddScoped<IGoalQueries, GoalQueries>();
         services.AddScoped<IStatsQueries, StatsQueries>();
         services.AddScoped<IInstitutionQueries, InstitutionQueries>();
