@@ -89,14 +89,22 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
-        _dark = await JS.InvokeAsync<bool>("contabot.isDark");
-        _self = DotNetObjectReference.Create(this);
-        await JS.InvokeVoidAsync("contabot.registerShortcuts", _self);
-        _shortcutsRegistered = true;
-        StateHasChanged();
+        try
+        {
+            _dark = await JS.InvokeAsync<bool>("contabot.isDark");
+            _self = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("contabot.registerShortcuts", _self);
+            _shortcutsRegistered = true;
+            StateHasChanged();
+        }
+        catch (JSDisconnectedException) { } // el circuito se cerró antes de terminar: no hay nada que actualizar
     }
 
-    private async Task ToggleTheme() => _dark = await JS.InvokeAsync<bool>("contabot.toggleTheme");
+    private async Task ToggleTheme()
+    {
+        try { _dark = await JS.InvokeAsync<bool>("contabot.toggleTheme"); }
+        catch (JSDisconnectedException) { }
+    }
 
     private void Search()
     {

@@ -37,17 +37,17 @@ public class ImportParserTests
     private static string Firefly(params string[] rows) => FireflyHeader + "\n" + string.Join("\n", rows);
 
     [Theory]
-    [InlineData("12,50", 12.50)]
-    [InlineData("12.50", 12.50)]
-    [InlineData("1.234,56", 1234.56)]
-    [InlineData("1,234.56", 1234.56)]
-    [InlineData("-45,00", -45.00)]
-    [InlineData("1.234", 1234)]
-    [InlineData("€ 9,99", 9.99)]
-    public void Los_importes_se_leen_con_cualquier_formato(string text, double expected)
+    [InlineData("12,50", "12.50")]
+    [InlineData("12.50", "12.50")]
+    [InlineData("1.234,56", "1234.56")]
+    [InlineData("1,234.56", "1234.56")]
+    [InlineData("-45,00", "-45.00")]
+    [InlineData("1.234", "1234")]
+    [InlineData("€ 9,99", "9.99")]
+    public void Los_importes_se_leen_con_cualquier_formato(string text, string expected)
     {
         Assert.True(ImportParser.TryAmount(text, out var value));
-        Assert.Equal((decimal)expected, value);
+        Assert.Equal(decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), value);
     }
 
     [Theory]

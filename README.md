@@ -9,7 +9,7 @@
 Self-hosted · no subscriptions · your data never leaves your machine
 
 [![Latest release](https://img.shields.io/github/v/release/wxberroa/contabot?style=flat-square&color=5eead4&labelColor=12171d)](https://github.com/wxberroa/contabot/releases/latest)
-[![.NET 10](https://img.shields.io/badge/.NET-10-512bd4?style=flat-square&labelColor=12171d)](https://dotnet.microsoft.com/)
+[![.NET 11](https://img.shields.io/badge/.NET-11-512bd4?style=flat-square&labelColor=12171d)](https://dotnet.microsoft.com/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169e1?style=flat-square&logo=postgresql&logoColor=white&labelColor=12171d)](https://www.postgresql.org/)
 [![Docker](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ed?style=flat-square&logo=docker&logoColor=white&labelColor=12171d)](https://github.com/wxberroa/contabot/pkgs/container/contabot)
 [![Android](https://img.shields.io/badge/Android-native%20app-3ddc84?style=flat-square&logo=android&logoColor=white&labelColor=12171d)](https://github.com/wxberroa/contabot/releases/latest)
@@ -138,7 +138,7 @@ The app allows plain `http` because some servers live only at home (it warns you
 
 ## Getting started
 
-Requirements: Docker (and the .NET 10 SDK to develop).
+Requirements: Docker (and the .NET 11 SDK to develop).
 
 ```bash
 # Development: database in Docker, app with dotnet run

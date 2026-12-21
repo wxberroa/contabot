@@ -1,8 +1,8 @@
 <Project>
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
-    <!-- Mantener EF Core y extensiones en la misma versión (la línea 10.x es la compatible con net10.0). -->
-    <EfVersion>10.0.16</EfVersion>
+    <!-- Mantener EF Core y extensiones en la misma versión (la línea 11.x es la compatible con net11.0). -->
+    <EfVersion>11.0.1</EfVersion>
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="$(EfVersion)" />
@@ -10,9 +10,7 @@
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="$(EfVersion)" />
     <PackageVersion Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="$(EfVersion)" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="$(EfVersion)" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="$(EfVersion)" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="$(EfVersion)" />
-    <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+    <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
     <PackageVersion Include="MudBlazor" Version="9.16.0" />
     <PackageVersion Include="QRCoder" Version="1.10.0" />
     <PackageVersion Include="MailKit" Version="5.1.1" />

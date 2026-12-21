@@ -22,36 +22,35 @@ Las licencias se comprobaron en los metadatos oficiales de cada paquete (NuGet) 
 
 | Paquete | Versión | Licencia | Origen |
 |---|---|---|---|
-| MudBlazor | 9.15.0 | MIT | <https://mudblazor.com/> · Garderoben, Henon y colaboradores |
-| Npgsql.EntityFrameworkCore.PostgreSQL | 10.0.4 | PostgreSQL License | <https://github.com/npgsql/efcore.pg> |
-| Npgsql (transitiva) | 10.0.4 | PostgreSQL License | <https://github.com/npgsql/npgsql> |
-| Microsoft.EntityFrameworkCore y .Relational | 10.0.16 | MIT | <https://learn.microsoft.com/ef/core/> · Microsoft |
-| Microsoft.AspNetCore.Identity.EntityFrameworkCore | 10.0.16 | MIT | <https://github.com/dotnet/aspnetcore> · Microsoft (usuarios y contraseñas con hash) |
-| QRCoder | 1.9.0 | MIT | <https://github.com/codebude/QRCoder> · Raffael Herrmann y colaboradores (QR en SVG para vincular la app móvil, generado en el servidor) |
-| MailKit | 5.1.0 | MIT | <https://github.com/jstedfast/MailKit> · Jeffrey Stedfast (envío por SMTP, con STARTTLS y SSL) |
+| MudBlazor | 9.16.0 | MIT | <https://mudblazor.com/> · Garderoben, Henon y colaboradores |
+| Npgsql.EntityFrameworkCore.PostgreSQL | 11.0.0 | PostgreSQL License | <https://github.com/npgsql/efcore.pg> |
+| Npgsql (transitiva) | 11.0.0 | PostgreSQL License | <https://github.com/npgsql/npgsql> |
+| Microsoft.EntityFrameworkCore y .Relational | 11.0.1 | MIT | <https://learn.microsoft.com/ef/core/> · Microsoft |
+| Microsoft.AspNetCore.Identity.EntityFrameworkCore | 11.0.1 | MIT | <https://github.com/dotnet/aspnetcore> · Microsoft (usuarios y contraseñas con hash) |
+| QRCoder | 1.10.0 | MIT | <https://github.com/codebude/QRCoder> · Raffael Herrmann y colaboradores (QR en SVG para vincular la app móvil, generado en el servidor) |
+| MailKit | 5.1.1 | MIT | <https://github.com/jstedfast/MailKit> · Jeffrey Stedfast (envío por SMTP, con STARTTLS y SSL) |
 | PdfPig | 0.1.16 | Apache-2.0 | <https://github.com/UglyToad/PdfPig> · UglyToad y colaboradores (lee el texto de los estados de cuenta en PDF, también con contraseña, en el servidor) |
-| MimeKit y MimeKit.Core (transitivas) | 4.13.0 / 5.1.0 | MIT | <https://github.com/jstedfast/MimeKit> · Jeffrey Stedfast (composición del correo) |
-| BouncyCastle.Cryptography (transitiva) | 2.5.1 | MIT | <https://github.com/bcgit/bc-csharp> · Legion of the Bouncy Castle (criptografía de MimeKit) |
-| Microsoft.AspNetCore.OpenApi | 10.0.16 | MIT | <https://github.com/dotnet/aspnetcore> · Microsoft (documento OpenAPI de la API) |
-| Microsoft.OpenApi (transitiva) | 2.13.x | MIT | <https://github.com/microsoft/OpenAPI.NET> · Microsoft |
-| Microsoft.EntityFrameworkCore.Design (solo desarrollo) | 10.0.16 | MIT | Microsoft |
-| Microsoft.Extensions.DependencyInjection.Abstractions | 10.0.16 | MIT | Microsoft |
-| Microsoft.Extensions.Logging.Abstractions | 10.0.16 | MIT | Microsoft |
+| MimeKit.Core (transitiva) | 5.1.1 | MIT | <https://github.com/jstedfast/MimeKit> · Jeffrey Stedfast (composición del correo) |
+| Microsoft.AspNetCore.OpenApi | 11.0.1 | MIT | <https://github.com/dotnet/aspnetcore> · Microsoft (documento OpenAPI de la API) |
+| Microsoft.OpenApi (transitiva) | 3.11.x | MIT | <https://github.com/microsoft/OpenAPI.NET> · Microsoft |
+| Microsoft.EntityFrameworkCore.Design (solo desarrollo) | 11.0.1 | MIT | Microsoft |
 
 ## App Android (`android/`)
 
 | Paquete | Versión | Licencia | Origen |
 |---|---|---|---|
-| Kotlin (compilador y biblioteca estándar) | 2.2.0 | Apache-2.0 | <https://kotlinlang.org/> · JetBrains |
-| AndroidX Core KTX | 1.16.0 | Apache-2.0 | <https://developer.android.com/jetpack/androidx> · Google |
-| AndroidX WorkManager (`work-runtime-ktx`) | 2.10.0 | Apache-2.0 | <https://developer.android.com/jetpack/androidx/releases/work> · Google (cola de envío con reintentos) |
-| Jetpack Compose (BOM `2025.09.00`: `ui`, `foundation`, `material3`) | 1.9.x / 1.4.x | Apache-2.0 | <https://developer.android.com/jetpack/compose> · Google (interfaz nativa; `material3` solo para hoja inferior, selector de fecha y tirar-para-actualizar) |
+| Kotlin (compilador y biblioteca estándar) | 2.5.0 | Apache-2.0 | <https://kotlinlang.org/> · JetBrains |
+| AndroidX Core KTX | 1.20.0 | Apache-2.0 | <https://developer.android.com/jetpack/androidx> · Google |
+| AndroidX WorkManager (`work-runtime-ktx`) | 2.12.0 | Apache-2.0 | <https://developer.android.com/jetpack/androidx/releases/work> · Google (cola de envío con reintentos) |
+| Jetpack Compose (BOM `2026.12.00`: `ui`, `foundation`, `material3`) | 1.13.x / 1.5.x | Apache-2.0 | <https://developer.android.com/jetpack/compose> · Google (interfaz nativa; `material3` solo para hoja inferior, selector de fecha y tirar-para-actualizar) |
 | AndroidX Activity Compose | 1.10.1 | Apache-2.0 | <https://developer.android.com/jetpack/androidx/releases/activity> · Google |
-| AndroidX Lifecycle (`viewmodel-compose`, `runtime-compose`) | 2.9.3 | Apache-2.0 | <https://developer.android.com/jetpack/androidx/releases/lifecycle> · Google |
-| Kotlin Compose compiler plugin | 2.2.0 | Apache-2.0 | <https://kotlinlang.org/> · JetBrains |
+| AndroidX Lifecycle (`viewmodel-compose`, `runtime-compose`) | 2.10.0 | Apache-2.0 | <https://developer.android.com/jetpack/androidx/releases/lifecycle> · Google |
+| Kotlin Compose compiler plugin | 2.5.0 | Apache-2.0 | <https://kotlinlang.org/> · JetBrains |
+| Android Gradle Plugin (solo compilación) | 9.5.3 | Apache-2.0 | <https://developer.android.com/build> · Google |
+| Gradle (solo compilación) | 9.9.4 | Apache-2.0 | <https://gradle.org/> · Gradle Inc. |
 | ZXing Android Embedded | 4.3.0 | Apache-2.0 | <https://github.com/journeyapps/zxing-android-embedded> · JourneyApps (escáner de QR) |
 | ZXing core (transitiva) | 3.4.1 | Apache-2.0 | <https://github.com/zxing/zxing> · ZXing authors |
-| SignalR Java client (`com.microsoft.signalr:signalr`) | 10.0.0 | MIT | <https://github.com/dotnet/aspnetcore> · Microsoft (avisos en tiempo real desde tu servidor, sin servicios de terceros) |
+| SignalR Java client (`com.microsoft.signalr:signalr`) | 11.0.1 | MIT | <https://github.com/dotnet/aspnetcore> · Microsoft (avisos en tiempo real desde tu servidor, sin servicios de terceros) |
 | OkHttp (transitiva de SignalR) | 4.12.0 | Apache-2.0 | <https://square.github.io/okhttp/> · Square |
 | Okio (transitiva) | 3.6.0 | Apache-2.0 | <https://square.github.io/okio/> · Square |
 | RxJava 3 (transitiva de SignalR) | 3.0.11 | Apache-2.0 | <https://github.com/ReactiveX/RxJava> · RxJava contributors |
@@ -72,11 +71,11 @@ La app no usa servicios de Google Play ni de terceros: solo habla con el servido
 
 | Paquete | Versión | Licencia | Origen |
 |---|---|---|---|
-| xunit | 2.9.3 | Apache-2.0 | <https://github.com/xunit/xunit> |
-| xunit.runner.visualstudio | 3.1.4 | Apache-2.0 | <https://github.com/xunit/visualstudio.xunit> |
-| Microsoft.AspNetCore.Mvc.Testing | 10.0.16 | MIT | <https://github.com/dotnet/aspnetcore> · Microsoft (solo pruebas) |
-| Microsoft.NET.Test.Sdk | 17.14.1 | MIT | <https://github.com/microsoft/vstest> |
-| coverlet.collector | 6.0.4 | MIT | <https://github.com/coverlet-coverage/coverlet> |
+| xunit | 2.10.0 | Apache-2.0 | <https://github.com/xunit/xunit> |
+| xunit.runner.visualstudio | 4.0.2 | Apache-2.0 | <https://github.com/xunit/visualstudio.xunit> |
+| Microsoft.AspNetCore.Mvc.Testing | 11.0.1 | MIT | <https://github.com/dotnet/aspnetcore> · Microsoft (solo pruebas) |
+| Microsoft.NET.Test.Sdk | 18.13.0 | MIT | <https://github.com/microsoft/vstest> |
+| coverlet.collector | 10.1.1 | MIT | <https://github.com/coverlet-coverage/coverlet> |
 | NetArchTest.Rules | 1.3.2 | MIT | <https://github.com/BenMorris/NetArchTest> · Ben Morris |
 
 ## Plataforma e infraestructura
