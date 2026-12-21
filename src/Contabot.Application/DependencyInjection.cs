@@ -34,6 +34,7 @@ public static class DependencyInjection
         services.AddScoped<Ai.ICategorySuggester, Ai.CategorySuggester>();
         services.AddScoped<Ai.IDebtAdvisor, Ai.DebtAdvisor>();
         services.AddScoped<Planning.IHealthQueries, Planning.HealthQueries>();
+        services.AddScoped<Ai.IReceiptScanner, Ai.ReceiptScanner>();
         services.AddSingleton<Statements.IStatementStore, Statements.StatementStore>();
         return services;
     }

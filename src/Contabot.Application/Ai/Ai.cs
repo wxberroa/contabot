@@ -64,7 +64,11 @@ public interface IAiSettingsStore
 public sealed record AiTurn(bool FromUser, string Text);
 
 /// <param name="Model">Solo para esta consulta; sin valor se usa el modelo guardado en los ajustes.</param>
-public sealed record AiRequest(string System, string User, int MaxTokens = 400, IReadOnlyList<AiTurn>? History = null, string? Model = null);
+/// <summary>Una imagen que acompaña a la pregunta (p. ej. la foto de un recibo). <paramref name="MediaType"/>: image/jpeg, image/png o image/webp.</summary>
+public sealed record AiImage(string MediaType, byte[] Data);
+
+/// <param name="Image">Solo en <see cref="IAiClient.CompleteAsync"/>: acompaña al último mensaje de la persona.</param>
+public sealed record AiRequest(string System, string User, int MaxTokens = 400, IReadOnlyList<AiTurn>? History = null, string? Model = null, AiImage? Image = null);
 
 public sealed record AiReply(bool Succeeded, string? Text, string? Error, IReadOnlyList<ChatChart>? Charts = null, bool ToolsUnsupported = false, IReadOnlyList<string>? ToolsUsed = null, IReadOnlyList<ChatProposal>? Proposals = null, ChatReconciliation? Reconciliation = null)
 {

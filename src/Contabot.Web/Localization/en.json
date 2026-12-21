@@ -1333,5 +1333,14 @@
   "No tienes deudas con saldo": "You have no debts with a balance",
   "Las cuotas son el {0} % de lo que ingresas": "Payments are {0} % of what you earn",
   "Cumples el {0} % de tus presupuestos este mes": "You keep {0} % of your budgets this month",
-  "Cambio del patrimonio: {0}": "Net worth change: {0}"
+  "Cambio del patrimonio: {0}": "Net worth change: {0}",
+  "Leyendo el recibo…": "Reading the receipt…",
+  "Rellenar con IA": "Fill in with AI",
+  "La foto se envía al proveedor de IA que configuraste. Revisa los datos antes de guardar.": "The photo is sent to the AI provider you set up. Check the data before saving.",
+  "El recibo parece estar en {0} y la cuenta es en {1}: revisa el importe.": "The receipt looks like it is in {0} and the account is in {1}: check the amount.",
+  "Datos leídos del recibo: revísalos antes de guardar.": "Data read from the receipt: check it before saving.",
+  "Solo se pueden leer fotos JPG, PNG o WebP (no PDF ni HEIC).": "Only JPG, PNG or WebP photos can be read (not PDF or HEIC).",
+  "La foto pesa demasiado para leerla con IA (máximo 5 MB).": "The photo is too large to read with AI (5 MB maximum).",
+  "No se pudo leer el recibo: prueba con una foto más nítida y de frente.": "The receipt could not be read: try a sharper, head-on photo.",
+  "La respuesta no tiene el formato esperado.": "The response does not have the expected format."
 }
