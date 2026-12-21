@@ -1,0 +1,201 @@
+@page "/plan"
+@using Contabot.Application.Planning
+@implements IDisposable
+@inject IYearPlanQueries Queries
+@inject IBudgetQueries Budgets
+@inject IFinanceQueries Finance
+@inject TimeProvider Clock
+@inject AppEvents Events
+
+<PageTitle>@T["Plan anual · Contabot"]</PageTitle>
+
+<div class="ph">
+    <h1>@T["Plan anual"] <span class="sub inline">@_year</span></h1>
+</div>
+
+<PlanTabs />
+
+@if (_plan is null)
+{
+    <Skeleton />
+}
+else
+{
+    var p = _plan;
+    var t = p.Total;
+    <div class="chips" role="group" aria-label="@T["Año"]">
+        <button type="button" class="chip" @onclick="() => Move(-1)" aria-label="@T["Año anterior"]">@T["‹ Anterior"]</button>
+        <button type="button" class="chip" @onclick="() => Move(1)" aria-label="@T["Año siguiente"]">@T["Siguiente ›"]</button>
+        <span class="chips-lbl">@T["Ver por"]</span>
+        @foreach (var (mode, label) in Modes)
+        {
+            var m = mode;
+            <button type="button" class="chip @(m == _mode ? "on" : null)" aria-pressed="@(m == _mode)" @onclick="() => _mode = m">@T[label]</button>
+        }
+        @if (_currencies.Count > 1)
+        {
+            <span class="chips-lbl">@T["Ver en"]</span>
+            @foreach (var code in _currencies)
+            {
+                var c = code;
+                <button type="button" class="chip @(c == p.Currency ? "on" : null)" aria-pressed="@(c == p.Currency)" @onclick="() => SelectCurrency(c)">@Fmt.Symbol(c) · @c</button>
+            }
+        }
+    </div>
+
+    <section class="strip" aria-label="@T["Resumen del año"]">
+        <div class="cell"><div class="lbl">@T["Ingresos"]</div><div class="val mono pos">@Fmt.Money(t.ActualIncome, p.Currency)</div>
+            <span class="sub">@T.F("previstos {0}", Fmt.Money(t.PlannedIncome, p.Currency))</span></div>
+        <div class="cell"><div class="lbl">@T["Gastos"]</div><div class="val mono @(t.ActualExpense > t.PlannedExpense && t.PlannedExpense > 0 ? "neg" : null)">@Fmt.Money(t.ActualExpense, p.Currency)</div>
+            <span class="sub">@T.F("previstos {0}", Fmt.Money(t.PlannedExpense, p.Currency))</span></div>
+        <div class="cell last"><div class="lbl">@T["Ahorro"]</div><div class="val mono @(t.ActualSavings < 0 ? "neg" : null)">@Fmt.Money(t.ActualSavings, p.Currency)</div>
+            <span class="sub">@T.F("previsto {0}", Fmt.Money(t.PlannedSavings, p.Currency))</span></div>
+    </section>
+
+    @if (_mode == PlanMode.Annual)
+    {
+        @if (p.Categories.Count == 0)
+        {
+            <div class="empty edge">@T["Aún no hay presupuestos, recurrentes ni gastos este año."]</div>
+        }
+        else
+        {
+            <div class="ph sub-h"><h2>@T["Gasto por categoría"]</h2></div>
+            <div class="tbl">
+                @foreach (var row in p.Categories)
+                {
+                    var r = row;
+                    var pct = Ratio(r.Actual, r.Planned);
+                    <div class="td bg @(r.Actual > r.Planned && r.Planned > 0 ? "over" : null)">
+                        <span>
+                            @(r.CategoryId is null ? T[YearPlanCalculator.NoCategory] : r.Name)
+                            <span class="sub">@Fmt.Money(r.Actual, p.Currency) @T["de"] @Fmt.Money(r.Planned, p.Currency)</span>
+                        </span>
+                        <span class="c-x">
+                            <span class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+                                  aria-valuenow="@Math.Min(100, (int)Math.Round(pct * 100))" aria-label="@T.F("Gastado en {0}", r.Name)">
+                                <i style="width:@Percent(pct)%"></i>
+                            </span>
+                        </span>
+                        <span class="mono r @(r.Difference < 0 ? "neg" : null)">
+                            @(r.Difference < 0 ? T.F("Te pasas {0}", Fmt.Abs(r.Difference, p.Currency)) : T.F("Quedan {0}", Fmt.Abs(r.Difference, p.Currency)))
+                        </span>
+                    </div>
+                }
+            </div>
+        }
+    }
+    else
+    {
+        var periods = _mode == PlanMode.Monthly ? p.Months : p.Quarters();
+        <div class="plan-wrap">
+            <table class="plan-grid">
+                <caption class="sr">@T["Previsto y real por periodo"]</caption>
+                <thead>
+                    <tr>
+                        <th scope="col"></th>
+                        @foreach (var per in periods)
+                        {
+                            <th scope="col">@PeriodLabel(per)</th>
+                        }
+                        <th scope="col">@T["Año"]</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @Block("Ingresos", periods, t, x => x.PlannedIncome, x => x.ActualIncome, p.Currency, expense: false)
+                    @Block("Gastos", periods, t, x => x.PlannedExpense, x => x.ActualExpense, p.Currency, expense: true)
+                    @Block("Ahorro", periods, t, x => x.PlannedSavings, x => x.ActualSavings, p.Currency, expense: false)
+                </tbody>
+            </table>
+        </div>
+        <p class="note">@T["Lo previsto de gastos suma los presupuestos de cada categoría más los recurrentes de las categorías sin presupuesto. Lo previsto de ingresos son los recurrentes de ingreso."]</p>
+    }
+}
+
+@code {
+    private enum PlanMode { Monthly, Quarterly, Annual }
+
+    private static readonly (PlanMode Mode, string Label)[] Modes =
+        [(PlanMode.Monthly, "Mensual"), (PlanMode.Quarterly, "Trimestral"), (PlanMode.Annual, "Anual")];
+
+    private YearPlan? _plan;
+    private IReadOnlyList<string> _currencies = [];
+    private int _year;
+    private string? _currency;
+    private PlanMode _mode = PlanMode.Monthly;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _year = Clock.GetLocalNow().Year;
+        Events.DataChanged += OnDataChanged;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        _currencies = await Budgets.CurrenciesAsync();
+        if (_currency is null || !_currencies.Contains(_currency))
+            _currency = (await Finance.GetDashboardAsync(new DateOnly(_year, 1, 1))).Currency;
+        _plan = await Queries.GetAsync(_year, _currency);
+    }
+
+    private void OnDataChanged() => _ = InvokeAsync(async () => { await Load(); StateHasChanged(); });
+
+    private async Task Move(int years)
+    {
+        _year += years;
+        await Load();
+    }
+
+    private async Task SelectCurrency(string code)
+    {
+        _currency = code;
+        await Load();
+    }
+
+    private static int Percent(double pct) => (int)Math.Clamp(Math.Round(pct * 100), 0, 100);
+
+    /// <summary>Gastado entre previsto; sin previsión cuenta como completo si hay gasto.</summary>
+    private static double Ratio(decimal actual, decimal planned)
+    {
+        if (planned > 0) return (double)(actual / planned);
+        return actual > 0 ? 1.0 : 0.0;
+    }
+
+    private static string PeriodLabel(PlanPeriod period) => period.Months == 1
+        ? period.Start.ToString("MMM", System.Globalization.CultureInfo.CurrentCulture)
+        : $"T{(period.Start.Month - 1) / 3 + 1}";
+
+    /// <summary>Un bloque de dos filas (previsto y real) para una métrica.</summary>
+    private RenderFragment Block(string title, IReadOnlyList<PlanPeriod> periods, PlanPeriod total,
+        Func<PlanPeriod, decimal> planned, Func<PlanPeriod, decimal> actual, string currency, bool expense) => __builder =>
+    {
+        <tr class="grp"><th scope="rowgroup" colspan="@(periods.Count + 2)">@T[title]</th></tr>
+        <tr class="plan">
+            <th scope="row">@T["Previsto"]</th>
+            @foreach (var per in periods)
+            {
+                <td class="mono">@Fmt.Money(planned(per), currency)</td>
+            }
+            <td class="mono tot">@Fmt.Money(planned(total), currency)</td>
+        </tr>
+        <tr>
+            <th scope="row">@T["Real"]</th>
+            @foreach (var per in periods)
+            {
+                <td class="mono @Tone(planned(per), actual(per), expense)">@Fmt.Money(actual(per), currency)</td>
+            }
+            <td class="mono tot @Tone(planned(total), actual(total), expense)">@Fmt.Money(actual(total), currency)</td>
+        </tr>
+    };
+
+    /// <summary>Rojo si lo real se aleja de lo previsto en el sentido malo (gastar de más, ingresar o ahorrar de menos).</summary>
+    private static string? Tone(decimal planned, decimal actual, bool expense)
+    {
+        if (planned == 0 && actual == 0) return null;
+        if (expense) return actual > planned ? "neg" : null;
+        return actual < 0 || actual < planned ? "neg" : "pos";
+    }
+
+    public void Dispose() => Events.DataChanged -= OnDataChanged;
+}

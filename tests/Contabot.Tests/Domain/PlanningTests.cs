@@ -95,6 +95,41 @@ public class RecurringTransactionTests
     }
 
     [Fact]
+    public void Saltar_la_proxima_avanza_el_calendario_sin_crear_el_movimiento()
+    {
+        var rent = Rent(new DateOnly(2026, 12, 5));
+
+        rent.SkipNext();
+
+        Assert.Equal(new DateOnly(2027, 1, 5), rent.NextDue);
+        Assert.True(rent.IsActive);
+        Assert.Empty(rent.GenerateDue(new DateOnly(2026, 12, 31), _bank, _landlord)); // diciembre ya no se crea
+    }
+
+    [Fact]
+    public void Saltar_la_ultima_ocurrencia_lo_termina_y_uno_pausado_no_se_puede_saltar()
+    {
+        var rent = Rent(new DateOnly(2026, 12, 5), end: new DateOnly(2026, 12, 31));
+        rent.SkipNext();
+        Assert.False(rent.IsActive);
+        Assert.Throws<DomainException>(() => rent.SkipNext());
+
+        var paused = Rent(Day);
+        paused.Pause();
+        Assert.Throws<DomainException>(() => paused.SkipNext());
+    }
+
+    [Fact]
+    public void Los_movimientos_generados_quedan_enlazados_con_su_recurrente()
+    {
+        var rent = Rent(new DateOnly(2026, 11, 5));
+        var created = rent.GenerateDue(new DateOnly(2026, 12, 31), _bank, _landlord);
+
+        Assert.Equal(2, created.Count);
+        Assert.All(created, t => Assert.Equal(rent.Id.Value, t.RecurringId));
+    }
+
+    [Fact]
     public void No_se_puede_reanudar_si_ya_paso_la_fecha_final()
     {
         var rent = Rent(new DateOnly(2026, 1, 5), end: new DateOnly(2026, 6, 5));
@@ -133,5 +168,36 @@ public class BudgetTests
         Assert.Throws<DomainException>(() => budget.ChangeLimit(Eur(-1m)));
         budget.ChangeLimit(Eur(250m));
         Assert.Equal(250m, budget.Limit.Amount);
+    }
+
+    [Fact]
+    public void Un_mes_puede_tener_su_propio_limite_sin_cambiar_el_habitual()
+    {
+        var budget = Budget.Create(CategoryId.New(), Eur(100m), new DateOnly(2026, 3, 17));
+        Assert.Equal(new DateOnly(2026, 3, 1), budget.StartMonth);
+
+        budget.SetMonthLimit(new DateOnly(2026, 12, 20), 180m);   // cualquier día del mes vale
+        Assert.Equal(180m, budget.LimitFor(new DateOnly(2026, 12, 1)));
+        Assert.Equal(100m, budget.LimitFor(new DateOnly(2026, 11, 1)));
+        Assert.Equal(100m, budget.Limit.Amount);
+        Assert.True(budget.HasMonthLimit(new DateOnly(2026, 12, 31)));
+
+        budget.SetMonthLimit(new DateOnly(2026, 12, 1), 200m);     // sustituye, no duplica
+        Assert.Single(budget.MonthLimits);
+        Assert.Equal(200m, budget.LimitFor(new DateOnly(2026, 12, 9)));
+
+        Assert.True(budget.ClearMonthLimit(new DateOnly(2026, 12, 1)));
+        Assert.False(budget.ClearMonthLimit(new DateOnly(2026, 12, 1)));
+        Assert.Equal(100m, budget.LimitFor(new DateOnly(2026, 12, 1)));
+        Assert.Throws<DomainException>(() => budget.SetMonthLimit(new DateOnly(2026, 12, 1), 0m));
+    }
+
+    [Fact]
+    public void El_arrastre_se_activa_y_desactiva()
+    {
+        var budget = Budget.Create(CategoryId.New(), Eur(100m), rollover: true);
+        Assert.True(budget.Rollover);
+        budget.SetRollover(false);
+        Assert.False(budget.Rollover);
     }
 }

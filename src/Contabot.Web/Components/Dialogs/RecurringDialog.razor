@@ -85,6 +85,14 @@
                 <input id="r-note" class="in" type="text" maxlength="@RecurringTransaction.MaxDescriptionLength" placeholder="@T["Opcional"]"
                        @bind="_description" @bind:event="oninput" />
             </div>
+            @if (Editing is not null)
+            {
+                <fieldset class="field">
+                    <legend>@T["Aplicar el cambio a"]</legend>
+                    <label class="chk"><input type="radio" name="r-scope" checked="@(!_applyToPast)" @onchange="() => _applyToPast = false" /> @T["Esta y las siguientes"]</label>
+                    <label class="chk"><input type="radio" name="r-scope" checked="@_applyToPast" @onchange="() => _applyToPast = true" /> @T["Todas, también las ya creadas"]</label>
+                </fieldset>
+            }
             <div class="note">
                 @T["Los movimientos se crean solos el día que toca. Si la primera fecha ya pasó, se crean ahora los que faltan. «Hasta» es opcional."]
             </div>
@@ -115,6 +123,7 @@
     private DateOnly _date;
     private DateOnly? _end;
     private bool _saving;
+    private bool _applyToPast;
     private bool _multiCurrency;
 
     /// <summary>La primera fecha no puede ser anterior a la apertura de ninguna de las cuentas propias que toca.</summary>
@@ -169,7 +178,7 @@
         _saving = true;
         Result<RecurringTransactionId> result = Editing is { } editing
             ? await EditRecurring.HandleAsync(new EditRecurringCommand(
-                editing.Id, amount, new AccountId(account), _frequency, _date, _end, _description, _payee, target, category))
+                editing.Id, amount, new AccountId(account), _frequency, _date, _end, _description, _payee, target, category, _applyToPast))
             : await Create.HandleAsync(new CreateRecurringCommand(
                 _type, amount, new AccountId(account), _frequency, _date, _end, _description, _payee, target, category));
         _saving = false;

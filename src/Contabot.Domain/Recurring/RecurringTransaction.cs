@@ -149,7 +149,9 @@ public sealed class RecurringTransaction : AggregateRoot<RecurringTransactionId>
         {
             try
             {
-                created.Add(Transaction.Record(NextDue, Description, Amount, source, destination, CategoryId));
+                var occurrence = Transaction.Record(NextDue, Description, Amount, source, destination, CategoryId);
+                occurrence.LinkToRecurring(Id.Value);
+                created.Add(occurrence);
             }
             catch (DomainException ex)
             {
@@ -162,6 +164,14 @@ public sealed class RecurringTransaction : AggregateRoot<RecurringTransactionId>
             if (EndDate is { } end && NextDue > end) IsActive = false; // terminó: nada más que generar
         }
         return created;
+    }
+
+    /// <summary>Se salta la próxima ocurrencia (no crea el movimiento) y el calendario sigue con la siguiente.</summary>
+    public void SkipNext()
+    {
+        if (!IsActive) throw new DomainException("Reanuda el movimiento recurrente antes de saltar una fecha.");
+        NextDue = Recurrence.Next(Frequency, Anchor, NextDue);
+        if (EndDate is { } end && NextDue > end) IsActive = false; // era la última: termina
     }
 
     public void Pause() => IsActive = false;

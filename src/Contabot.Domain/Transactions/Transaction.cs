@@ -45,6 +45,9 @@ public sealed class Transaction : AggregateRoot<TransactionId>
     /// <summary>Agrupa partes de un mismo pago (p. ej. capital + intereses de una cuota).</summary>
     public Guid? GroupId { get; private set; }
 
+    /// <summary>Movimiento recurrente que lo generó, si vino de uno: permite corregir «todas» sus ocurrencias a la vez.</summary>
+    public Guid? RecurringId { get; private set; }
+
     public TransactionType Type { get; private set; }
 
     private Transaction() { }
@@ -146,6 +149,9 @@ public sealed class Transaction : AggregateRoot<TransactionId>
         : destination.Group == AccountGroup.External ? TransactionType.Expense
         : TransactionType.Transfer;
 
+    /// <summary>Marca el movimiento como ocurrencia de un movimiento recurrente.</summary>
+    public void LinkToRecurring(Guid recurringId) => RecurringId = recurringId;
+
     public void Recategorize(CategoryId? categoryId) => CategoryId = categoryId;
 
     public void Redescribe(string? description) => Description = (description ?? string.Empty).Trim();
@@ -161,6 +167,8 @@ public interface ITransactionRepository
     /// <summary>Huellas de los movimientos entre dos fechas (ambas incluidas).</summary>
     Task<IReadOnlyList<TransactionKey>> ListKeysAsync(DateOnly from, DateOnly to, CancellationToken ct = default);
     Task<Transaction?> GetAsync(TransactionId id, CancellationToken ct = default);
+    /// <summary>Los movimientos que generó un movimiento recurrente.</summary>
+    Task<IReadOnlyList<Transaction>> ListByRecurringAsync(Guid recurringId, CancellationToken ct = default);
     /// <summary>
     /// Categoría que ya usas para esa descripción, si hay una claramente dominante (al menos 2 veces y el doble que la siguiente).
     /// </summary>

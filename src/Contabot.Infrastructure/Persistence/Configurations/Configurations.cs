@@ -96,6 +96,7 @@ internal sealed class TransactionConfiguration : IEntityTypeConfiguration<Transa
         b.Property(x => x.Type).HasConversion<string>().HasMaxLength(10);
         b.MapMoney(x => x.Amount, "amount", "currency");
         b.Property(x => x.DestinationAmount).HasColumnName("destination_amount").HasPrecision(18, 2);
+        b.Property(x => x.RecurringId).HasColumnName("recurring_id");
         b.Ignore(x => x.DomainEvents);
 
         // Los agregados se referencian solo por Id: sin propiedades de navegación.
@@ -107,6 +108,7 @@ internal sealed class TransactionConfiguration : IEntityTypeConfiguration<Transa
         b.HasIndex(x => x.SourceAccountId);
         b.HasIndex(x => x.DestinationAccountId);
         b.HasIndex(x => x.GroupId);
+        b.HasIndex(x => x.RecurringId);
     }
 }
 
@@ -183,7 +185,21 @@ internal sealed class BudgetConfiguration : IEntityTypeConfiguration<Budget>
         b.ToTable("budgets");
         b.HasKey(x => x.Id);
         b.MapMoney(x => x.Limit, "limit_amount", "limit_currency");
+        b.Property(x => x.Rollover).HasColumnName("rollover").HasDefaultValue(false);
+        b.Property(x => x.StartMonth).HasColumnName("start_month");
         b.Ignore(x => x.DomainEvents);
+
+        // Límites propios de ciertos meses: viven y mueren con el presupuesto.
+        b.OwnsMany(x => x.MonthLimits, m =>
+        {
+            m.ToTable("budget_month_limits");
+            m.WithOwner().HasForeignKey("BudgetId");
+            m.Property<BudgetId>("BudgetId").HasColumnName("budget_id");
+            m.HasKey("BudgetId", nameof(BudgetMonthLimit.Month));
+            m.Property(x => x.Month).HasColumnName("month");
+            m.Property(x => x.Amount).HasColumnName("amount").HasPrecision(18, 2);
+        });
+        b.Navigation(x => x.MonthLimits).HasField("_monthLimits").UsePropertyAccessMode(PropertyAccessMode.Field);
 
         // Un presupuesto no puede sobrevivir a su categoría.
         b.HasOne<Category>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Cascade);
