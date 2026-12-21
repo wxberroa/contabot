@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import app.contabot.android.AppViewModel
+import app.contabot.android.i18n.Tr
 import app.contabot.android.data.Scope
 import app.contabot.android.data.Tx
 import app.contabot.android.data.TxType
@@ -63,6 +64,7 @@ fun TransactionsScreen(vm: AppViewModel, onCategorize: () -> Unit, onEdit: (Tx) 
     Column(Modifier.fillMaxSize()) {
         TopBar("Movimientos")
         SearchBox(query, { query = it }, Modifier.padding(horizontal = 20.dp))
+        OfflineBanner(vm)
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("Todos", type == null, { type = null })
             TxType.entries.forEach { t -> Chip(Fmt.type(t), type == t, { type = if (type == t) null else t }) }
@@ -106,5 +108,28 @@ private fun SearchBox(value: String, onChange: (String) -> Unit, modifier: Modif
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = {}))
         }
         if (value.isNotEmpty()) Box(Modifier.pressable({ onChange("") })) { Ico("close", c.t3, 18.dp) }
+    }
+}
+
+
+/** Movimientos creados sin conexión: se ven aquí hasta que llegan a Contabot, y se pueden reintentar o descartar. */
+@Composable
+private fun OfflineBanner(vm: AppViewModel) {
+    val c = CTheme.c
+    val items = vm.offlineTxs
+    if (items.isEmpty()) return
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.bg1).border(1.dp, c.line2, RoundedCornerShape(12.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        T(if (items.size == 1) "1 movimiento sin enviar" else Tr.f("{0} movimientos sin enviar", items.size), Type.label)
+        items.forEach { t ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f)) {
+                    T(t.draft.payee.ifBlank { t.draft.description }.ifBlank { Fmt.type(t.draft.type) }, Type.body)
+                    T(if (t.rejected) (t.message ?: "El servidor lo rechazó.") else "Esperando conexión", Type.meta, if (t.rejected) c.neg else c.t3)
+                }
+                Money(t.draft.amount.toPlainString(), Type.body, c.t1)
+                Box(Modifier.pressable({ vm.discardOffline(t.id) })) { Ico("close", c.t3, 18.dp) }
+            }
+        }
+        Chip("Reintentar ahora", false, { vm.retryOffline() })
     }
 }
