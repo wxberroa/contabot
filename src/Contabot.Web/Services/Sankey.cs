@@ -129,4 +129,39 @@ public static class Sankey
         static string F(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
         return $"M{F(xa)},{F(ya)} C{F(mid)},{F(ya)} {F(mid)},{F(yb)} {F(xb)},{F(yb)} L{F(xb)},{F(yb + t)} C{F(mid)},{F(yb + t)} {F(mid)},{F(ya + t)} {F(xa)},{F(ya + t)} Z";
     }
+
+    /// <summary>
+    /// Posiciones verticales de las etiquetas de una columna sin que se pisen entre sí.
+    /// Empuja hacia abajo si están demasiado juntas y, si la última se sale del alto, reajusta hacia arriba.
+    /// </summary>
+    public static IReadOnlyDictionary<SankeyNode, double> LabelPositions(
+        IReadOnlyList<SankeyNode> column, double minStep, double maxY)
+    {
+        var result = new Dictionary<SankeyNode, double>();
+        if (column.Count == 0) return result;
+
+        var ordered = column.OrderBy(n => n.Y + n.Height / 2).ToList();
+        var half = minStep / 2;
+        var ys = ordered.Select(n => n.Y + n.Height / 2).ToArray();
+
+        ys[0] = Math.Max(half, ys[0]);
+        for (var i = 1; i < ys.Length; i++)
+            ys[i] = Math.Max(ys[i], ys[i - 1] + minStep);
+
+        var overflow = ys[^1] - (maxY - half);
+        if (overflow > 0)
+        {
+            ys[^1] -= overflow;
+            for (var i = ys.Length - 2; i >= 0; i--)
+                ys[i] = Math.Min(ys[i], ys[i + 1] - minStep);
+            if (ys[0] < half)
+            {
+                var shift = half - ys[0];
+                for (var i = 0; i < ys.Length; i++) ys[i] += shift;
+            }
+        }
+
+        for (var i = 0; i < ordered.Count; i++) result[ordered[i]] = ys[i];
+        return result;
+    }
 }

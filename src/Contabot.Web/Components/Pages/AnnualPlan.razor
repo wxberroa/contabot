@@ -43,7 +43,7 @@ else
         }
     </div>
 
-    <section class="strip" aria-label="@T["Resumen del año"]">
+    <section class="strip cf-strip" aria-label="@T["Resumen del año"]">
         <div class="cell"><div class="lbl">@T["Ingresos"]</div><div class="val mono pos">@Fmt.Money(t.ActualIncome, p.Currency)</div>
             <span class="sub">@T.F("previstos {0}", Fmt.Money(t.PlannedIncome, p.Currency))</span></div>
         <div class="cell"><div class="lbl">@T["Gastos"]</div><div class="val mono @(t.ActualExpense > t.PlannedExpense && t.PlannedExpense > 0 ? "neg" : null)">@Fmt.Money(t.ActualExpense, p.Currency)</div>
@@ -90,7 +90,7 @@ else
         var periods = _mode == PlanMode.Monthly ? p.Months : p.Quarters();
         <div class="plan-wrap">
             <table class="plan-grid">
-                <caption class="sr">@T["Previsto y real por periodo"]</caption>
+                <caption class="sr-only">@T["Previsto y real por periodo"]</caption>
                 <thead>
                     <tr>
                         <th scope="col"></th>
