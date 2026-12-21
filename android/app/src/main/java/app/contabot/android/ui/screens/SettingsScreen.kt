@@ -169,6 +169,27 @@ fun SettingsScreen(vm: AppViewModel, payments: List<QueuedPayment>, onCategories
                 } }
             }
 
+            Section("Privacidad") {
+                var pinDialog by remember { mutableStateOf<String?>(null) }
+                Card { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    T("Ocultar saldos", Type.bodyStrong)
+                    T("Muestra «••••» en lugar de los importes, para abrir la app en público.", Type.meta, c.t3)
+                    Segmented(listOf(false to "Visibles", true to "Ocultos"), vm.hideBalances, { vm.enableHideBalances(it) })
+                } }
+                Card { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    T("Bloqueo con PIN", Type.bodyStrong)
+                    T("Pide un PIN al abrir la app y al volver tras unos segundos fuera. Además, la pantalla no sale en las apps recientes ni se puede capturar.", Type.meta, c.t3)
+                    if (!vm.pinEnabled) GhostButton("Crear PIN", { pinDialog = "create" })
+                    else {
+                        val activity = context as? androidx.fragment.app.FragmentActivity
+                        if (activity != null && app.contabot.android.lock.Biometrics.available(activity))
+                            Segmented(listOf(false to "Solo PIN", true to "PIN o huella/cara"), vm.biometric, { vm.enableBiometric(it) })
+                        GhostButton("Quitar PIN", { pinDialog = "remove" })
+                    }
+                } }
+                pinDialog?.let { mode -> PinDialog(vm, mode == "create") { pinDialog = null } }
+            }
+
             Section("Avisos") {
                 Card { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     T("Presupuestos y pagos", Type.bodyStrong)
@@ -329,6 +350,40 @@ private fun AppPicker(context: Context, selected: Set<String>, onSave: (Set<Stri
                 }
             }
             Box(Modifier.padding(20.dp)) { PrimaryButton("Guardar", { onSave(chosen) }) }
+        }
+    }
+}
+
+
+/** Crear un PIN (dos veces) o quitarlo (escribiendo el actual). */
+@Composable
+private fun PinDialog(vm: AppViewModel, creating: Boolean, onDismiss: () -> Unit) {
+    val c = CTheme.c
+    var first by remember { mutableStateOf("") }
+    var second by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    val digits = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword)
+    val hidden = androidx.compose.ui.text.input.PasswordVisualTransformation()
+
+    androidx.compose.ui.window.Dialog(onDismiss) {
+        Column(Modifier.clip(RoundedCornerShape(20.dp)).background(c.bg1).border(1.dp, c.line, RoundedCornerShape(20.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            T(if (creating) "Crear PIN" else "Quitar PIN", Type.title)
+            T(if (creating) Tr.f("De {0} a {1} dígitos. Si lo olvidas, tendrás que desvincular y volver a vincular la app.", app.contabot.android.lock.AppLock.MIN_PIN, app.contabot.android.lock.AppLock.MAX_PIN) else "Escribe tu PIN actual para quitarlo.", Type.body, c.t2)
+            Field(if (creating) "PIN" else "PIN actual", first, { first = it.filter(Char::isDigit).take(app.contabot.android.lock.AppLock.MAX_PIN) }, keyboard = digits, visual = hidden)
+            if (creating) Field("Repite el PIN", second, { second = it.filter(Char::isDigit).take(app.contabot.android.lock.AppLock.MAX_PIN) }, keyboard = digits, visual = hidden)
+            error?.let { T(it, Type.meta, c.neg) }
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                TextAction("Cancelar", onDismiss, color = c.t2)
+                TextAction(if (creating) "Guardar" else "Quitar", {
+                    when {
+                        creating && !app.contabot.android.lock.AppLock.isValidPin(first) -> error = Tr.f("El PIN debe tener de {0} a {1} dígitos.", app.contabot.android.lock.AppLock.MIN_PIN, app.contabot.android.lock.AppLock.MAX_PIN)
+                        creating && first != second -> error = "Los dos PIN no coinciden."
+                        creating -> { vm.setPin(first); onDismiss() }
+                        vm.removePin(first) -> onDismiss()
+                        else -> error = "PIN incorrecto"
+                    }
+                }, color = c.acc)
+            }
         }
     }
 }

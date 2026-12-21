@@ -128,6 +128,8 @@ The app connects to **your** server — there is no fixed backend, like Home Ass
 
 **Offline-safe.** If the phone cannot reach the server, the payment waits in a persistent queue on the device (it survives reboots and process kills) and is re-sent on first contact: when the network returns, when you open the app, with every new notice and, as a safety net, every 15 minutes. A resent notice never duplicates the payment (idempotency key). **Transactions you add by hand work offline too**: without a connection the new transaction is kept on the phone, shown at the top of *Transactions* as “not sent” (with retry and discard) and sent automatically when the server is reachable, once and only once.
 
+**Privacy.** *Settings → Privacy*: **hide balances** (every amount shows as “••••”) and a **PIN lock** (4–8 digits, stored only as a salted PBKDF2 hash encrypted with the Android Keystore; fingerprint or face optional on top; asked on open and when you come back after 30 s away; escalating waits after 5 wrong attempts; the screen is hidden from recent apps and cannot be captured; removing the PIN requires knowing it).
+
 **Pairing in 10 seconds.** In Contabot go to **My profile → Mobile app → Generate pairing code**: it creates a device-only token with the permissions *you* tick (never more than your role allows) and shows it once as a QR code. Scan it in the app, or open the `contabot://connect…` link. The token is stored encrypted with the Android Keystore.
 
 ```bash

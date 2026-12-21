@@ -64,6 +64,30 @@ class SecureStore(context: Context) {
         get() = prefs.getBoolean(KEY_ALERTS, false)
         set(value) { prefs.edit().putBoolean(KEY_ALERTS, value).apply() }
 
+    /** PIN de la app («sal:derivación», cifrado con el Keystore). Nulo = sin bloqueo. */
+    var pinData: String?
+        get() = prefs.getString(KEY_PIN, null)?.let { runCatching { decrypt(it) }.getOrNull() }
+        set(value) { prefs.edit().apply { if (value == null) remove(KEY_PIN) else putString(KEY_PIN, encrypt(value)) }.apply() }
+    val pinEnabled: Boolean get() = pinData != null
+
+    /** Entrar con la huella o la cara en lugar de escribir el PIN. */
+    var biometricEnabled: Boolean
+        get() = prefs.getBoolean(KEY_BIOMETRIC, false)
+        set(value) { prefs.edit().putBoolean(KEY_BIOMETRIC, value).apply() }
+
+    /** Cifras ocultas («••••») hasta que se desactive: para abrir la app en público. */
+    var hideBalances: Boolean
+        get() = prefs.getBoolean(KEY_HIDE, false)
+        set(value) { prefs.edit().putBoolean(KEY_HIDE, value).apply() }
+
+    /** PIN fallado seguidos y hasta cuándo hay que esperar; se guardan para que reiniciar la app no los borre. */
+    var pinFailures: Int
+        get() = prefs.getInt(KEY_PIN_FAILS, 0)
+        set(value) { prefs.edit().putInt(KEY_PIN_FAILS, value).apply() }
+    var pinLockedUntil: Long
+        get() = prefs.getLong(KEY_PIN_UNTIL, 0L)
+        set(value) { prefs.edit().putLong(KEY_PIN_UNTIL, value).apply() }
+
     /** Conexión en tiempo real con el servidor (SignalR) para recibir sus avisos al instante. Apagada por defecto. */
     var liveEnabled: Boolean
         get() = prefs.getBoolean(KEY_LIVE, false)
@@ -127,6 +151,11 @@ class SecureStore(context: Context) {
         private const val KEY_AI_NOTICE = "ai_notice_dismissed"
         private const val KEY_ALERTS = "alerts_enabled"
         private const val KEY_LIVE = "live_enabled"
+        private const val KEY_PIN = "pin"
+        private const val KEY_BIOMETRIC = "pin_biometric"
+        private const val KEY_HIDE = "hide_balances"
+        private const val KEY_PIN_FAILS = "pin_failures"
+        private const val KEY_PIN_UNTIL = "pin_locked_until"
         private const val KEY_LIVE_LAST = "live_last_id"
         private const val KEY_PAY_NOTICE = "payment_notices"
     }
