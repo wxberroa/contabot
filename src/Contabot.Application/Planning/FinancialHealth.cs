@@ -75,7 +75,7 @@ public static class FinancialHealthCalculator
         }
 
         if (i.NetWorthChange != 0 || i.AvgIncome > 0)
-            factors.Add(new("networth", "Patrimonio", 10, i.NetWorthChange > 0 ? 100 : i.NetWorthChange == 0 ? 60 : 20, i.NetWorthChange,
+            factors.Add(new("networth", "Patrimonio", 10, NetWorthScore(i.NetWorthChange), i.NetWorthChange,
                 "Tu patrimonio baja en este periodo: gastas más de lo que entra o la deuda crece."));
 
         if (factors.Count == 0) return new HealthReport(i.Currency, null, null, []);
@@ -83,6 +83,12 @@ public static class FinancialHealthCalculator
         var weight = factors.Sum(f => f.Weight);
         var score = (int)Math.Round(factors.Sum(f => (decimal)f.Score * f.Weight) / weight);
         return new HealthReport(i.Currency, score, LevelOf(score), factors);
+    }
+
+    private static int NetWorthScore(decimal change)
+    {
+        if (change > 0) return 100;
+        return change == 0 ? 60 : 20;
     }
 
     public static HealthLevel LevelOf(int score) => score switch

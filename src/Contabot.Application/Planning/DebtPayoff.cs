@@ -7,9 +7,9 @@ public enum DebtStrategy
 {
     /// <summary>Pagar solo la cuota de cada deuda, sin añadir nada.</summary>
     Minimum,
-    /// <summary>Todo lo que sobra va a la deuda más pequeña; al saldarla, su cuota pasa a la siguiente.</summary>
+    /// <summary>Lo que sobra va a la deuda más pequeña; al saldarla, su cuota pasa a la siguiente.</summary>
     Snowball,
-    /// <summary>Todo lo que sobra va a la deuda con el interés más alto; al saldarla, su cuota pasa a la siguiente.</summary>
+    /// <summary>Lo que sobra va a la deuda con el interés más alto; al saldarla, su cuota pasa a la siguiente.</summary>
     Avalanche,
 }
 
@@ -75,42 +75,58 @@ public static class DebtPayoffCalculator
         while (month < MaxMonths && balance.Any(b => b > Cent) && balance.Sum() < runaway)
         {
             month++;
-            for (var i = 0; i < debts.Count; i++)
-            {
-                if (balance[i] <= Cent) continue;
-                var charge = Math.Round(balance[i] * debts[i].AnnualRate / 100m / 12m, 2);
-                balance[i] += charge;
-                interest[i] += charge;
-            }
-
-            var left = budget;
-            for (var i = 0; i < debts.Count; i++)
-            {
-                if (balance[i] <= Cent) continue;
-                var pay = Math.Min(debts[i].MinPayment, balance[i]);
-                balance[i] -= pay;
-                left -= pay;
-                totalPaid += pay;
-            }
-
-            if (strategy != DebtStrategy.Minimum)
-                foreach (var i in Priority(debts, balance, strategy))
-                {
-                    if (left <= Cent) break;
-                    var pay = Math.Min(left, balance[i]);
-                    balance[i] -= pay;
-                    left -= pay;
-                    totalPaid += pay;
-                }
+            AccrueInterest(debts, balance, interest);
+            var left = budget - PayMinimums(debts, balance, ref totalPaid);
+            if (strategy != DebtStrategy.Minimum) PayExtra(debts, balance, strategy, left, ref totalPaid);
 
             for (var i = 0; i < debts.Count; i++)
                 if (paidOff[i] == 0 && balance[i] <= Cent) paidOff[i] = month;
         }
 
-        var done = balance.All(b => b <= Cent);
         var order = debts.Select((d, i) => new DebtPayoffLine(d.Name, paidOff[i], interest[i]))
             .OrderBy(l => l.PaidOffMonth == 0 ? int.MaxValue : l.PaidOffMonth).ThenBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
-        return new DebtPayoffPlan(strategy, month, interest.Sum(), totalPaid, done, order);
+        return new DebtPayoffPlan(strategy, month, interest.Sum(), totalPaid, balance.All(b => b <= Cent), order);
+    }
+
+    /// <summary>Suma a cada deuda abierta los intereses del mes (tasa anual / 12).</summary>
+    private static void AccrueInterest(IReadOnlyList<DebtInput> debts, decimal[] balance, decimal[] interest)
+    {
+        for (var i = 0; i < debts.Count; i++)
+        {
+            if (balance[i] <= Cent) continue;
+            var charge = Math.Round(balance[i] * debts[i].AnnualRate / 100m / 12m, 2);
+            balance[i] += charge;
+            interest[i] += charge;
+        }
+    }
+
+    /// <summary>Paga la cuota de cada deuda abierta y devuelve lo pagado.</summary>
+    private static decimal PayMinimums(IReadOnlyList<DebtInput> debts, decimal[] balance, ref decimal totalPaid)
+    {
+        var paid = 0m;
+        for (var i = 0; i < debts.Count; i++)
+        {
+            if (balance[i] <= Cent) continue;
+            var pay = Math.Min(debts[i].MinPayment, balance[i]);
+            balance[i] -= pay;
+            paid += pay;
+        }
+
+        totalPaid += paid;
+        return paid;
+    }
+
+    /// <summary>Reparte lo que sobra del presupuesto entre las deudas, por orden de prioridad.</summary>
+    private static void PayExtra(IReadOnlyList<DebtInput> debts, decimal[] balance, DebtStrategy strategy, decimal left, ref decimal totalPaid)
+    {
+        foreach (var i in Priority(debts, balance, strategy))
+        {
+            if (left <= Cent) break;
+            var pay = Math.Min(left, balance[i]);
+            balance[i] -= pay;
+            left -= pay;
+            totalPaid += pay;
+        }
     }
 
     private static IEnumerable<int> Priority(IReadOnlyList<DebtInput> debts, decimal[] balance, DebtStrategy strategy)

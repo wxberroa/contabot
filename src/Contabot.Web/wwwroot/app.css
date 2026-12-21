@@ -1115,7 +1115,7 @@ ul.plain { margin: 0; padding-left: 18px; color: var(--t2); display: grid; gap: 
 
 /* ---- Salud financiera ----------------------------------------------------------------------- */
 .health-hero { display: flex; align-items: center; gap: 24px; padding: 8px 24px 20px; }
-.health-hero .score { display: flex; align-items: baseline; justify-content: center; gap: 4px; width: 112px; height: 112px; flex: none; border-radius: 50%; box-shadow: inset 0 0 0 6px var(--bg2); align-items: center; }
+.health-hero .score { display: flex; align-items: center; justify-content: center; gap: 4px; width: 112px; height: 112px; flex: none; border-radius: 50%; box-shadow: inset 0 0 0 6px var(--bg2); }
 .health-hero .score b { font-size: 38px; font-weight: 600; letter-spacing: -.02em; }
 .health-hero .score span { font-size: 12px; color: var(--t3); }
 .health-hero .score.ok { box-shadow: inset 0 0 0 6px var(--pos); }

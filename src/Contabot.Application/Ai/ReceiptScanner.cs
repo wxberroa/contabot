@@ -101,5 +101,10 @@ public static class ReceiptScanParser
             _ => null,
         };
 
-    private static string? Clip(string? s, int max) => string.IsNullOrWhiteSpace(s) ? null : s.Trim() is var t && t.Length > max ? t[..max] : s.Trim();
+    private static string? Clip(string? s, int max)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return null;
+        var text = s.Trim();
+        return text.Length > max ? text[..max] : text;
+    }
 }
