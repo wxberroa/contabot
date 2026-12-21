@@ -1,0 +1,34 @@
+@* Los gastos de un día del calendario, del mayor al menor. *@
+@using Contabot.Application.Planning
+
+<MudDialog>
+    <DialogContent>
+        <div class="rcpt-head">
+            <span>@T.F("{0} gastos", Day.Count)</span>
+            <span class="mono neg">@Fmt.Money(Day.Spent, Currency)</span>
+        </div>
+        <ul class="day-list">
+            @foreach (var t in Day.Items)
+            {
+                <li>
+                    <span class="who">
+                        <span class="nm">@(string.IsNullOrWhiteSpace(t.Description) ? Fmt.Type(t.Type) : t.Description)</span>
+                        <span class="sub">@(t.CategoryName ?? T["Sin categoría"]) · @t.SourceName</span>
+                    </span>
+                    <span class="mono neg">@Fmt.Money(t.Amount, t.Currency)</span>
+                </li>
+            }
+        </ul>
+    </DialogContent>
+    <DialogActions>
+        <div class="dlg-actions">
+            <button class="btn" type="button" @onclick="() => Dialog.Close(DialogResult.Ok(true))">@T["Cerrar"]</button>
+        </div>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public CalendarDay Day { get; set; } = default!;
+    [Parameter, EditorRequired] public string Currency { get; set; } = "";
+}

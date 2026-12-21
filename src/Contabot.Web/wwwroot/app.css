@@ -1138,6 +1138,12 @@ ul.plain { margin: 0; padding-left: 18px; color: var(--t2); display: grid; gap: 
     background: color-mix(in srgb, var(--acc) var(--heat), var(--bg1)); box-shadow: inset 0 0 0 1px var(--line); font-size: 11px; min-width: 0; }
 .heat-c b { font-weight: 500; color: var(--t2); font-size: 12px; }
 .heat-c .mono { align-self: flex-end; font-size: 11px; color: var(--t1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+button.heat-c { border: 0; font: inherit; font-size: 11px; text-align: left; cursor: pointer; color: inherit; transition: box-shadow 120ms; }
+button.heat-c:hover, button.heat-c:focus-visible { box-shadow: inset 0 0 0 1px var(--acc); outline: none; }
+.day-list { list-style: none; margin: 0 0 8px; padding: 0; }
+.day-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.day-list .who { display: flex; flex-direction: column; min-width: 0; }
+.day-list .nm { color: var(--t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .heat-c.blank { background: transparent; box-shadow: none; }
 .heat-c[data-level="1"] { --heat: 14%; }
 .heat-c[data-level="2"] { --heat: 30%; }
