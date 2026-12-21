@@ -45,7 +45,6 @@ internal object En {
         "Pago con tarjeta" to "Card payment",
         "No indica la tarjeta y no hay cuenta predeterminada. Elige una en Ajustes y reintenta." to "It does not say which card and there is no default account. Choose one in Settings and retry.",
         "No se reconoció un pago en este aviso." to "No payment was recognized in this notification.",
-        "El servidor lo rechazó." to "The server rejected it.",
         "El token ya no es válido. Vincula la app otra vez." to "The token is no longer valid. Link the app again.",
         "Este dispositivo no tiene permiso para esto. Genera un código de vinculación nuevo con ese permiso." to "This device is not allowed to do this. Generate a new pairing code with that permission.",
         "Demasiadas peticiones seguidas. Espera un momento." to "Too many requests in a row. Wait a moment.",
@@ -376,5 +375,11 @@ internal object En {
         "Categoría creada" to "Category created",
         "Categoría actualizada" to "Category updated",
         "Categoría eliminada" to "Category deleted",
+        "Sin conexión: el movimiento queda en el teléfono y se enviará solo" to "Offline: the transaction is kept on the phone and will be sent automatically",
+        "1 movimiento sin enviar" to "1 transaction not sent",
+        "{0} movimientos sin enviar" to "{0} transactions not sent",
+        "El servidor lo rechazó." to "The server rejected it.",
+        "Esperando conexión" to "Waiting for a connection",
+        "Reintentar ahora" to "Retry now",
     )
 }
