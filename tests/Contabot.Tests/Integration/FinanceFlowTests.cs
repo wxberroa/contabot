@@ -767,6 +767,60 @@ public sealed class FinanceFlowTests : IAsyncLifetime
     }
 
     [RequiresDatabaseFact]
+    public async Task La_edicion_masiva_cambia_la_categoria_y_elimina_varios_movimientos()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var open = sp.GetRequiredService<ICommandHandler<OpenAccountCommand, AccountId>>();
+        var record = sp.GetRequiredService<ICommandHandler<RecordTransactionCommand, RecordedTransaction>>();
+        var createCategory = sp.GetRequiredService<ICommandHandler<CreateCategoryCommand, CategoryId>>();
+        var recategorize = sp.GetRequiredService<ICommandHandler<RecategorizeTransactionsCommand, int>>();
+        var deleteMany = sp.GetRequiredService<ICommandHandler<DeleteTransactionsCommand, int>>();
+        var queries = sp.GetRequiredService<IFinanceQueries>();
+
+        var bank = (await open.HandleAsync(new OpenAccountCommand("Banco", AccountKind.Checking, "EUR", 1000m))).Value;
+        var savings = (await open.HandleAsync(new OpenAccountCommand("Ahorro", AccountKind.Savings, "EUR", 0m))).Value;
+        var food = (await createCategory.HandleAsync(new CreateCategoryCommand("Comida", null))).Value;
+        var day = new DateOnly(2027, 5, 10);
+
+        async Task<TransactionId> Spend(string payee, decimal amount) =>
+            (await record.HandleAsync(new RecordTransactionCommand(TransactionType.Expense, day, amount, bank, Payee: payee))).Value.Id;
+
+        var a = await Spend("Super A", 10m);
+        var b = await Spend("Super B", 20m);
+        var c = await Spend("Super C", 30m);
+        var transfer = (await record.HandleAsync(new RecordTransactionCommand(
+            TransactionType.Transfer, day, 50m, bank, TargetAccountId: savings))).Value.Id;
+
+        // Categoriza tres gastos y una transferencia: la transferencia se salta.
+        var changed = await recategorize.HandleAsync(new RecategorizeTransactionsCommand([a, b, transfer, a], food));
+        Assert.Equal(2, changed.Value);
+
+        var all = await queries.GetTransactionsAsync(new TransactionFilter(AccountId: bank));
+        Assert.Equal("Comida", all.Single(t => t.Id == a).CategoryName);
+        Assert.Null(all.Single(t => t.Id == c).CategoryName);
+        Assert.Null(all.Single(t => t.Id == transfer).CategoryName);
+
+        // Repetirlo no cambia nada; quitarla sí.
+        Assert.Equal(0, (await recategorize.HandleAsync(new RecategorizeTransactionsCommand([a, b], food))).Value);
+        Assert.Equal(1, (await recategorize.HandleAsync(new RecategorizeTransactionsCommand([a], null))).Value);
+
+        Assert.True((await recategorize.HandleAsync(new RecategorizeTransactionsCommand([], food))).IsFailure);
+        Assert.True((await recategorize.HandleAsync(new RecategorizeTransactionsCommand([a], CategoryId.New()))).IsFailure);
+
+        // Eliminar: los inexistentes se omiten.
+        var removed = await deleteMany.HandleAsync(new DeleteTransactionsCommand([a, b, TransactionId.New()]));
+        Assert.Equal(2, removed.Value);
+        Assert.Equal(0, (await deleteMany.HandleAsync(new DeleteTransactionsCommand([a]))).Value);
+        Assert.True((await deleteMany.HandleAsync(new DeleteTransactionsCommand([]))).IsFailure);
+
+        var left = await queries.GetTransactionsAsync(new TransactionFilter(AccountId: bank));
+        Assert.Equal(2, left.Count);
+        Assert.Contains(left, t => t.Id == c);
+        Assert.Contains(left, t => t.Id == transfer);
+    }
+
+    [RequiresDatabaseFact]
     public async Task El_plan_anual_compara_lo_previsto_con_lo_real_por_mes()
     {
         await using var scope = _root.CreateAsyncScope();

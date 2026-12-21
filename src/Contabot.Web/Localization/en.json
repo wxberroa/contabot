@@ -1246,5 +1246,17 @@
   "Previsto y real por periodo": "Planned and actual by period",
   "Previsto": "Planned",
   "Real": "Actual",
-  "Lo previsto de gastos suma los presupuestos de cada categoría más los recurrentes de las categorías sin presupuesto. Lo previsto de ingresos son los recurrentes de ingreso.": "Planned expenses add up each category's budget plus the recurring items of categories without a budget. Planned income is the recurring income items."
+  "Lo previsto de gastos suma los presupuestos de cada categoría más los recurrentes de las categorías sin presupuesto. Lo previsto de ingresos son los recurrentes de ingreso.": "Planned expenses add up each category's budget plus the recurring items of categories without a budget. Planned income is the recurring income items.",
+  "Seleccionar": "Select",
+  "Terminar selección": "Done selecting",
+  "Edición masiva": "Bulk edit",
+  "{0} seleccionados": "{0} selected",
+  "Seleccionar todo lo visible": "Select all shown",
+  "Cambiar categoría": "Change category",
+  "Cambiar categoría a…": "Change category to…",
+  "Aplicar": "Apply",
+  "{0} movimientos actualizados.": "{0} transactions updated.",
+  "¿Eliminar {0} movimientos seleccionados?": "Delete {0} selected transactions?",
+  "Seleccionar movimiento": "Select transaction",
+  "Selecciona al menos un movimiento.": "Select at least one transaction."
 }
