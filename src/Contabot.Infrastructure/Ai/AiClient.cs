@@ -383,11 +383,11 @@ internal sealed class AiClient(IAiSettingsStore store, ISecretProtector protecto
                     Content = JsonContent.Create(new JsonObject
                     {
                         ["systemInstruction"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = r.System }) },
-                        ["contents"] = WithImage(new JsonArray(Turns(r).Select(t => (JsonNode)new JsonObject
+                        ["contents"] = WithImage(new JsonArray([.. Turns(r).Select(t => (JsonNode)new JsonObject
                         {
                             ["role"] = t.FromUser ? "user" : "model",
                             ["parts"] = new JsonArray(new JsonObject { ["text"] = t.Text }),
-                        }).ToArray()), r.Image, AiProvider.Gemini),
+                        })]), r.Image, AiProvider.Gemini),
                         ["generationConfig"] = new JsonObject { ["maxOutputTokens"] = r.MaxTokens },
                     }),
                 };
