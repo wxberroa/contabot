@@ -3,8 +3,12 @@ using Contabot.Domain.Transactions;
 
 namespace Contabot.Application.Planning;
 
-/// <summary>Un día del calendario: lo gastado, cuántos gastos y su intensidad de 0 (nada) a 4 (el día más fuerte del mes).</summary>
-public sealed record CalendarDay(DateOnly Date, decimal Spent, int Count, int Level);
+/// <summary>Un día del calendario: lo gastado, cuántos gastos, su intensidad de 0 (nada) a 4 (el día más fuerte del mes) y los gastos en sí.</summary>
+public sealed record CalendarDay(DateOnly Date, decimal Spent, int Count, int Level, IReadOnlyList<TransactionDto>? Expenses = null)
+{
+    /// <summary>Los gastos del día, del más grande al más pequeño.</summary>
+    public IReadOnlyList<TransactionDto> Items => Expenses ?? [];
+}
 
 /// <summary>Los gastos de un mes en una moneda, día a día. Las transferencias y los ingresos no cuentan.</summary>
 public sealed record SpendingMonth(int Year, int Month, string Currency, IReadOnlyList<CalendarDay> Days)
@@ -25,15 +29,15 @@ public static class SpendingCalendarBuilder
             .Where(t => t.Type == TransactionType.Expense && t.Date.Year == year && t.Date.Month == month
                         && string.Equals(t.Currency, currency, StringComparison.OrdinalIgnoreCase))
             .GroupBy(t => t.Date)
-            .ToDictionary(g => g.Key, g => (Total: g.Sum(t => t.Amount), Count: g.Count()));
+            .ToDictionary(g => g.Key, g => (Total: g.Sum(t => t.Amount), Items: (IReadOnlyList<TransactionDto>)[.. g.OrderByDescending(t => t.Amount)]));
 
         var peak = spent.Count == 0 ? 0m : spent.Values.Max(v => v.Total);
         var days = Enumerable.Range(1, DateTime.DaysInMonth(year, month))
             .Select(day =>
             {
                 var date = new DateOnly(year, month, day);
-                var (total, count) = spent.GetValueOrDefault(date);
-                return new CalendarDay(date, total, count, LevelOf(total, peak));
+                var (total, items) = spent.GetValueOrDefault(date);
+                return new CalendarDay(date, total, items?.Count ?? 0, LevelOf(total, peak), items);
             })
             .ToList();
         return new SpendingMonth(year, month, currency, days);

@@ -6,6 +6,7 @@
 @inject IFinanceQueries Finance
 @inject TimeProvider Clock
 @inject AppEvents Events
+@inject IDialogService DialogService
 
 <PageTitle>@T["Calendario de gastos · Contabot"]</PageTitle>
 
@@ -73,11 +74,19 @@ else
             }
             @foreach (var d in m.Days)
             {
-                <span class="heat-c" data-level="@d.Level" role="gridcell"
-                      title="@(d.Spent > 0 ? T.F("{0}: {1} ({2} gastos)", d.Date.ToString("d MMM", culture), Fmt.Money(d.Spent, m.Currency), d.Count) : d.Date.ToString("d MMM", culture))">
-                    <b>@d.Date.Day</b>
-                    @if (d.Spent > 0) { <span class="mono">@Fmt.Num(d.Spent, m.Currency)</span> }
-                </span>
+                var day = d;
+                var title = d.Spent > 0 ? T.F("{0}: {1} ({2} gastos)", d.Date.ToString("d MMM", culture), Fmt.Money(d.Spent, m.Currency), d.Count) : d.Date.ToString("d MMM", culture);
+                @if (d.Spent > 0)
+                {
+                    <button type="button" class="heat-c" data-level="@d.Level" role="gridcell" title="@title" @onclick="() => OpenDay(day)">
+                        <b>@d.Date.Day</b>
+                        <span class="mono">@Fmt.Num(d.Spent, m.Currency)</span>
+                    </button>
+                }
+                else
+                {
+                    <span class="heat-c" data-level="@d.Level" role="gridcell" title="@title"><b>@d.Date.Day</b></span>
+                }
             }
         </div>
         <div class="heat-key" aria-hidden="true">
@@ -120,6 +129,13 @@ else
         var next = new DateOnly(_year, _monthNumber, 1).AddMonths(months);
         (_year, _monthNumber) = (next.Year, next.Month);
         await Load();
+    }
+
+    private async Task OpenDay(CalendarDay day)
+    {
+        var parameters = new DialogParameters<DayExpensesDialog> { { x => x.Day, day }, { x => x.Currency, _month!.Currency } };
+        await DialogService.ShowAsync<DayExpensesDialog>(day.Date.ToString("dddd d MMMM", System.Globalization.CultureInfo.CurrentCulture), parameters,
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseOnEscapeKey = true });
     }
 
     private async Task SelectCurrency(string code)
