@@ -852,6 +852,25 @@ public sealed class FinanceFlowTests : IAsyncLifetime
     }
 
     [RequiresDatabaseFact]
+    public async Task Los_presupuestos_que_no_existen_se_rechazan_sin_romper_nada()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var set = sp.GetRequiredService<ICommandHandler<SetBudgetCommand, BudgetId>>();
+        var clear = sp.GetRequiredService<ICommandHandler<ClearBudgetMonthCommand, BudgetId>>();
+        var createCategory = sp.GetRequiredService<ICommandHandler<CreateCategoryCommand, CategoryId>>();
+
+        Assert.False((await set.HandleAsync(new SetBudgetCommand(CategoryId.New(), 50m, "EUR"))).IsSuccess);   // categoría inexistente
+        Assert.False((await clear.HandleAsync(new ClearBudgetMonthCommand(BudgetId.New(), Day))).IsSuccess);    // presupuesto inexistente
+
+        var food = (await createCategory.HandleAsync(new CreateCategoryCommand("Comida", null))).Value;
+        var id = (await set.HandleAsync(new SetBudgetCommand(food, 100m, "EUR", Rollover: false))).Value;
+        Assert.True((await clear.HandleAsync(new ClearBudgetMonthCommand(id, Day))).IsSuccess);                 // sin límite propio: no hace nada
+        Assert.True((await set.HandleAsync(new SetBudgetCommand(food, 100m, "EUR", Rollover: true))).IsSuccess); // activar el arrastre
+        Assert.True((await sp.GetRequiredService<IBudgetQueries>().GetAsync(Day, "EUR")).Budgets.Single().Rollover);
+    }
+
+    [RequiresDatabaseFact]
     public async Task Importar_firefly_crea_cuentas_y_movimientos_y_repetirlo_no_duplica()
     {
         await using var scope = _root.CreateAsyncScope();
