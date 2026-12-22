@@ -32,7 +32,7 @@ Three ideas shape the whole product:
 
 - **Debts are negative balances.** A credit card is an account with a negative balance and a credit limit; a loan is one with a monthly payment and a term. Net worth is simply *assets − debts*.
 - **Paying a debt is a transfer, not an expense.** Paying the card or amortising the loan moves money between your own accounts, so it is **never counted twice** as spending.
-- **You own the data.** One .NET app + PostgreSQL on your server, an installer for Debian/Ubuntu and Proxmox, a Docker image, and a native Android app that talks to *your* server only.
+- **You own the data.** One .NET app + PostgreSQL on your server (the Docker image bundles PostgreSQL, so there is no separate database to set up), an installer for Debian/Ubuntu and Proxmox, a Docker image, and a native Android app that talks to *your* server only.
 
 > The interface is available in **Spanish and English** (you pick the language when you first open the app, and can switch any time); the screenshots below show the Spanish one. The API, the code and this documentation are in English.
 
@@ -116,7 +116,7 @@ A native app (Jetpack Compose, no WebView) that follows the same visual language
 ### Integrations
 
 - A **token-based REST API** with fine-grained scopes, idempotency, rate limits and paging — made to feed **n8n**, Home Assistant, iOS Shortcuts or your own scripts.
-- **Artificial intelligence** (admins, optional, off by default): choose Claude, OpenAI, Gemini or any OpenAI-compatible server (Ollama, LM Studio… for a fully local model) and paste your own API key. The key is stored encrypted and the call is made from the server, never from the browser or the phone. A *Test connection* button sends a fixed sentence and no data of yours. An optional **chat** (*Questions* in the sidebar) answers natural-language questions using only your Contabot data. The model works like an agent with read-only tools: it asks Contabot for totals over any date range, searches your whole history, reads balances, budgets and upcoming payments, and can ask for a chart of any range — every figure comes from a real query, never from the model's memory, and only what each question needs is sent to the provider (never account numbers). Models without tool support (for example `gemma3` in Ollama) fall back to a fixed summary of your data. It is a separate permission from AI itself, off by default, and with a local model nothing leaves your network. The model can be changed per conversation from a list the provider offers, and charts are drawn by Contabot itself from your real figures; the Android app has the same chat (the new *Ask the AI* permission, `ai:chat`, is proposed when linking; apps linked before need linking again). The same chat can also **propose a transaction** from a sentence ("spent 450 at the supermarket") — a confirmation card appears and nothing is saved until you accept. **Categorize with AI** (*Rules* on the web, *Transactions → Categorize with AI* on Android) groups your uncategorized transactions by merchant and suggests one of your categories for each; you accept or dismiss every suggestion and can leave a rule behind (only the merchant texts and category names are sent, never amounts or accounts). **Receipt scanning**: when adding an expense, attach a photo of the receipt and press *Fill in with AI* — the model (with vision) reads the merchant, date, total, currency and a category from your own list, fills the form and you check it before saving (only that photo and your category names are sent, and only when you press the button). Reading unparsed notices with AI comes next.
+- **Artificial intelligence** (admins, optional, off by default): choose Claude, OpenAI, Gemini or any OpenAI-compatible server (Ollama, LM Studio… for a fully local model) and paste your own API key. The key is stored encrypted and the call is made from the server, never from the browser or the phone. A *Test connection* button sends a fixed sentence and no data of yours. An optional **chat** (*Questions* in the sidebar) answers natural-language questions using only your Contabot data. The model works like an agent with read-only tools: it asks Contabot for totals over any date range, searches your whole history, reads balances, budgets and upcoming payments, and can ask for a chart of any range — every figure comes from a real query, never from the model's memory, and only what each question needs is sent to the provider (never account numbers). Models without tool support (for example `gemma3` in Ollama) fall back to a fixed summary of your data. It is a separate permission from AI itself, off by default, and with a local model nothing leaves your network. The model can be changed per conversation from a list the provider offers, and charts are drawn by Contabot itself from your real figures; the Android app has the same chat (the new *Ask the AI* permission, `ai:chat`, is proposed when linking; apps linked before need linking again). The same chat can also **propose a transaction** from a sentence ("spent 450 at the supermarket") — a confirmation card appears and nothing is saved until you accept. **Categorize with AI** (*Rules* on the web, *Transactions → Categorize with AI* on Android) groups your uncategorized transactions by merchant and suggests one of your categories for each; you accept or dismiss every suggestion and can leave a rule behind (only the merchant texts and category names are sent, never amounts or accounts). **Receipt scanning**: when adding an expense, attach a photo of the receipt and press *Fill in with AI* — the model (with vision) reads the merchant, date, total, currency and a category from your own list, fills the form and you check it before saving (only that photo and your category names are sent, and only when you press the button).
 - An **MCP server** (`POST /mcp`): connect Claude, Cursor or any MCP client with the same API token and ask about your accounts, transactions, budgets and statistics, or have it log an expense. It offers only the tools your token's scopes allow (a read-only token cannot create anything), so least privilege applies exactly as in the REST API. Example: `claude mcp add --transport http contabot https://your-contabot/mcp --header "Authorization: Bearer ctb_…"`.
 - **Sign in with your identity provider** (OpenID Connect: Authentik, Keycloak, Authelia, Google…): set `OIDC_AUTHORITY`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` (and register `https://your-domain/signin-oidc` as the redirect URI) and the login page gets a *Sign in with …* button. It only **signs in** people who already have a Contabot user with the same, provider-verified e-mail: it never creates accounts or changes roles, and locked-out users stay locked out. Password login keeps working.
 - A **native Android app** that reads your payment notifications and logs them for you (see below).
@@ -162,8 +162,8 @@ docker compose -f docker-compose.dev.yml up -d db
 dotnet user-secrets set "ConnectionStrings:Contabot" "Host=localhost;Database=contabot;Username=contabot;Password=<your password>" --project src/Contabot.Web
 dotnet run --project src/Contabot.Web
 
-# Deployment: a single container
-docker compose up -d --build    # http://localhost:8080
+# Deployment: a single container (pulls the published image; add --build to build it from source)
+docker compose up -d            # http://localhost:8080
 ```
 
 On first run migrations are applied and base currencies are created (disable with `Database:MigrateOnStartup=false`). Opening the app with no users leads to a one-time setup screen, then a short guided welcome: pick your language and default currency and add your first accounts. When the welcome finishes, a starter set of categories is created **in the language you picked**; they are yours to edit.
@@ -183,7 +183,33 @@ bash -c "$(curl -fsSL https://github.com/wxberroa/contabot/releases/latest/downl
 CTID=105 bash -c "$(curl -fsSL https://github.com/wxberroa/contabot/releases/latest/download/proxmox-lxc.sh)" update   # update
 ```
 
-With **Docker**: `docker run -d -p 8080:8080 -v contabot:/data ghcr.io/wxberroa/contabot:latest`.
+With **Docker**: the image bundles PostgreSQL, so one container is all you need. Data, database and session keys live in the `/data` volume.
+
+```bash
+docker run -d --name contabot -p 8080:8080 -v contabot:/data ghcr.io/wxberroa/contabot:latest
+```
+
+Or with **Docker Compose** (save as `docker-compose.yml` and run `docker compose up -d`; then open `http://localhost:8080` and follow the one-time setup):
+
+```yaml
+services:
+  contabot:
+    image: ghcr.io/wxberroa/contabot:latest
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      TZ: UTC                                  # e.g. America/Santo_Domingo
+      # Hosting__ForwardedHeaders: "true"      # only behind a reverse proxy (Traefik, Nginx, Caddy…)
+      # ConnectionStrings__Contabot: "Host=db;Database=contabot;Username=contabot;Password=…"   # external PostgreSQL instead of the bundled one
+    volumes:
+      - contabot-data:/data
+
+volumes:
+  contabot-data:
+```
+
+The repository's [`docker-compose.yml`](docker-compose.yml) is the same with every option documented (reverse proxy, OpenID Connect, log levels…); copy [`.env.example`](.env.example) to `.env` to change them. Pin a version with `ghcr.io/wxberroa/contabot:0.1.0` instead of `latest`.
 
 ## API and automation
 
