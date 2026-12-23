@@ -1,0 +1,50 @@
+@page "/ajustes"
+@using Contabot.Application.Abstractions
+@inject UserSession Session
+
+<PageTitle>@T["Ajustes · Contabot"]</PageTitle>
+
+<div class="ph">
+    <h1>@T["Ajustes"]</h1>
+</div>
+
+<UpdateNotice />
+
+<a class="id-card set-me" href="perfil" aria-label="@T["Perfil y contraseña"]">
+    <span class="avatar lg">@Session.Initial</span>
+    <div>
+        <div class="id-name">@Session.DisplayName</div>
+        <div class="sub">@Session.Email</div>
+    </div>
+    <span class="pill @(Session.IsAdmin ? "role-admin" : null)">@T[AppRoles.Label(Session.Role)]</span>
+    <Ico Name="chevron" Size="16" />
+</a>
+
+@foreach (var group in SettingsMap.For(Session.IsAdmin))
+{
+    <section class="set-group" aria-labelledby="g-@Slug(group.Title)">
+        <header>
+            <h2 id="g-@Slug(group.Title)" class="lbl">@T[group.Title]</h2>
+            <p class="sub">@T[group.Blurb]</p>
+        </header>
+        <div class="set-grid">
+            @foreach (var e in group.Entries)
+            {
+                <a class="set-card" href="@e.Href">
+                    <span class="set-ico"><Ico Name="@e.Icon" Size="18" /></span>
+                    <span class="set-txt">
+                        <span class="set-ttl">@T[e.Title]</span>
+                        <span class="sub">@T[e.Description]</span>
+                    </span>
+                    <span class="set-go" aria-hidden="true"><Ico Name="chevron" Size="14" /></span>
+                </a>
+            }
+        </div>
+    </section>
+}
+
+@code {
+    protected override Task OnInitializedAsync() => Session.LoadAsync();
+
+    private static string Slug(string s) => s.Replace(' ', '-').ToLowerInvariant();
+}

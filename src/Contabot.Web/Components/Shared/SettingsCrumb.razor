@@ -1,0 +1,15 @@
+@* Migas de las subpantallas de Ajustes: «‹ Ajustes / Finanzas». Vuelve a la pantalla principal de Ajustes. *@
+@inject NavigationManager Navigation
+
+<nav class="crumb" aria-label="@T["Ubicación"]">
+    <a class="back" href="@SettingsMap.Home"><Ico Name="chevron" Size="14" /> @T["Ajustes"]</a>
+    @if (Group is { } g)
+    {
+        <span class="sep" aria-hidden="true">/</span>
+        <span aria-current="page">@T[g.Title]</span>
+    }
+</nav>
+
+@code {
+    private SettingsGroup? Group => SettingsMap.GroupOf(new Uri(Navigation.Uri).AbsolutePath);
+}
