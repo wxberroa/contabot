@@ -2,10 +2,10 @@
 @inject NavigationManager Navigation
 @inject UserSession Session
 
-@if (Items.Count > 0)
+@if (_items.Count > 0)
 {
     <nav class="chips plan-tabs" aria-label="@T["Configuración"]">
-        @foreach (var e in Items)
+        @foreach (var e in _items)
         {
             <NavLink class="chip" ActiveClass="on" href="@e.Path">@T[e.Title]</NavLink>
         }
@@ -13,8 +13,12 @@
 }
 
 @code {
-    private IReadOnlyList<SettingsEntry> Items => [.. SettingsMap.Siblings(new Uri(Navigation.Uri).AbsolutePath, Session.IsAdmin)
-        .DistinctBy(e => e.Path, StringComparer.OrdinalIgnoreCase)];
+    private IReadOnlyList<SettingsEntry> _items = [];
 
-    protected override Task OnInitializedAsync() => Session.LoadAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.LoadAsync();
+        _items = [.. SettingsMap.Siblings(new Uri(Navigation.Uri).AbsolutePath, Session.IsAdmin)
+            .DistinctBy(e => e.Path, StringComparer.OrdinalIgnoreCase)];
+    }
 }
