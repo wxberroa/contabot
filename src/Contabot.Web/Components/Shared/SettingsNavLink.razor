@@ -1,4 +1,4 @@
-@* Enlace único de la barra lateral a «Configuración»: activo en cualquiera de sus pestañas. *@
+@* Enlace único de la barra lateral a «Ajustes»: activo en la pantalla principal y en cualquiera de sus subpantallas. *@
 @implements IDisposable
 @inject NavigationManager Navigation
 @inject Contabot.Application.Updates.IUpdateChecker Updates
@@ -6,17 +6,15 @@
 
 @if (Mobile)
 {
-    <a class="tb @(IsActive ? "on" : null)" href="perfil" aria-current="@(IsActive ? "page" : null)"><Ico Name="gear" />@Dot<span>@T["Ajustes"]</span></a>
+    <a class="tb @(IsActive ? "on" : null)" href="ajustes" aria-current="@(IsActive ? "page" : null)"><Ico Name="gear" />@Dot<span>@T["Ajustes"]</span></a>
 }
 else
 {
-    <a class="nv @(IsActive ? "on" : null)" href="perfil" title="@T["Configuración"]" aria-label="@T["Configuración"]" aria-current="@(IsActive ? "page" : null)"><Ico Name="gear" />@Dot</a>
+    <a class="nv @(IsActive ? "on" : null)" href="ajustes" title="@T["Configuración"]" aria-label="@T["Configuración"]" aria-current="@(IsActive ? "page" : null)"><Ico Name="gear" />@Dot</a>
 }
 
 @code {
     [Parameter] public bool Mobile { get; set; }
-
-    private static readonly string[] Pages = ["perfil", "seguridad", "usuarios", "notificaciones", "ia", "reglas", "importar"];
 
     private RenderFragment? Dot => Session.IsAdmin && Updates.Current.ServerUpdateAvailable
         ? @<span class="dot" title="@T["Hay una versión nueva de Contabot"]" aria-label="@T["Hay una versión nueva"]"></span> : null;
@@ -26,7 +24,7 @@ else
         get
         {
             var path = new Uri(Navigation.Uri).AbsolutePath.Trim('/');
-            return Pages.Any(p => path.Equals(p, StringComparison.OrdinalIgnoreCase) || path.StartsWith(p + "/", StringComparison.OrdinalIgnoreCase));
+            return SettingsMap.Owns(path);
         }
     }
 

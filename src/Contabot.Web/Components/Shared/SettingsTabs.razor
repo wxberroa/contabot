@@ -1,19 +1,20 @@
-@* Pestañas de Configuración: seguridad, usuarios, notificaciones, categorías, monedas, entidades y datos. Usuarios y notificaciones solo para administradores. *@
+@* Salto entre las pantallas del mismo grupo de Ajustes (p. ej. Categorías · Reglas · Monedas · Entidades). Sin hermanas, no pinta nada. *@
+@inject NavigationManager Navigation
 @inject UserSession Session
 
-<UpdateNotice />
+@if (Items.Count > 0)
+{
+    <nav class="chips plan-tabs" aria-label="@T["Configuración"]">
+        @foreach (var e in Items)
+        {
+            <NavLink class="chip" ActiveClass="on" href="@e.Path">@T[e.Title]</NavLink>
+        }
+    </nav>
+}
 
-<nav class="chips plan-tabs" aria-label="@T["Configuración"]">
-    <NavLink class="chip" ActiveClass="on" href="perfil">@T["Cuenta y seguridad"]</NavLink>
-    @if (Session.IsAdmin)
-    {
-        <NavLink class="chip" ActiveClass="on" href="usuarios">@T["Usuarios"]</NavLink>
-        <NavLink class="chip" ActiveClass="on" href="notificaciones">@T["Notificaciones"]</NavLink>
-        <NavLink class="chip" ActiveClass="on" href="ia">@T["Inteligencia artificial"]</NavLink>
-    }
-    <NavLink class="chip" ActiveClass="on" href="categorias">@T["Categorías"]</NavLink>
-    <NavLink class="chip" ActiveClass="on" href="reglas">@T["Reglas de categoría"]</NavLink>
-    <NavLink class="chip" ActiveClass="on" href="monedas">@T["Monedas"]</NavLink>
-    <NavLink class="chip" ActiveClass="on" href="entidades">@T["Entidades"]</NavLink>
-    <NavLink class="chip" ActiveClass="on" href="importar">@T["Importar y exportar"]</NavLink>
-</nav>
+@code {
+    private IReadOnlyList<SettingsEntry> Items => [.. SettingsMap.Siblings(new Uri(Navigation.Uri).AbsolutePath, Session.IsAdmin)
+        .DistinctBy(e => e.Path, StringComparer.OrdinalIgnoreCase)];
+
+    protected override Task OnInitializedAsync() => Session.LoadAsync();
+}
