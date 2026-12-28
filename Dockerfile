@@ -14,7 +14,7 @@ RUN dotnet publish src/Contabot.Web/Contabot.Web.csproj -c Release -p:Version=$V
 FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS dotnet
 
 # Imagen final: PostgreSQL 18 con el runtime de .NET y la app, ya configurados.
-FROM postgres:18 AS runtime
+FROM postgres:19 AS runtime
 COPY --from=dotnet /usr/share/dotnet /usr/share/dotnet
 RUN ln -s /usr/share/dotnet/dotnet /usr/bin/dotnet \
  && apt-get update && apt-get install -y --no-install-recommends ca-certificates gosu libicu76 \
