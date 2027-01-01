@@ -22,7 +22,8 @@ public sealed record EditTransactionCommand(
     CategoryId? CategoryId = null,
     decimal? DestinationAmount = null);
 
-internal sealed class EditTransactionHandler(IAccountRepository accounts, ITransactionRepository transactions, IUnitOfWork uow)
+internal sealed class EditTransactionHandler(
+    IAccountRepository accounts, ITransactionRepository transactions, ICategoryRepository categories, IUnitOfWork uow)
     : ICommandHandler<EditTransactionCommand, TransactionId>
 {
     public Task<Result<TransactionId>> HandleAsync(EditTransactionCommand c, CancellationToken ct = default) =>
@@ -30,6 +31,9 @@ internal sealed class EditTransactionHandler(IAccountRepository accounts, ITrans
         {
             if (await transactions.GetAsync(c.Id, ct) is not { } transaction)
                 return Error.NotFound("El movimiento no existe.");
+
+            if (c.CategoryId is { } chosen && await categories.GetAsync(chosen, ct) is null)
+                return Error.NotFound("La categoría no existe.");
 
             var currency = transaction.Amount.Currency;
             var own = await accounts.GetAsync(c.AccountId, ct);

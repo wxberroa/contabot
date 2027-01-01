@@ -606,6 +606,31 @@ public sealed class FinanceFlowTests : IAsyncLifetime
     }
 
     [RequiresDatabaseFact]
+    public async Task Una_categoria_inexistente_o_un_texto_enorme_dan_error_y_no_una_excepcion()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var open = sp.GetRequiredService<ICommandHandler<OpenAccountCommand, AccountId>>();
+        var record = sp.GetRequiredService<ICommandHandler<RecordTransactionCommand, RecordedTransaction>>();
+        var editTx = sp.GetRequiredService<ICommandHandler<EditTransactionCommand, TransactionId>>();
+        var main = (await open.HandleAsync(new OpenAccountCommand("Topes", AccountKind.Checking, "EUR", 100m, OpeningDate: Day))).Value;
+        var ghost = CategoryId.New();
+
+        var noCategory = await record.HandleAsync(new RecordTransactionCommand(TransactionType.Expense, Day, 5m, main, Payee: "Tienda", CategoryId: ghost));
+        Assert.Equal("not_found", noCategory.Error!.Code);
+
+        Assert.Equal("validation", (await record.HandleAsync(new RecordTransactionCommand(
+            TransactionType.Expense, Day, 5m, main, Description: new string('x', 5000)))).Error!.Code);
+        Assert.Equal("validation", (await record.HandleAsync(new RecordTransactionCommand(
+            TransactionType.Expense, Day, 5m, main, Payee: new string('x', 400)))).Error!.Code);
+        Assert.Equal("validation", (await open.HandleAsync(new OpenAccountCommand(new string('x', 400), AccountKind.Checking, "EUR", 1m))).Error!.Code);
+
+        var tx = (await record.HandleAsync(new RecordTransactionCommand(TransactionType.Expense, Day, 5m, main, Payee: "Tienda"))).Value.Id;
+        var edited = await editTx.HandleAsync(new EditTransactionCommand(tx, Day, 5m, main, Payee: "Tienda", CategoryId: ghost));
+        Assert.Equal("not_found", edited.Error!.Code);
+    }
+
+    [RequiresDatabaseFact]
     public async Task Se_pueden_corregir_movimientos_y_cuentas()
     {
         await using var scope = _root.CreateAsyncScope();

@@ -36,6 +36,7 @@ internal sealed class RecordTransactionHandler(
     ITransactionRepository transactions,
     IIdempotencyStore idempotency,
     Categories.CategoryResolver categoryResolver,
+    ICategoryRepository categories,
     IUnitOfWork uow)
     : ICommandHandler<RecordTransactionCommand, RecordedTransaction>
 {
@@ -64,6 +65,9 @@ internal sealed class RecordTransactionHandler(
         var own = await accounts.GetAsync(c.AccountId, ct);
         if (own is null) return Error.NotFound("La cuenta seleccionada no existe.");
         if (own.Group == AccountGroup.External) return Error.Validation("Selecciona una de tus cuentas.");
+
+        if (c.CategoryId is { } chosen && await categories.GetAsync(chosen, ct) is null)
+            return Error.NotFound("La categoría no existe.");
 
         Account source, destination;
         switch (c.Type)

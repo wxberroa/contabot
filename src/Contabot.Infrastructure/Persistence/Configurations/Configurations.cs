@@ -32,7 +32,7 @@ internal sealed class AccountConfiguration : IEntityTypeConfiguration<Account>
     {
         b.ToTable("accounts");
         b.HasKey(x => x.Id);
-        b.Property(x => x.Name).HasMaxLength(120).IsRequired();
+        b.Property(x => x.Name).HasMaxLength(Account.MaxNameLength).IsRequired();
         b.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
         b.Property(x => x.Currency).HasMaxLength(3);
         b.MapMoney(x => x.OpeningBalance, "opening_balance", "opening_balance_currency");
@@ -93,7 +93,7 @@ internal sealed class TransactionConfiguration : IEntityTypeConfiguration<Transa
     {
         b.ToTable("transactions");
         b.HasKey(x => x.Id);
-        b.Property(x => x.Description).HasMaxLength(250);
+        b.Property(x => x.Description).HasMaxLength(Transaction.MaxDescriptionLength);
         b.Property(x => x.Type).HasConversion<string>().HasMaxLength(10);
         b.MapMoney(x => x.Amount, "amount", "currency");
         b.Property(x => x.DestinationAmount).HasColumnName("destination_amount").HasPrecision(18, 2);
