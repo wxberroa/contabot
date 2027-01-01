@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
@@ -19,7 +21,9 @@ import app.contabot.android.SecureStore
 import app.contabot.android.data.Api
 import app.contabot.android.data.Call
 import app.contabot.android.i18n.Tr
+import app.contabot.android.widget.WeekFlow
 import java.text.DateFormat
+import java.time.LocalDate
 import java.util.Date
 import java.util.concurrent.TimeUnit
 
@@ -32,9 +36,7 @@ class SummaryWidget : AppWidgetProvider() {
 
     override fun onEnabled(context: Context) = schedule(context)
 
-    override fun onDisabled(context: Context) {
-        WorkManager.getInstance(context).cancelUniqueWork(WORK)
-    }
+    override fun onDisabled(context: Context) = cancelIfUnused(context)
 
     companion object {
         private const val WORK = "contabot-widget"
@@ -45,17 +47,31 @@ class SummaryWidget : AppWidgetProvider() {
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, request)
         }
 
+        /** Pide los datos ahora mismo (por ejemplo, al poner un widget nuevo). */
+        fun refreshNow(context: Context) {
+            WorkManager.getInstance(context).enqueueUniqueWork("$WORK-now", ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<WidgetWorker>().build())
+        }
+
+        /** El trabajo periódico lo comparten los dos widgets: solo se cancela cuando no queda ninguno puesto. */
+        fun cancelIfUnused(context: Context) {
+            val manager = AppWidgetManager.getInstance(context)
+            val left = listOf(SummaryWidget::class.java, WeekChartWidget::class.java)
+                .sumOf { manager.getAppWidgetIds(ComponentName(context, it)).size }
+            if (left == 0) WorkManager.getInstance(context).cancelUniqueWork(WORK)
+        }
+
         /** Redibuja todos los widgets puestos con lo último guardado. */
         fun refresh(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, SummaryWidget::class.java))
             if (ids.isNotEmpty()) ids.forEach { manager.updateAppWidget(it, render(context)) }
+            WeekChartWidget.refresh(context)
         }
 
         fun render(context: Context): RemoteViews {
             val store = SecureStore(context)
             val snapshot = WidgetSnapshot.decode(store.widgetSnapshot)
-            val content = WidgetContent.of(snapshot, store.hideBalances, store.pinEnabled)
+            val content = WidgetContent.of(snapshot, store.hideBalances)
             val views = RemoteViews(context.packageName, R.layout.widget_summary)
 
             views.setTextViewText(R.id.widget_title, Tr.t("Patrimonio"))
@@ -77,16 +93,29 @@ class SummaryWidget : AppWidgetProvider() {
     }
 }
 
-/** Pide el resumen al servidor, lo guarda y redibuja el widget. Sin red conserva lo último que se supo. */
+/** Pide al servidor el resumen y los últimos 7 días, los guarda y redibuja los widgets. Sin red conserva lo último que se supo. */
 class WidgetWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
         val store = SecureStore(applicationContext)
         val server = store.server ?: return Result.success()
         val token = store.token ?: return Result.success()
-        return when (val r = Api(server, token).summary()) {
-            is Call.Ok -> { store.widgetSnapshot = WidgetSnapshot.of(r.value, System.currentTimeMillis()).encode(); SummaryWidget.refresh(applicationContext); Result.success() }
-            is Call.Failed -> if (r.offline) Result.retry() else Result.success()
-            else -> Result.success()
+        val api = Api(server, token)
+        val now = System.currentTimeMillis()
+
+        val summary = when (val r = api.summary()) {
+            is Call.Ok -> r.value.also { store.widgetSnapshot = WidgetSnapshot.of(it, now).encode() }
+            is Call.Failed -> return if (r.offline) Result.retry() else Result.success()
+            else -> return Result.success()
         }
+
+        // La gráfica usa la moneda del resumen. Si el token no lee movimientos, se queda con lo último que había.
+        val today = LocalDate.now()
+        when (val r = api.transactions(from = today.minusDays(WeekFlow.DAYS - 1L), to = today, take = 500)) {
+            is Call.Ok -> store.weekSnapshot = WeekFlow.of(r.value, today, summary.currency, now).encode()
+            is Call.Failed -> if (r.offline) return Result.retry()
+            else -> Unit
+        }
+        SummaryWidget.refresh(applicationContext)
+        return Result.success()
     }
 }

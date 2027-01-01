@@ -95,6 +95,7 @@ internal object En {
         "Cuota" to "Installment",
         "Plazo" to "Term",
         "{0} meses" to "{0} months",
+        "{0} días" to "{0} days",
         "Historial" to "History",
         "Todo" to "All",
         "Consumos" to "Charges",
@@ -252,6 +253,8 @@ internal object En {
         "Cuando registres movimientos verás aquí tus tendencias." to "When you record transactions you will see your trends here.",
         "Solo hay el mes en curso: las medias son de este mes y pueden cambiar." to "Only the current month exists: the averages are for this month and may change.",
         "Ingreso medio" to "Average income",
+        "Ingresos y gastos por día" to "Income and expenses by day",
+        "en {0} días" to "in {0} days",
         "Gasto medio" to "Average expenses",
         " vs. antes" to " vs. before",
         "Tasa de ahorro" to "Savings rate",
@@ -408,5 +411,9 @@ internal object En {
         "Reintentar ahora" to "Retry now",
         "Vincula la app" to "Link the app",
         "Gastado este mes: {0}" to "Spent this month: {0}",
+        "Ingresos y gastos · 7 días" to "Income and expenses · 7 days",
+        "Ingresos: {0}" to "Income: {0}",
+        "Gastos: {0}" to "Expenses: {0}",
+        "Sin datos todavía" to "No data yet",
     )
 }

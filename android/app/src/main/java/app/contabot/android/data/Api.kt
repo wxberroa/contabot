@@ -84,8 +84,8 @@ class Api(private val server: String, private val token: String) {
 
     fun upcoming(days: Int = 14): Call<Upcoming> = get("/api/v1/upcoming?days=$days") { Upcoming.from(JSONObject(it)) }
 
-    fun stats(months: Int, currency: String? = null): Call<Stats> {
-        val q = listOfNotNull("months=$months", currency?.let { "currency=$it" }).joinToString("&")
+    fun stats(period: StatsPeriod, currency: String? = null): Call<Stats> {
+        val q = listOfNotNull(period.query(), currency?.let { "currency=$it" }).joinToString("&")
         return get("/api/v1/stats?$q") { Stats.from(JSONObject(it)) }
     }
 

@@ -171,10 +171,29 @@ data class CategoryTrend(val name: String, val averagePerMonth: BigDecimal, val 
 
 data class MicroPayee(val name: String, val count: Int, val total: BigDecimal)
 
+/** Periodo de las estadísticas: los mismos que ofrece la web. */
+sealed interface StatsPeriod {
+    data class Months(val n: Int) : StatsPeriod
+    data class Days(val n: Int) : StatsPeriod
+    /**
+     * Del día 1 a hoy, comparado con el mismo tramo del mes anterior. Se manda también `days` para que un servidor anterior,
+     * que no conoce `monthToDate`, devuelva igualmente los totales del mes (solo compararía con los días previos).
+     */
+    data object ThisMonth : StatsPeriod
+
+    fun query(today: LocalDate = LocalDate.now()): String = when (this) {
+        is Months -> "months=$n"
+        is Days -> "days=$n"
+        ThisMonth -> "days=${today.dayOfMonth}&monthToDate=true"
+    }
+}
+
 data class Stats(
     val currency: String,
     val currencies: List<String>,
     val months: Int,
+    /** Modo por días: N días analizados. Las cifras son el total del periodo, no medias mensuales. */
+    val days: Int?,
     val hasData: Boolean,
     val provisional: Boolean,
     val series: List<MonthPoint>,
@@ -195,7 +214,7 @@ data class Stats(
         fun from(o: JSONObject): Stats {
             val micro = o.optJSONObject("micro")
             return Stats(
-                currency = o.optString("currency"), currencies = o.optJSONArray("currenciesInUse").strings(), months = o.optInt("months"),
+                currency = o.optString("currency"), currencies = o.optJSONArray("currenciesInUse").strings(), months = o.optInt("months"), days = o.intOrNull("days"),
                 hasData = o.optBoolean("hasData"), provisional = o.optBoolean("provisional"),
                 series = o.optJSONArray("series").list {
                     MonthPoint(LocalDate.parse(it.getString("month")), it.money("income"), it.money("expenses"), it.money("netWorth"), it.optBoolean("inProgress"))

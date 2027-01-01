@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -31,7 +32,7 @@ import java.math.BigDecimal
 
 /** Ingresos (acento) frente a gastos (rojo) por mes, en barras agrupadas y con el mes debajo (`ColumnChart`). */
 @Composable
-fun ColumnChart(points: List<MonthPoint>, modifier: Modifier = Modifier) {
+fun ColumnChart(points: List<MonthPoint>, modifier: Modifier = Modifier, daily: Boolean = false) {
     val c = CTheme.c
     val max = points.maxOfOrNull { maxOf(it.income, it.expenses) }?.toFloat()?.coerceAtLeast(1f) ?: 1f
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -51,9 +52,10 @@ fun ColumnChart(points: List<MonthPoint>, modifier: Modifier = Modifier) {
             }
         }
         Row(Modifier.fillMaxWidth()) {
-            points.forEach { p ->
+            points.forEachIndexed { i, p ->
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    T(Fmt.monthShort(p.month), Type.meta, if (p.inProgress) c.t2 else c.t3, align = TextAlign.Center, maxLines = 1)
+                    val label = if (daily) Fmt.dayLabel(p.month, i, points.size) else Fmt.monthShort(p.month)
+                    T(label, Type.meta, if (p.inProgress) c.t2 else c.t3, Modifier.wrapContentWidth(unbounded = true), align = TextAlign.Center, maxLines = 1)
                 }
             }
         }
