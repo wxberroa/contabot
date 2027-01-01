@@ -66,7 +66,7 @@ internal sealed class RecordTransactionHandler(
         if (own is null) return Error.NotFound("La cuenta seleccionada no existe.");
         if (own.Group == AccountGroup.External) return Error.Validation("Selecciona una de tus cuentas.");
 
-        if (c.CategoryId is { } chosen && await categories.GetAsync(chosen, ct) is null)
+        if (!await CategoryExistsAsync(c.CategoryId, ct))
             return Error.NotFound("La categoría no existe.");
 
         Account source, destination;
@@ -110,6 +110,9 @@ internal sealed class RecordTransactionHandler(
         await uow.SaveChangesAsync(ct);
         return new RecordedTransaction(transaction.Id, Replayed: false);
     }
+
+    private async Task<bool> CategoryExistsAsync(CategoryId? id, CancellationToken ct) =>
+        id is not { } chosen || await categories.GetAsync(chosen, ct) is not null;
 
     private Task<Account> ExternalAsync(string? name, AccountKind kind, Currency currency, CancellationToken ct) =>
         ExternalAccounts.ResolveAsync(accounts, name, kind, currency, ct);
