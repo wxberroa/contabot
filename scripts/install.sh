@@ -46,7 +46,7 @@ else
   msg "Descargando Contabot ($ARCH)…"
   curl --proto '=https' --tlsv1.2 -fsSL "$BASE/contabot-linux-$ARCH.tar.gz" -o "$WORK/app.tar.gz" || fail "No se pudo descargar la versión."
   curl --proto '=https' --tlsv1.2 -fsSL "$BASE/SHA256SUMS" -o "$WORK/SHA256SUMS" || fail "No se pudo descargar SHA256SUMS."
-  (cd "$WORK" && grep " contabot-linux-$ARCH.tar.gz\$" SHA256SUMS | sed "s/contabot-linux-$ARCH.tar.gz/app.tar.gz/" | sha256sum -c - >/dev/null) \
+  (cd "$WORK" && grep -E " (\./)?contabot-linux-$ARCH\.tar\.gz\$" SHA256SUMS | sed "s/contabot-linux-$ARCH.tar.gz/app.tar.gz/" | sha256sum -c - >/dev/null) \
     || fail "La suma de verificación no coincide."
   VERSION="${CONTABOT_VERSION:-latest}"
 fi
