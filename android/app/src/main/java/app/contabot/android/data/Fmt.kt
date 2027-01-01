@@ -82,6 +82,13 @@ object Fmt {
 
     fun day(d: LocalDate) = "${d.dayOfMonth} ${month(d)} ${d.year}"
     fun dayShort(d: LocalDate) = "%02d/%02d".format(d.dayOfMonth, d.monthValue)
+    /** Etiqueta de un día en el eje de una gráfica diaria: con muchos días solo salen algunos (cada 2 o cada 5) para que no se amontonen. */
+    fun dayLabel(d: LocalDate, index: Int, total: Int): String {
+        val step = when { total <= 8 -> 1; total <= 16 -> 2; else -> 5 }
+        val last = index == total - 1
+        return if (index % step == 0 || last) d.dayOfMonth.toString() else ""
+    }
+
     fun monthShort(d: LocalDate) = d.month.getDisplayName(TextStyle.SHORT, loc).trimEnd('.').replaceFirstChar { it.uppercase() }
 
     fun monthName(d: LocalDate) = d.month.getDisplayName(TextStyle.FULL, loc).replaceFirstChar { it.uppercase() } + " " + d.year

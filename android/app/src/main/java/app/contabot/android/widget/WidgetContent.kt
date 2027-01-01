@@ -19,13 +19,13 @@ data class WidgetSnapshot(val currency: String, val netWorth: BigDecimal, val sp
     }
 }
 
-/** Qué se escribe en el widget. Con los saldos ocultos o el PIN activo, las cifras no salen en la pantalla de inicio. */
+/** Qué se escribe en el widget. Solo «Ocultar saldos» esconde las cifras; el PIN protege la app, no el widget. */
 data class WidgetContent(val netWorth: String, val spent: String, val hidden: Boolean, val empty: Boolean) {
     companion object {
         const val HIDDEN = "••••"
 
-        fun of(snapshot: WidgetSnapshot?, hideBalances: Boolean, pinEnabled: Boolean): WidgetContent {
-            val hidden = hideBalances || pinEnabled
+        fun of(snapshot: WidgetSnapshot?, hideBalances: Boolean): WidgetContent {
+            val hidden = hideBalances
             return when {
                 snapshot == null -> WidgetContent("—", "—", hidden, empty = true)
                 hidden -> WidgetContent(HIDDEN, HIDDEN, hidden = true, empty = false)

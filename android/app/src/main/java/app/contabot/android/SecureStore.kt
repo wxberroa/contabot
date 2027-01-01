@@ -31,7 +31,7 @@ class SecureStore(context: Context) {
 
     /** «Cambiar de servidor»: se olvida todo lo que pertenece al servidor anterior. */
     fun disconnect() {
-        prefs.edit().remove(KEY_WIDGET).remove(KEY_SERVER).remove(KEY_TOKEN).remove(KEY_ACCOUNT_ID).remove(KEY_ACCOUNT_NAME).remove(KEY_LANGUAGE).remove(KEY_AI_NOTICE).apply()
+        prefs.edit().remove(KEY_WIDGET).remove(KEY_WEEK).remove(KEY_SERVER).remove(KEY_TOKEN).remove(KEY_ACCOUNT_ID).remove(KEY_ACCOUNT_NAME).remove(KEY_LANGUAGE).remove(KEY_AI_NOTICE).apply()
         Tr.profile = null
     }
 
@@ -92,6 +92,11 @@ class SecureStore(context: Context) {
     var widgetSnapshot: String?
         get() = prefs.getString(KEY_WIDGET, null)
         set(value) { prefs.edit().putString(KEY_WIDGET, value).apply() }
+
+    /** Últimos 7 días de ingresos y gastos para el widget de la gráfica (ver `WeekFlow.encode`). */
+    var weekSnapshot: String?
+        get() = prefs.getString(KEY_WEEK, null)
+        set(value) { prefs.edit().putString(KEY_WEEK, value).apply() }
 
     /** Conexión en tiempo real con el servidor (SignalR) para recibir sus avisos al instante. Apagada por defecto. */
     var liveEnabled: Boolean
@@ -157,6 +162,7 @@ class SecureStore(context: Context) {
         private const val KEY_ALERTS = "alerts_enabled"
         private const val KEY_LIVE = "live_enabled"
         private const val KEY_WIDGET = "widget_snapshot"
+        private const val KEY_WEEK = "week_snapshot"
         private const val KEY_PIN = "pin"
         private const val KEY_BIOMETRIC = "pin_biometric"
         private const val KEY_HIDE = "hide_balances"

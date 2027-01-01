@@ -35,7 +35,7 @@ public sealed class PlanningIntegrationTests : IAsyncLifetime
 
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<TimeProvider>(new FixedClock(Today));
         services.AddApplication();
         services.AddSingleton<ICurrentActor, SystemActor>();
         services.AddInfrastructure($"{_server};Database={_database}");
@@ -373,5 +373,12 @@ public sealed class PlanningIntegrationTests : IAsyncLifetime
         var usd = (await import.HandleAsync(new ImportTransactionsCommand(ofx.Replace("DOP", "USD"), ImportFormat.Ofx, bank))).Value;
         Assert.Equal(0, usd.Imported);
         Assert.NotEmpty(usd.Errors);
+    }
+
+    /// <summary>Reloj parado en <see cref="Today"/>: las fechas de las pruebas no deben depender del día en que se ejecutan.</summary>
+    private sealed class FixedClock(DateOnly day) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(day.ToDateTime(new TimeOnly(12, 0)), TimeSpan.Zero);
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
     }
 }

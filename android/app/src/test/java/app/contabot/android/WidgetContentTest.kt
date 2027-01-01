@@ -25,22 +25,20 @@ class WidgetContentTest {
     }
 
     @Test fun `sin datos aun el widget lo dice`() {
-        val c = WidgetContent.of(null, hideBalances = false, pinEnabled = false)
+        val c = WidgetContent.of(null, hideBalances = false)
         assertTrue(c.empty)
         assertEquals("—", c.netWorth)
     }
 
-    @Test fun `con saldos ocultos o con PIN las cifras no salen en la pantalla de inicio`() {
-        listOf(true to false, false to true, true to true).forEach { (hide, pin) ->
-            val c = WidgetContent.of(snapshot, hide, pin)
-            assertTrue(c.hidden)
-            assertEquals(WidgetContent.HIDDEN, c.netWorth)
-            assertEquals(WidgetContent.HIDDEN, c.spent)
-        }
+    @Test fun `con saldos ocultos las cifras no salen en la pantalla de inicio`() {
+        val c = WidgetContent.of(snapshot, hideBalances = true)
+        assertTrue(c.hidden)
+        assertEquals(WidgetContent.HIDDEN, c.netWorth)
+        assertEquals(WidgetContent.HIDDEN, c.spent)
     }
 
     @Test fun `con todo visible salen el patrimonio y el gasto formateados`() {
-        val c = WidgetContent.of(snapshot, hideBalances = false, pinEnabled = false)
+        val c = WidgetContent.of(snapshot, hideBalances = false)
         assertFalse(c.hidden)
         assertFalse(c.empty)
         assertTrue(c.netWorth.contains("125"))

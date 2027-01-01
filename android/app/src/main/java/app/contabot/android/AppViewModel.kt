@@ -24,6 +24,7 @@ import app.contabot.android.data.ChatTurn
 import app.contabot.android.data.Fmt
 import app.contabot.android.data.Scope
 import app.contabot.android.data.Stats
+import app.contabot.android.data.StatsPeriod
 import app.contabot.android.data.Summary
 import app.contabot.android.data.TokenInfo
 import app.contabot.android.data.Upcoming
@@ -69,7 +70,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Moneda elegida para Resumen y Estadísticas (null = la que decide el servidor). */
     var currency by mutableStateOf<String?>(null); private set
-    var statsMonths by mutableStateOf(6); private set
+    var statsPeriod by mutableStateOf<StatsPeriod>(StatsPeriod.Months(6)); private set
 
     var themeMode by mutableStateOf(store.themeMode); private set
     var message by mutableStateOf<String?>(null)
@@ -177,13 +178,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { loadSummary(api); loadStats(api); loadPlanning(api) }
     }
 
-    fun loadStats(months: Int = statsMonths) {
-        statsMonths = months
+    fun loadStats(period: StatsPeriod = statsPeriod) {
+        statsPeriod = period
         val api = api() ?: return
         viewModelScope.launch { loadStats(api) }
     }
 
-    private suspend fun loadStats(api: Api) { stats = stats.copy(loading = true); stats = result(stats, io { api.stats(statsMonths, currency) }) }
+    private suspend fun loadStats(api: Api) { stats = stats.copy(loading = true); stats = result(stats, io { api.stats(statsPeriod, currency) }) }
 
     fun loadAccountTransactions(accountId: String) {
         val api = api() ?: return
@@ -359,7 +360,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (!AppLock.isValidPin(pin)) return false
         store.pinData = AppLock.create(pin); store.pinFailures = 0; store.pinLockedUntil = 0
         pinEnabled = true
-        SummaryWidget.refresh(getApplication())
         return true
     }
 
@@ -368,7 +368,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (!AppLock.verify(pin, store.pinData)) return false
         store.pinData = null; store.biometricEnabled = false
         pinEnabled = false; biometric = false; locked = false
-        SummaryWidget.refresh(getApplication())
         return true
     }
 

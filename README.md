@@ -241,7 +241,7 @@ curl -H "Authorization: Bearer ctb_…" http://localhost:8080/api/v1/accounts
 | `GET /api/v1/summary` | `summary:read` | Month summary (`month=YYYY-MM`, `currency`): assets, debts, net worth, income, expenses, spending by category |
 | `GET /api/v1/budgets` | `summary:read` | Budgets of the month with spent, remaining and percentage (`month`, `currency`) |
 | `GET /api/v1/upcoming` | `summary:read` | Upcoming payments (`days`) and fixed expenses left this month |
-| `GET /api/v1/stats` | `stats:read` | Statistics (`months` 1–24, `currency`, `microThreshold`): income, expenses, savings, net worth, categories and micro-spending |
+| `GET /api/v1/stats` | `stats:read` | Statistics (`months` 1–24, or `days` for the last N days, or `monthToDate=true`; `currency`, `microThreshold`): income, expenses, savings, net worth, categories and micro-spending |
 
 Full OpenAPI documentation is served at `/api/openapi.json` (signed in).
 

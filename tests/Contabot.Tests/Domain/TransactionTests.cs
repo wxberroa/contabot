@@ -1,3 +1,4 @@
+using Contabot.Domain;
 using Contabot.Domain.Accounts;
 using Contabot.Domain.Categories;
 using Contabot.Domain.SharedKernel;
@@ -167,5 +168,20 @@ public class TransactionTests
         tx.Amend(Day, Money.Of(7000m, Dop), "Pago", null, _pesos, _tarjetaUsd, 100m);
         Assert.Equal(7000m, tx.Amount.Amount);
         Assert.Equal(100m, tx.DestinationAmount);
+    }
+
+    [Fact]
+    public void Un_texto_mas_largo_que_la_columna_se_rechaza_en_el_dominio()
+    {
+        var bank = TestData.Own("Banco", AccountKind.Checking, 100);
+        var shop = TestData.External("Tienda", AccountKind.Expense);
+        var tooLong = new string('x', Transaction.MaxDescriptionLength + 1);
+
+        Assert.Throws<DomainException>(() => Transaction.Record(TestData.Day, tooLong, TestData.Eur(5), bank, shop));
+
+        var tx = Transaction.Record(TestData.Day, new string('x', Transaction.MaxDescriptionLength), TestData.Eur(5), bank, shop);
+        Assert.Throws<DomainException>(() => tx.Redescribe(tooLong));
+        Assert.Throws<DomainException>(() => tx.Amend(TestData.Day, TestData.Eur(5), tooLong, null, bank, shop));
+        Assert.Throws<DomainException>(() => Account.Open(new string('x', Account.MaxNameLength + 1), AccountKind.Checking, Currency.Eur));
     }
 }

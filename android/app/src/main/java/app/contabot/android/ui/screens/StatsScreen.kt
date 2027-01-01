@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import app.contabot.android.AppViewModel
 import app.contabot.android.data.Fmt
 import app.contabot.android.data.Stats
+import app.contabot.android.data.StatsPeriod
 import app.contabot.android.ui.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -31,7 +32,11 @@ fun StatsScreen(vm: AppViewModel) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 112.dp)) {
             TopBar("Estadísticas")
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                listOf(3, 6, 12).forEach { m -> Chip(Tr.f("{0} meses", m), vm.statsMonths == m, { vm.loadStats(m) }) }
+                val periods = listOf(StatsPeriod.ThisMonth) + listOf(7, 15, 30).map { StatsPeriod.Days(it) } + listOf(3, 6, 12).map { StatsPeriod.Months(it) }
+                periods.forEach { p ->
+                    val label = when (p) { StatsPeriod.ThisMonth -> Tr.t("Este mes"); is StatsPeriod.Days -> Tr.f("{0} días", p.n); is StatsPeriod.Months -> Tr.f("{0} meses", p.n) }
+                    Chip(label, vm.statsPeriod == p, { vm.loadStats(p) })
+                }
                 val cur = r.data?.currencies.orEmpty()
                 if (cur.size > 1) { Lbl("Ver en", modifier = Modifier.padding(start = 8.dp)); cur.forEach { code -> Chip(code, code == r.data?.currency, { vm.selectCurrency(code) }) } }
             }
@@ -49,12 +54,14 @@ fun StatsScreen(vm: AppViewModel) {
 @Composable
 private fun StatsBody(s: Stats) {
     val c = CTheme.c
+    val daily = s.days != null
+    val span = if (daily) Tr.f("en {0} días", s.days) else null
     Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (s.provisional) Notice("Solo hay el mes en curso: las medias son de este mes y pueden cambiar.", Tone.Neutral)
+        if (s.provisional && !daily) Notice("Solo hay el mes en curso: las medias son de este mes y pueden cambiar.", Tone.Neutral)
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Metric("Ingreso medio", Fmt.money(s.avgIncome, s.currency), Modifier.weight(1f), sub = s.incomeChange?.let { Fmt.percent(it * 100) + Tr.t(" vs. antes") })
-            Metric("Gasto medio", Fmt.money(s.avgExpenses, s.currency), Modifier.weight(1f), sub = s.expensesChange?.let { Fmt.percent(it * 100) + Tr.t(" vs. antes") })
+            Metric(if (daily) "Ingresos" else "Ingreso medio", Fmt.money(s.avgIncome, s.currency), Modifier.weight(1f), sub = listOfNotNull(span, s.incomeChange?.let { Fmt.percent(it * 100) + Tr.t(" vs. antes") }).joinToString(" · ").ifEmpty { null })
+            Metric(if (daily) "Gastos" else "Gasto medio", Fmt.money(s.avgExpenses, s.currency), Modifier.weight(1f), sub = listOfNotNull(span, s.expensesChange?.let { Fmt.percent(it * 100) + Tr.t(" vs. antes") }).joinToString(" · ").ifEmpty { null })
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Metric("Tasa de ahorro", s.savingsRate?.let { "%.0f %%".format(Tr.locale, it * 100) } ?: "—", Modifier.weight(1f),
@@ -62,7 +69,7 @@ private fun StatsBody(s: Stats) {
             Metric("Patrimonio", Fmt.money(s.netWorth, s.currency), Modifier.weight(1f), sub = (if (s.netWorthChange.signum() >= 0) "+" else "") + Fmt.money(s.netWorthChange, s.currency))
         }
 
-        Card { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { Lbl("Ingresos y gastos por mes"); ColumnChart(s.series) } }
+        Card { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { Lbl(if (daily) "Ingresos y gastos por día" else "Ingresos y gastos por mes"); ColumnChart(s.series, daily = daily) } }
         if (s.series.size > 1) Card { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Lbl("Patrimonio"); NetWorthLine(s.series) } }
 
         if (s.categories.isNotEmpty()) Card {
@@ -70,7 +77,7 @@ private fun StatsBody(s: Stats) {
                 Lbl("Dónde se va el dinero", modifier = Modifier.padding(bottom = 4.dp))
                 val max = s.categories.maxOf { it.averagePerMonth }
                 s.categories.take(8).forEach { cat ->
-                    BarRow(cat.name, cat.averagePerMonth, max, Fmt.money(cat.averagePerMonth, s.currency) + Tr.t("/mes"),
+                    BarRow(cat.name, cat.averagePerMonth, max, Fmt.money(cat.averagePerMonth, s.currency) + if (daily) "" else Tr.t("/mes"),
                         sub = Tr.t("%.0f %% del gasto").format(Tr.locale, cat.share * 100) + (cat.changePercent?.let { " · " + Fmt.percent(it * 100) } ?: ""))
                 }
             }

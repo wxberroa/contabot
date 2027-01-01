@@ -34,7 +34,8 @@ function update_script() {
   if check_for_gh_release "contabot" "wxberroa/contabot"; then
     msg_info "Backing up database"
     mkdir -p /var/backups/contabot
-    $STD sudo -u postgres pg_dump -Fc contabot -f /var/backups/contabot/contabot-pre-update.dump
+    su postgres -c "pg_dump -Fc contabot" >"/var/backups/contabot/contabot-$(date +%Y%m%d-%H%M%S).dump"
+    ls -1t /var/backups/contabot/*.dump | tail -n +6 | xargs -r rm -f
     msg_ok "Backed up database"
 
     msg_info "Stopping service"

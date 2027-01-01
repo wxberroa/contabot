@@ -29,6 +29,7 @@ public sealed record TransactionRecorded(TransactionId TransactionId, Transactio
 /// </summary>
 public sealed class Transaction : AggregateRoot<TransactionId>
 {
+    public const int MaxDescriptionLength = 250;
     public DateOnly Date { get; private set; }
     public string Description { get; private set; } = string.Empty;
     public Money Amount { get; private set; } = Money.Zero(Currency.Eur);
@@ -73,7 +74,7 @@ public sealed class Transaction : AggregateRoot<TransactionId>
         {
             Id = TransactionId.New(),
             Date = date,
-            Description = (description ?? string.Empty).Trim(),
+            Description = Clean(description),
             Amount = amount,
             DestinationAmount = destinationAmount,
             SourceAccountId = source.Id,
@@ -135,6 +136,7 @@ public sealed class Transaction : AggregateRoot<TransactionId>
     public void Amend(DateOnly date, Money amount, string? description, CategoryId? categoryId, Account source, Account destination, decimal? destinationAmount = null)
     {
         Validate(date, amount, source, destination, destinationAmount);
+        var text = Clean(description);
         if (DeduceType(source, destination) != Type)
             throw new DomainException("No se puede cambiar el tipo de un movimiento: elimínalo y créalo de nuevo.");
         if (amount.Currency != Amount.Currency)
@@ -143,10 +145,18 @@ public sealed class Transaction : AggregateRoot<TransactionId>
         Date = date;
         Amount = amount;
         DestinationAmount = destinationAmount;
-        Description = (description ?? string.Empty).Trim();
+        Description = text;
         CategoryId = categoryId;
         SourceAccountId = source.Id;
         DestinationAccountId = destination.Id;
+    }
+
+    private static string Clean(string? description)
+    {
+        var text = (description ?? string.Empty).Trim();
+        return text.Length <= MaxDescriptionLength
+            ? text
+            : throw new DomainException("La descripción admite como máximo {0} caracteres.", MaxDescriptionLength);
     }
 
     public static TransactionType DeduceType(Account source, Account destination) =>
@@ -164,7 +174,7 @@ public sealed class Transaction : AggregateRoot<TransactionId>
 
     public void Recategorize(CategoryId? categoryId) => CategoryId = categoryId;
 
-    public void Redescribe(string? description) => Description = (description ?? string.Empty).Trim();
+    public void Redescribe(string? description) => Description = Clean(description);
 
     public void Reschedule(DateOnly date) => Date = date;
 }

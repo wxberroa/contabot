@@ -18,6 +18,7 @@ public sealed record AccountOpened(AccountId AccountId, string Name, AccountKind
 /// </summary>
 public sealed class Account : AggregateRoot<AccountId>
 {
+    public const int MaxNameLength = 120;
     public string Name { get; private set; } = string.Empty;
     public AccountKind Kind { get; private set; }
     public Currency Currency { get; private set; }
@@ -84,7 +85,9 @@ public sealed class Account : AggregateRoot<AccountId>
     public void Rename(string name)
     {
         if (string.IsNullOrWhiteSpace(name)) throw new DomainException("La cuenta necesita un nombre.");
-        Name = name.Trim();
+        var clean = name.Trim();
+        if (clean.Length > MaxNameLength) throw new DomainException("El nombre admite como máximo {0} caracteres.", MaxNameLength);
+        Name = clean;
     }
 
     public void CorrectOpeningBalance(Money amount)

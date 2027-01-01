@@ -11,12 +11,18 @@ internal static class ApiReportEndpoints
     public static RouteGroupBuilder MapReportEndpoints(this RouteGroupBuilder api)
     {
         api.MapGet("/stats", async (
-                    IStatsQueries stats, TimeProvider clock, CancellationToken ct,
-                    int? months, int? days, string? currency, decimal? microThreshold) =>
-                Results.Ok(await stats.GetAsync(new StatsRequest(
-                    DateOnly.FromDateTime(clock.GetLocalNow().DateTime), Math.Clamp(months ?? 6, 1, 24), currency, microThreshold, days is > 0 ? Math.Min(days.Value, 366) : null), ct)))
+                    [AsParameters] StatsServices services, CancellationToken ct,
+                    int? months, int? days, bool? monthToDate, string? currency, decimal? microThreshold) =>
+            {
+                var today = DateOnly.FromDateTime(services.Clock.GetLocalNow().DateTime);
+                // «Este mes»: del día 1 a hoy, comparado con el mismo tramo del mes anterior.
+                var toDate = monthToDate == true;
+                int? period = days is > 0 ? Math.Min(days.Value, 366) : null;
+                if (toDate) period = today.Day;
+                return Results.Ok(await services.Stats.GetAsync(new StatsRequest(today, Math.Clamp(months ?? 6, 1, 24), currency, microThreshold, period, toDate), ct));
+            })
             .RequireAuthorization(ApiAuth.PolicyFor(ApiScope.StatsRead))
-            .WithSummary("Estadísticas de los últimos meses (1 a 24, por defecto 6) o, con days, de los últimos N días frente a los N anteriores, en una divisa: ingresos, gastos, ahorro, patrimonio, categorías y gastos hormiga.");
+            .WithSummary("Estadísticas de los últimos meses (1 a 24, por defecto 6) o, con days, de los últimos N días frente a los N anteriores (o, con monthToDate=true, lo que va del mes frente al mismo tramo del anterior), en una divisa: ingresos, gastos, ahorro, patrimonio, categorías y gastos hormiga.");
 
         api.MapGet("/summary", async (
                     IFinanceQueries queries, TimeProvider clock, CancellationToken ct, string? month, string? currency) =>
@@ -55,6 +61,9 @@ internal static class ApiReportEndpoints
 
         return api;
     }
+
+    /// <summary>Servicios de /stats agrupados para no alargar la firma; los parámetros de consulta siguen sueltos.</summary>
+    private sealed record StatsServices(IStatsQueries Stats, TimeProvider Clock);
 
     private static bool TryParseMonth(string text, out DateOnly month) =>
         DateOnly.TryParseExact(text.Trim(), "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out month);
